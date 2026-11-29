@@ -13,7 +13,7 @@ loft install stage
 
 ## Surface
 
-- `Stage` / `stage_new()` / `node_count()`
+- `Stage` / `stage_new()` / `node_count()` · `node(idx) -> &StageNode` / `node_ref(idx) -> const &StageNode`
 - `Place` — where a node goes and how, with **declared defaults** (scale is `1.0`,
   not the zero an omitted field would take)
 - `node_add(parent, place) -> integer` — the index, or `-1` if the parent does not
@@ -26,14 +26,18 @@ loft install stage
   `released_on` / `capture` · `add_mask(w, h, alpha)`
 - `add_sequence(first, count, fps, mode) -> integer` · `advance(dt_us)` ·
   `frame_of(idx)` · `restart(idx)` · `LOOP` / `ONCE` / `PINGPONG`
-- `set_layer_fog(layer, colour, density)` / `layer_fog_colour` / `layer_fog_density` ·
+- `Layer` (`ly_parallax`, `ly_fog`, `ly_density`, `ly_blur`) ·
+  `layer(idx) -> &Layer` / `layer_ref(idx) -> const &Layer` ·
+  `set_layer_fog(layer, colour, density)` / `layer_fog_colour` / `layer_fog_density` ·
   `set_layer_blur(layer, radius)` / `layer_blur` · `blur_region(canvas, x0, y0, x1, y1, r)`
 - `set_light_map(on)` / `light_map()` · `set_hud_layer(n)` / `hud_layer()` ·
   `light_rgb_at(x, y)` / `light_level_at(x, y)` · `composite_light(view, canvas)` ·
   `LIGHT_FALLOFF` / `HUD_NONE` · `composite_shader_source()`
 - `add_light(x, y, radius, colour, power)` / `move_light` / `light_count()` ·
   `set_ambient(level)` / `ambient()` · `lit_colour(idx)` · `light_reach(light, x, y)`
-- `add_view(x, y, w, h)` / `view_count()` / `set_view_rect` / `set_view_camera` ·
+- `View` (`vw_cam_x`, `vw_cam_y`, `vw_x`, `vw_y`, `vw_w`, `vw_h`) ·
+  `view(idx) -> &View` / `view_ref(idx) -> const &View` ·
+  `add_view(x, y, w, h)` / `view_count()` / `set_view_rect` / `set_view_camera` ·
   `view_camera_x` / `view_camera_y` / `view_offset` · `render_view(view, canvas)` ·
   `pick_in(view, x, y)` / `hits_in` / `in_view_rect` · `sync_instances()` · `scissor_of`
 - `set_projection(mode)` / `projection()` · `TOP_DOWN` / `SIDE_ON` ·

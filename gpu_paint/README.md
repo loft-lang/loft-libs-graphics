@@ -34,7 +34,7 @@ Built for consumers, none yet: it stands beside graphics' own painter until that
   drawn.
 - **A painter is made for one kind of target** (`gpu::INTO_WINDOW`, `gpu::INTO_COLOUR`, …).
   Used in a pass into another kind it draws nothing, and `dev.refusals()` says so.
-- **`resize(width, height)`** after the window changed size, or for a pass into a texture of
+- **`p.resize(width, height)`** after the window changed size, or for a pass into a texture of
   another size.
 - **A sheet's sprite 0 is the top left**, counting along the rows.  `sheet.draw(dev, mvp,
   index)` places one in a 3D scene, tested against depth and written to it.
@@ -42,6 +42,7 @@ Built for consumers, none yet: it stands beside graphics' own painter until that
 | Call | What it draws |
 |---|---|
 | `painter(dev, into)` | — a painter, null on a backend this library has no shader source for |
+| `p.resize(width, height)` | — target dimensions in pixels after a resize or for another target |
 | `p.rect(dev, x, y, w, h, r, g, b, a)` | A filled rectangle, channels 0.0 to 1.0 |
 | `p.image(dev, texture, x, y, w, h)` | A texture stretched over the rectangle |
 | `p.sprite(dev, sheet, x, y, w, h, index)` | One cell of a sheet |
@@ -69,14 +70,13 @@ tested with no display.  Each further backend adds a source here.
 and blended rectangles at whole and fractional positions, after a resize; images sampled
 nearest and between their pixels with a transparent one; sprites by the painter and in a
 scene with depth; a painter into a texture that another shows.  They pass on a Mac on the
-interpreter, the C backend, the Rust backend and a shipped program, and in both writers'
-browser pages.  `tests/record.loft` reads what a painter asks of a backend from the recording
+interpreter, the C backend and a shipped program, and in a
+browser page.  `tests/record.loft` reads what a painter asks of a backend from the recording
 one, on every machine.  `tests/same_on_metal.loft` draws the same four scenes on `gpu_metal`
 and on `gpu_gl` and compares them byte for byte, on a Mac.
 
 On Linux (X11, under Xvfb) `tests/same_as_graphics.loft` runs each test on `gpu_gl` (llvmpipe)
-and on `gpu_vulkan` (RADV and lavapipe), on the interpreter, the C backend and the Rust
-backend.  Through Vulkan two differences from graphics' OpenGL are measured and allowed, the
+and on `gpu_vulkan` (RADV and lavapipe), on the interpreter and the C backend.  Through Vulkan two differences from graphics' OpenGL are measured and allowed, the
 rest held byte for byte: a channel off by 1 where a stack rounds a blend or a filter its own
 way (RADV), and the sprites' one top row (11 pixels), an edge a quarter of a pixel from pixels'
 middles that llvmpipe's OpenGL places a quarter of a pixel off.  The reference needs graphics

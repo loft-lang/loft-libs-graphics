@@ -31,6 +31,25 @@ eight ways a tile can lie, as Tiled maps use them.
 loft install tiles
 ```
 
+```loft
+use tiles::*;
+
+fn main() {
+  rgba: vector<u8> = [
+    255 as u8, 0 as u8, 0 as u8, 255 as u8,   0 as u8, 255 as u8, 0 as u8, 255 as u8,
+    0 as u8, 0 as u8, 255 as u8, 255 as u8,   0 as u8, 0 as u8, 0 as u8, 0 as u8,
+  ];
+  sh = sheet(rgba, 2, 2, 2, 2) ?? return;
+  s  = surface(4, 4) ?? return;
+  clear(s, rgb(16, 24, 32));
+  draw(s, sh, 0, 1, 1);
+  px = pixels(s, 4, 4);
+  assert(px[5] == rgb(255, 0, 0) as i32, "top-left texel drawn at (1, 1)");
+  free_surface(s);
+  free_sheet(sh);
+}
+```
+
 ## API
 
 | Function | Notes |
@@ -80,9 +99,8 @@ tiles.
 
 | target | state |
 |---|---|
-| interpreter, `--native` | ✓ suite |
-| C backend (`--native-c`) | ✓ suite matches the interpreter on x86-64, 32-bit x86 and 32-bit RISC-V (under qemu) |
-| `--native-wasm` / `--html` | the core builds for wasm32 freestanding |
+| interpreter, `--native` | ✓ suite matches across interpreter and C backend on x86-64, 32-bit x86, 32-bit RISC-V (under qemu) and `--width 32` |
+| `--native-wasm` / `--html` | ✓ WASI builds via clang; in a `--html` browser page `display_surface` draws through WebGL2 straight onto the canvas |
 
 ## Provenance
 

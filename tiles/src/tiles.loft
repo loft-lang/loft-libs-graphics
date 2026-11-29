@@ -116,15 +116,17 @@ pub fn sheet_from_png(path: text, tile_w: integer, tile_h: integer, spacing: int
   sheet_from_image(img ?? imaging::Image { }, tile_w, tile_h, spacing, margin)
 }
 
-/// How many tiles a sheet holds, and how many colours (at most 255).
+/// How many tiles a sheet holds.
 pub fn tile_count(sheet: integer) -> integer {
   tl_set_count(sheet)
 }
 
+/// How many distinct RGB565 colours a sheet holds (at most 255; transparent is not counted).
 pub fn colour_count(sheet: integer) -> integer {
   tl_set_colours(sheet)
 }
 
+/// Release a sheet's palette and pixel storage.
 pub fn free_sheet(sheet: integer) {
   tl_set_free(sheet);
 }
@@ -137,6 +139,7 @@ pub fn surface(width: integer, height: integer) -> integer? {
   handle(tl_surf_new(width, height))
 }
 
+/// Release a surface and its pixel buffer.
 pub fn free_surface(surface: integer) {
   tl_surf_free(surface);
 }
@@ -309,6 +312,7 @@ pub fn cell(tile: integer, flip_h: boolean = false, flip_v: boolean = false,
 /// A Tiled global tile id (with its flip bits: 31 horizontal, 30 vertical, 29 diagonal) as a
 /// cell of a sheet whose first id is `firstgid`; 0 for an empty one or a tile of another sheet
 /// (an id below `firstgid`).
+// Example: @TIL-001 — decoding 32-bit unsigned Tiled GIDs with high flip bits and `firstgid`.
 pub fn from_tiled(gid: i64, firstgid: integer = 1) -> integer {
   // a Tiled id is 32 unsigned bits with its flips at the top: wider than a 32-bit integer
   id = (gid % 536870912) as integer ?? 0;
@@ -326,6 +330,7 @@ pub fn layer(cells: const vector<integer>, cols: integer, rows: integer) -> inte
 }
 
 /// A layer from a Tiled layer's CSV data (`<data encoding="csv">`), its gids read by `from_tiled`.
+// Example: @TIL-001 — loading a CSV map layer and mutating cells with `set_cell` / `get_cell`.
 pub fn layer_from_tiled_csv(csv: text, cols: integer, rows: integer, firstgid: integer = 1) -> integer? {
   cells: vector<integer> = [];
   for part in csv.split(',') {
@@ -335,15 +340,17 @@ pub fn layer_from_tiled_csv(csv: text, cols: integer, rows: integer, firstgid: i
   layer(cells, cols, rows)
 }
 
+/// Release a map layer and its cell grid.
 pub fn free_layer(layer: integer) {
   tl_map_free(layer);
 }
 
-/// Set or read one cell; a position off the map is ignored, and reads 0.
+/// Set one cell at (`x`, `y`); a position off the map is ignored.
 pub fn set_cell(layer: integer, x: integer, y: integer, cell: integer) {
   tl_map_set(layer, x, y, cell & 2147483647);
 }
 
+/// Read the cell at (`x`, `y`), or 0 when empty or off the map.
 pub fn get_cell(layer: integer, x: integer, y: integer) -> integer {
   tl_map_get(layer, x, y)
 }

@@ -108,8 +108,8 @@ fn placed(sx: float, sy: float, z: float) -> vector<float> {
 fn rectangles_opaque_blended_and_after_a_resize_on(table: i64) {
   wo = graphics::open_window(64, 48, "old-rect");
   if !display() { return; }
-  // Everything the window made is let go before the device opens: a program has one backend
-  // at a time, and a release goes to the one that is there.
+  // Capture and close the reference window in its own block; each `gpu` object carries its own
+  // backend table, so releases go to the backend that created the handle even across devices.
   old_px: vector<u32> = [];
   {
     w = wo ?? return assert(false, "a display is set and no window opened");
@@ -143,6 +143,7 @@ fn rectangles_opaque_blended_and_after_a_resize_on(table: i64) {
   assert(len(dev.refusals()) == 0, "nothing refused: {dev.refusals()} [{gpu::backend_name()}]");
 }
 
+// @GPP-001 — opaque and alpha-blended rectangles through Painter, plus projection resize.
 fn test_rectangles_opaque_blended_and_after_a_resize() {
   for t in backends() { rectangles_opaque_blended_and_after_a_resize_on(t); }
 }
@@ -150,8 +151,8 @@ fn test_rectangles_opaque_blended_and_after_a_resize() {
 fn an_image_keeps_its_rows_and_skips_the_transparent_on(table: i64) {
   wo = graphics::open_window(64, 48, "old-image");
   if !display() { return; }
-  // Everything the window made is let go before the device opens: a program has one backend
-  // at a time, and a release goes to the one that is there.
+  // Capture and close the reference window in its own block; each `gpu` object carries its own
+  // backend table, so releases go to the backend that created the handle even across devices.
   old_px: vector<u32> = [];
   {
     w = wo ?? return assert(false, "a display is set and no window opened");
@@ -190,8 +191,8 @@ fn test_an_image_keeps_its_rows_and_skips_the_transparent() {
 fn sprites_at_pixel_positions_and_in_a_scene_with_depth_on(table: i64) {
   wo = graphics::open_window(64, 48, "old-sprites");
   if !display() { return; }
-  // Everything the window made is let go before the device opens: a program has one backend
-  // at a time, and a release goes to the one that is there.
+  // Capture and close the reference window in its own block; each `gpu` object carries its own
+  // backend table, so releases go to the backend that created the handle even across devices.
   old_px: vector<u32> = [];
   {
     w = wo ?? return assert(false, "a display is set and no window opened");
@@ -241,8 +242,8 @@ fn test_sprites_at_pixel_positions_and_in_a_scene_with_depth() {
 fn a_painter_draws_into_a_texture_that_another_shows_on(table: i64) {
   wo = graphics::open_window(64, 48, "old-into");
   if !display() { return; }
-  // Everything the window made is let go before the device opens: a program has one backend
-  // at a time, and a release goes to the one that is there.
+  // Capture and close the reference window in its own block; each `gpu` object carries its own
+  // backend table, so releases go to the backend that created the handle even across devices.
   old_px: vector<u32> = [];
   {
     w = wo ?? return assert(false, "a display is set and no window opened");

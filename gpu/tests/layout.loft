@@ -11,6 +11,7 @@ fn eleven() -> vector<integer> {
   [gpu::F4, gpu::F1, gpu::F2, gpu::F1, gpu::F4, gpu::F2, gpu::F1, gpu::f4s(3), gpu::f4s(3), gpu::MAT4, gpu::F1]
 }
 
+// @GPU-001 — std140/MSL field offsets in floats, including f4s(n) arrays and MAT4 alignment.
 fn test_a_block_starts_each_field_where_both_stacks_measured_it() {
   bytes = [0, 16, 24, 32, 48, 64, 72, 80, 128, 176, 240, 256];
   got = gpu::layout(eleven());
@@ -20,6 +21,7 @@ fn test_a_block_starts_each_field_where_both_stacks_measured_it() {
   }
 }
 
+// @GPU-002 — consecutive F1 fields pack tightly, while F2 aligns to an even float offset and total size rounds up to 4.
 fn test_a_float_after_a_float_packs_and_a_pair_starts_on_two() {
   // floats at 0 and 1; the pair skips float 3 to start on 2... which is free, so 2; size 4
   assert("{gpu::layout([gpu::F1, gpu::F1, gpu::F2])}" == "[0,1,2,4]", "got {gpu::layout([gpu::F1, gpu::F1, gpu::F2])}");
