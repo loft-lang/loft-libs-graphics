@@ -326,7 +326,7 @@ pub fn node_count(self: const Stage) -> integer {
     len(self.st_nodes)
 }
 
-// Place access to node `idx` (`@PLN232`): field writes and `&` links reach the tree in place.
+// Place access to node `idx`: field writes and `&` links reach the tree in place.
 pub fn node(self: Stage, idx: integer) -> &StageNode {
     if idx < 0 { return self.st_nodes[len(self.st_nodes)]!; }
     self.st_nodes[idx]!
@@ -2048,7 +2048,7 @@ fn grow_layers(self: Stage, layer: integer) {
     }
 }
 
-// Place access to layer `idx`, growing `st_layers` on demand (`@PLN232`).
+// Place access to layer `idx`, growing `st_layers` on demand.
 pub fn layer(self: Stage, idx: integer) -> &Layer {
     if idx < 0 { return self.st_layers[len(self.st_layers)]!; }
     grow_layers(self, idx);
@@ -2571,7 +2571,7 @@ pub fn set_view_camera(self: Stage, view: integer, x: float, y: float) {
     self.st_views[view].vw_cam_y = y;
 }
 
-// Place access to view `idx` (`@PLN232`): field writes and `&` links mutate the view in place.
+// Place access to view `idx`: field writes and `&` links mutate the view in place.
 pub fn view(self: Stage, idx: integer) -> &View {
     if idx < 0 { return self.st_views[len(self.st_views)]!; }
     self.st_views[idx]!

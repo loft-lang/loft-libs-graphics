@@ -6,7 +6,6 @@ repository = "loft-libs-graphics"
 description = "Drawing on a GPU through pipelines, passes and uniform blocks, with no graphics stack named: a backend library beneath it draws"
 categories  = ["graphics", "game"]
 
-# ⚠ FIRST release, so both floors are this release itself.
 api_compatible_with  = "0.4.1"   # oldest own release this is a drop-in for: 0.4.1 put the backend's table in every object
 data_compatible_with = "0.4.1"   # oldest own release whose stored data this reads
 

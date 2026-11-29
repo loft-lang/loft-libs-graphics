@@ -46,7 +46,7 @@ fn oriented(flip_h: boolean, flip_v: boolean, flip_d: boolean) -> text {
   show(tiles::pixels(s, 2, 2))
 }
 
-fn main() {
+fn test_rgb565() {
   assert(tiles::rgb(255, 0, 0) == R && tiles::rgb(0, 255, 0) == G, "RGB565 red and green");
   assert(tiles::rgb(0, 0, 255) == B && tiles::rgb(255, 255, 255) == W, "RGB565 blue and white");
 }
@@ -134,7 +134,7 @@ fn test_layer_scrolls_to_the_pixel() {
   assert(got == "{G},{W},{W},0,0,{W},{W},0,", "got {got}");
 }
 
-// Tiled ids: bit 31 horizontal, 30 vertical, 29 diagonal; a cell is (tile + 1) | flags << 24.
+// @TIL-001 — Tiled ids: bit 31 horizontal, 30 vertical, 29 diagonal; a cell is (tile + 1) | flags << 24.
 fn test_tiled_ids() {
   assert(tiles::from_tiled(2) == 2, "gid 2 is tile 1");
   assert(tiles::from_tiled(2147483650l) == 16777218, "0x80000002: tile 1 mirrored");

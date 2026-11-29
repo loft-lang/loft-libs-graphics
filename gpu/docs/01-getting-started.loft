@@ -1,0 +1,240 @@
+// Copyright (c) 2026 Jurjen Stellingwerff
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// @NAME: Getting Started
+// @TITLE: Build a pipeline, upload geometry and textures, and record a GPU frame with no display.
+//
+// `gpu` is the low-level, backend-agnostic GPU command, pipeline and resource layer. A program
+// describes what a shader reads (`Program`), freezes render state into a `Pipeline`, uploads
+// float `Buffer`s and pixel `Texture`s, and records passes (`begin_window` / `begin`, `bind`,
+// `uniforms`, `sample`, `vertices`, `draw`, `end`, `present`). `gpu` itself names no graphics
+// stack: a backend library (`gpu_gl`, `gpu_metal`, `gpu_vulkan`, or headless `gpu_record`)
+// supplies the C function table (`table()`) underneath.
+//
+// Reach for a higher layer unless you are writing a renderer or custom shader pass yourself:
+// `graphics` for 2D/3D canvas and window drawing, `stage` for a retained 2D scene tree,
+// `gpu_paint` for 2D batch painting of rectangles, images and sprites at pixel positions,
+// `scene3d` for 3D meshes and lighting, and `gpu_host` to open the best window backend on the
+// current machine.
+//
+// Everything below runs headlessly against `gpu_record`, which draws nothing and logs every
+// backend call and live handle count so GPU code can be verified on any machine with no display.
+use gpu;
+use gpu_record;
+
+fn triangle_program() -> gpu::Program {
+  gpu::Program {
+    vertex: [gpu::F3],
+    instance: [],
+    block: [gpu::F4],
+    textures: 0,
+    sources: [gpu::source("record", "", "")],
+  }
+}
+
+fn main() {
+  gpu_record::reset();
+  dev = gpu::open(gpu_record::table(), 64, 48, "guide") ?? return;
+  pipe = dev.pipeline(triangle_program(), gpu::State {}) ?? return;
+  verts = dev.buffer([0.0f, 0.5f, 0.0f, -0.5f, -0.5f, 0.0f, 0.5f, -0.5f, 0.0f]);
+  u = pipe.block();
+  u.f4(0, 1.0, 0.5, 0.25, 1.0);
+
+  dev.begin_window(gpu::CLEAR, 0xFF102030l);
+  dev.bind(pipe);
+  dev.uniforms(u);
+  dev.vertices(verts);
+  dev.draw(0, 3);
+  dev.end();
+  dev.present();
+
+  println("backend : {dev.backend()} ({dev.width()}x{dev.height()})");
+  println("live    : {gpu_record::live()}, refusals: {len(dev.refusals())}");
+  assert(dev.backend() == "gpu_record", "opened on the recording backend");
+  assert(dev.width() == 64 && dev.height() == 48, "window dimensions match open()");
+  assert(gpu_record::live() == 2, "one pipeline and one vertex buffer live");
+  assert(len(dev.refusals()) == 0, "every input the draw needed was bound in its pass");
+  assert(gpu_record::log().contains("draw from 0 count 3 copies 0"), "the draw reached the backend");
+
+  // Every section below is a function, and `main` calls each one: a section nothing calls
+  // still compiles, but its assertions never run.
+  programs_textures_and_passes();
+  the_pass_rule_and_refusals();
+  reading_the_recorded_frame();
+  program_functions_and_i64_colours();
+}
+
+// That prints:
+//
+//     backend : gpu_record (64x48)
+//     live    : 2, refusals: 0
+//
+// ## The core calls: `Program`, buffers and textures, and a render pass
+//
+// Four steps carry almost every `gpu` renderer:
+//
+//   1. Describe the shader inputs and uniform block in a `fn view() -> gpu::Program`, listing
+//      one `gpu::source(tag, vertex, fragment)` per shading language you support (`"glsl-330"`,
+//      `"msl"`, `"spirv"`, or `"record"` for headless tests), then build a `Pipeline` with fixed
+//      `gpu::State`.
+//   2. Upload vertex floats with `dev.buffer(...)` and `0xAARRGGBB` texels with
+//      `dev.texture_from(pixels, w, h)` (calling `nearest(true)` for crisp pixel art).
+//   3. Fill a `Block` (`pipe.block()`) by field index — `mat4` for a 16-float column-major
+//      matrix, `f4` / `f2` / `f1` for vectors and scalars.
+//   4. Open a pass (`begin_window` or `begin` on an offscreen `Target`), bind the pipeline,
+//      hand it its `uniforms`, `sample`d textures and `vertices`, call `draw`, then `end`.
+
+fn view() -> gpu::Program {
+  gpu::Program {
+    vertex: [gpu::F3, gpu::F2],
+    instance: [],
+    block: [gpu::MAT4, gpu::F4],
+    textures: 1,
+    sources: [gpu::source("record", "", "")],
+  }
+}
+
+fn identity_mat4() -> vector<float> {
+  [
+    1.0, 0.0, 0.0, 0.0,
+    0.0, 1.0, 0.0, 0.0,
+    0.0, 0.0, 1.0, 0.0,
+    0.0, 0.0, 0.0, 1.0,
+  ]
+}
+
+fn programs_textures_and_passes() {
+  gpu_record::reset();
+  dev = gpu::open(gpu_record::table(), 64, 48, "textured")!;
+  pipe = dev.pipeline(view(), gpu::State {
+    depth: gpu::DEPTH_TEST_WRITE,
+    blend: gpu::blend(gpu::SRC_ALPHA, gpu::ONE_MINUS_SRC_ALPHA),
+  })!;
+
+  // Layout offsets are counted in floats: MAT4 takes 0..16, F4 starts at 16, total 20 floats.
+  assert("{gpu::layout([gpu::MAT4, gpu::F4])}" == "[0,16,20]", "std140/MSL float offsets");
+
+  px: vector<u32> = [0xFFFF0000 as u32, 0xFF00FF00 as u32, 0xFF0000FF as u32, 0xFFFFFFFF as u32];
+  atlas = dev.texture_from(px, 2, 2);
+  atlas.nearest(true);
+  assert(atlas.width() == 2 && atlas.height() == 2, "2x2 colour texture");
+
+  // Three vertices, five floats each (F3 position + F2 uv) = 15 floats.
+  mesh = dev.buffer([
+    0.0f, 0.5f, 0.0f, 0.5f, 0.0f,
+    -0.5f, -0.5f, 0.0f, 0.0f, 1.0f,
+    0.5f, -0.5f, 0.0f, 1.0f, 1.0f,
+  ]);
+  assert(mesh.floats() == 15, "3 vertices * 5 floats");
+
+  u = pipe.block();
+  u.mat4(0, identity_mat4());
+  u.f4(1, 1.0, 1.0, 1.0, 1.0);
+
+  dev.begin_window(gpu::CLEAR, 0xFF202020l);
+  dev.bind(pipe);
+  dev.uniforms(u);
+  dev.sample(0, atlas);
+  dev.vertices(mesh);
+  dev.draw(0, 3);
+  dev.end();
+  dev.present();
+
+  assert(len(dev.refusals()) == 0, "textured pass succeeded with zero refusals");
+  println("pass    : pipeline + 2x2 texture + 15-float buffer drawn cleanly");
+}
+
+// ## The one rule: name everything in the draw's own pass
+//
+// Nothing stays bound from an earlier pass, and `dev.bind(pipe)` forgets whatever block,
+// textures and buffers the previous pipeline was given. If a draw is missing its uniform block,
+// a texture slot, or its vertex buffer — or if a call happens outside a pass — `gpu` refuses
+// the call before the backend ever sees it and appends the reason to `dev.refusals()`.
+
+fn the_pass_rule_and_refusals() {
+  gpu_record::reset();
+  dev = gpu::open(gpu_record::table(), 32, 32, "rules")!;
+  pipe = dev.pipeline(view(), gpu::State {})!;
+  mesh = dev.buffer([0.0f, 0.0f, 0.0f, 0.0f, 0.0f]);
+  u = pipe.block();
+  u.mat4(0, identity_mat4());
+  u.f4(1, 1.0, 1.0, 1.0, 1.0);
+
+  // Forget `dev.sample(0, ...)` even though `view()` declared `textures: 1`:
+  dev.begin_window(gpu::CLEAR, 0xFF000000l);
+  dev.bind(pipe);
+  dev.uniforms(u);
+  dev.vertices(mesh);
+  dev.draw(0, 1);
+  dev.end();
+
+  why = dev.refusals();
+  assert(len(why) == 1, "the missing texture slot was caught");
+  assert((why[0] ?? "") == "draw: a texture slot of the pipeline was not given since it was bound",
+         "exact refusal: {why}");
+  assert(!gpu_record::log().contains("draw "), "the refused draw never reached the backend");
+  println("rule    : missing bindings are caught in dev.refusals()");
+}
+
+// ## Reading back `gpu_record`: deterministic logs and live handles
+//
+// `gpu_record::log()` records every call since `gpu_record::reset()`, numbering handles from 1
+// in creation order, and `gpu_record::live()` counts the GPU resources (`Pipeline`, `Buffer`,
+// `IndexBuffer`, `Texture`, `Target`) still alive. When their loft owners go out of scope,
+// `OpDrop` releases them into the backend that created them and `live()` drops back to 0.
+
+fn reading_the_recorded_frame() {
+  gpu_record::reset();
+  {
+    dev = gpu::open(gpu_record::table(), 16, 16, "scope")!;
+    pipe = dev.pipeline(triangle_program(), gpu::State {})!;
+    verts = dev.buffer([0.0f, 0.0f, 0.0f]);
+    u = pipe.block();
+    u.f4(0, 0.25, 0.5, 0.75, 1.0);
+    dev.begin_window(gpu::KEEP, 0l);
+    dev.bind(pipe);
+    dev.uniforms(u);
+    dev.vertices(verts);
+    dev.draw(0, 1);
+    dev.end();
+    assert(gpu_record::live() == 2, "pipeline + buffer held inside the block");
+  }
+  assert(gpu_record::live() == 0, "both handles released when their scope ended");
+  log = gpu_record::log();
+  assert(log.starts_with("open 1 16x16 \"scope\"\n"), "handle 1 is the window: {log}");
+  assert(log.contains("uniforms floats 4 first 0.250 last 1.000\n"), "block values logged: {log}");
+  println("record  : live handles drop to 0 at scope exit");
+}
+
+// ## The one that bites: `Program` is a function, and colours use `0xFF...l`
+//
+// Two loft rules surface right away when writing `gpu` code:
+//
+//   1. **Write `fn view() -> gpu::Program`, not `VIEW = gpu::Program { ... };`.** File-scope
+//      `const` declarations hold scalar or text literals only — `gpu::Program` is a struct
+//      containing vectors of field tags and `Source` records, so a program descriptor is
+//      written as a small helper function and handed to `dev.pipeline(view(), state)` once at
+//      setup.
+//   2. **Write packed `0xAARRGGBB` clear colours with the `l` suffix (`0xFF202020l`).** Both a
+//      backend's `table()` pointer and a clear colour are declared `i64` so `--width 32` builds
+//      (where plain `integer` is signed 32-bit, max `0x7FFFFFFF`) pass them whole without
+//      overflowing the high alpha byte. An `i64` literal `0xFF202020l` means the exact same
+//      64-bit integer on 64-bit and 32-bit targets alike.
+
+fn program_functions_and_i64_colours() {
+  gpu_record::reset();
+  sky: i64 = 0xFF336699l;
+  dev = gpu::open(gpu_record::table(), 16, 16, "i64")!;
+  dev.begin_window(gpu::CLEAR, sky);
+  dev.end();
+  assert(gpu_record::log().contains("begin 0 clear ff336699\n"), "the full 0xAARRGGBB colour crossed whole");
+  println("surprise: fn view() -> gpu::Program, and 0xFF...l for i64 colours");
+}
+
+// ## Where to go next
+//
+// - `README.md` — uniform block rules (why there is `F4` and no `F3`), offscreen `Target`s,
+//   `DEPTH_WRITE`, clip-space conventions, and writing a custom backend against
+//   `c/gpu_backend.h`.
+// - `tests/` — uniform std140/MSL `layout` checks and headless `gpu_record` examples.
+// - `gpu_paint` for 2D rectangles and sprites over `gpu`, and `gpu_host` to pick a live
+//   window backend (`gpu_metal`, `gpu_vulkan`, `gpu_gl`) at run time.

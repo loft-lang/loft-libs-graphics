@@ -1178,11 +1178,12 @@ pub fn key_down(self: const Window, key: integer) -> boolean {
   self.dev.key_down(key)
 }
 
-// The pointer's position in pixels from the window's top-left corner, as of the last `poll`.
+/// The pointer's horizontal position in pixels from the window's top-left corner, as of the last `poll`.
 pub fn mouse_x(self: const Window) -> float {
   self.dev.pointer_x() as float
 }
 
+/// The pointer's vertical position in pixels from the window's top-left corner, as of the last `poll`.
 pub fn mouse_y(self: const Window) -> float {
   self.dev.pointer_y() as float
 }
@@ -1192,11 +1193,12 @@ pub fn mouse_buttons(self: const Window) -> integer {
   self.dev.buttons()
 }
 
-// The window's size in pixels.
+/// The window's width in pixels.
 pub fn width(self: const Window) -> integer {
   self.dev.width()
 }
 
+/// The window's height in pixels.
 pub fn height(self: const Window) -> integer {
   self.dev.height()
 }
@@ -1442,24 +1444,28 @@ pub fn rewritten(vertex: text, fragment: text) -> vector<text> {
   [numbered_in_order(r.vertex), r.fragment]
 }
 
-// Set uniform `name` of this shader; a name the program does not declare is ignored, and so is
-// a value that is not the uniform's size.
+/// Set a `float` uniform `name` of this shader; a name the program does not declare is ignored,
+/// and so is a value that is not the uniform's size.
 pub fn set_float(self: Shader, name: text, v: float) {
   put_floats(self.block, self.uniforms, name, [v]);
 }
 
+/// Set a `vec2` uniform `name` of this shader; an undeclared or differently sized uniform is ignored.
 pub fn set_vec2(self: Shader, name: text, x: float, y: float) {
   put_floats(self.block, self.uniforms, name, [x, y]);
 }
 
+/// Set a `vec3` uniform `name` of this shader; an undeclared or differently sized uniform is ignored.
 pub fn set_vec3(self: Shader, name: text, x: float, y: float, z: float) {
   put_floats(self.block, self.uniforms, name, [x, y, z]);
 }
 
+/// Set a `vec4` uniform `name` of this shader; an undeclared or differently sized uniform is ignored.
 pub fn set_vec4(self: Shader, name: text, x: float, y: float, z: float, w: float) {
   put_floats(self.block, self.uniforms, name, [x, y, z, w]);
 }
 
+/// Set a column-major `mat4` uniform `name` from the first 16 floats of `m`; fewer than 16 floats is ignored.
 pub fn set_mat4(self: Shader, name: text, m: const vector<float>) {
   if len(m) >= 16 { put_floats(self.block, self.uniforms, name, m[0..16]); }
 }
@@ -1665,10 +1671,12 @@ pub fn texture_from(self: Window, image: const Canvas) -> Texture {
   Texture { t: self.dev.texture_from(image.data, image.width, image.height) }
 }
 
+/// The texture's width in pixels.
 pub fn width(self: const Texture) -> integer {
   self.t.width()
 }
 
+/// The texture's height in pixels.
 pub fn height(self: const Texture) -> integer {
   self.t.height()
 }

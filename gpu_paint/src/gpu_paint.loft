@@ -301,8 +301,8 @@ fn by_alpha() -> integer {
 
 // ── sprite sheets ──
 
-// A picture on the GPU cut into a grid of `cols` x `rows` sprites; sprite 0 is the top left,
-// counting along the rows.
+/// A picture on the GPU cut into a grid of `cols` x `rows` sprites; sprite 0 is the top left,
+/// counting along the rows.
 pub struct Sprites {
   pub texture: gpu::Texture,
   pub const cols: integer,
@@ -313,10 +313,10 @@ pub struct Sprites {
   quad: gpu::Buffer,
 }
 
-// Upload `pixels` (0xAARRGGBB, `width` to a row, the top row first) as a sheet of `cols` x
-// `rows` cells, sampled between its pixels (`sheet.texture.nearest(true)` for pixel art).
-// `into` is what `draw` will draw into (`gpu::INTO_WINDOW`, …).  Null on a device whose backend
-// this library has no shader source for.
+/// Upload `pixels` (0xAARRGGBB, `width` to a row, the top row first) as a sheet of `cols` x
+/// `rows` cells, sampled between its pixels (`sheet.texture.nearest(true)` for pixel art).
+/// `into` is what `draw` will draw into (`gpu::INTO_WINDOW`, …).  Null on a device whose backend
+/// this library has no shader source for.
 pub fn sprites(
   dev: const gpu::Device,
   pixels: const vector<u32>,
@@ -347,8 +347,8 @@ fn cell_into(self: const Sprites, values: gpu::Block, index: integer) {
   values.f4(1, (col as float / cols) ?? 0.0, (row as float / rows) ?? 0.0, ((col + 1) as float / cols) ?? 0.0, ((row + 1) as float / rows) ?? 0.0);
 }
 
-// Draw sprite `index` through `mvp`, which maps the unit quad onto the target (16 floats,
-// column-major), in the pass in progress: tested against the depth drawn so far.
+/// Draw sprite `index` through `mvp`, which maps the unit quad onto the target (16 floats,
+/// column-major), in the pass in progress: tested against the depth drawn so far.
 pub fn draw(self: Sprites, dev: gpu::Device, mvp: const vector<float>, index: integer) {
   if self.cols <= 0 || self.rows <= 0 { return; }
   self.values.mat4(0, mvp);
@@ -362,10 +362,10 @@ pub fn draw(self: Sprites, dev: gpu::Device, mvp: const vector<float>, index: in
 
 // ── the painter ──
 
-// Pipelines and a unit quad for drawing at pixel positions.
+/// Pipelines and a unit quad for drawing at pixel positions.
 pub struct Painter {
-  // Whether a draw is combined with what the pass holds by its alpha (how a painter starts),
-  // or replaces it.
+  /// Whether a draw is combined with what the pass holds by its alpha (how a painter starts),
+  /// or replaces it.
   pub blend: boolean,
   flat: gpu::Pipeline,
   flat_over: gpu::Pipeline,
@@ -380,9 +380,10 @@ pub struct Painter {
   proj: vector<float>,
 }
 
-// A painter for passes that draw into `into` (`gpu::INTO_WINDOW`, `gpu::INTO_COLOUR`, …),
-// sized to the device's window.  Null on a device whose backend this library has no shader
-// source for.
+/// A painter for passes that draw into `into` (`gpu::INTO_WINDOW`, `gpu::INTO_COLOUR`, …),
+/// sized to the device's window.  Null on a device whose backend this library has no shader
+/// source for.
+// Example: @GPP-001 — opaque and alpha-blended rectangles, and projection update on resize.
 pub fn painter(dev: const gpu::Device, into: integer) -> Painter? {
   flat = dev.pipeline(flat_program(), gpu::State { into: into }) ?? return null;
   flat_over = dev.pipeline(flat_program(), gpu::State { blend: by_alpha(), into: into }) ?? return null;
@@ -406,13 +407,14 @@ pub fn painter(dev: const gpu::Device, into: integer) -> Painter? {
   }
 }
 
-// Draw for a target of `width` x `height` pixels from now on: after the window was resized, or
-// for a pass into a texture of another size.
+/// Draw for a target of `width` x `height` pixels from now on: after the window was resized, or
+/// for a pass into a texture of another size.
+// Example: @GPP-001 — updating projection dimensions mid-pass.
 pub fn resize(self: Painter, width: integer, height: integer) {
   self.proj = pixel_projection(width, height);
 }
 
-// A filled rectangle at (x, y) of `w` x `h` pixels, channels 0.0-1.0.
+/// A filled rectangle at (x, y) of `w` x `h` pixels, channels 0.0-1.0.
 pub fn rect(
   self: Painter,
   dev: gpu::Device,
@@ -433,7 +435,7 @@ pub fn rect(
   dev.draw(0, 6);
 }
 
-// A texture stretched over (x, y) of `w` x `h` pixels; fully transparent pixels are not drawn.
+/// A texture stretched over (x, y) of `w` x `h` pixels; fully transparent pixels are not drawn.
 pub fn image(self: Painter, dev: gpu::Device, t: const gpu::Texture, x: float, y: float, w: float, h: float) {
   self.image_values.mat4(0, placed(self.proj, x, y, w, h));
   dev.bind(if self.blend { self.whole_over } else { self.whole });
@@ -443,7 +445,7 @@ pub fn image(self: Painter, dev: gpu::Device, t: const gpu::Texture, x: float, y
   dev.draw(0, 6);
 }
 
-// Sprite `index` of `sheet` over (x, y) of `w` x `h` pixels.
+/// Sprite `index` of `sheet` over (x, y) of `w` x `h` pixels.
 pub fn sprite(
   self: Painter,
   dev: gpu::Device,

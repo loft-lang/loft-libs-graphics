@@ -4,7 +4,7 @@
 // Drawing on a GPU with no graphics stack named.
 //
 //   dev  = gpu::open(table, 960, 720, "view") ?? return;   // `table` is a backend's
-//   pipe = dev.pipeline(PROGRAM, gpu::State { depth: gpu::DEPTH_TEST_WRITE }) ?? return;
+//   pipe = dev.pipeline(program(), gpu::State { depth: gpu::DEPTH_TEST_WRITE }) ?? return;
 //   mesh = dev.buffer(vertices);
 //   u    = pipe.block();
 //   u.mat4(0, mvp);
@@ -117,37 +117,38 @@ fn gp_capture(tab: i64, dev: i64, target: i64, out: vector<u32>);
 
 // --- What a program and a pipeline are made of ---
 
-// An input or a block field of 1, 2, 3 or 4 floats.  A block takes no `F3`: the stacks disagree
-// on where the field after one starts, so declare `F4` and read three.
+/// An input or a block field of 1, 2, 3 or 4 floats.  A block takes no `F3`: the stacks disagree
+/// on where the field after one starts, so declare `F4` and read three.
 pub const F1 = 1;
 pub const F2 = 2;
 pub const F3 = 3;
 pub const F4 = 4;
-// A block field of 16 floats: a matrix, column-major.
+/// A block field of 16 floats: a matrix, column-major.
 pub const MAT4 = 16;
 
-// A block field that is an array of `count` `F4`s.
+/// A block field that is an array of `count` `F4`s.
+// Example: @GPU-001 — an f4s(n) field aligns to 4 floats and occupies 4 * count floats in layout.
 pub fn f4s(count: integer) -> integer {
   1000 + count
 }
 
-// What a pipeline draws.
+/// What a pipeline draws.
 pub const TRIANGLES = 0;
 pub const LINES = 1;
 pub const POINTS = 2;
 
-// Whether a draw is tested against the depth already drawn, and whether it writes its own.
+/// Whether a draw is tested against the depth already drawn, and whether it writes its own.
 pub const DEPTH_OFF = 0;
 pub const DEPTH_TEST = 1;
 pub const DEPTH_TEST_WRITE = 2;
-// A draw that writes its depth and is not tested: it covers what is there and leaves its own
-// depth behind, as a clear of part of a target does.  A backend that cannot answers no pipeline
-// (`gpu_gl` in a browser page).
+/// A draw that writes its depth and is not tested: it covers what is there and leaves its own
+/// depth behind, as a clear of part of a target does.  A backend that cannot answers no pipeline
+/// (`gpu_gl` in a browser page).
 pub const DEPTH_WRITE = 3;
 
-// A draw replaces what the target holds.
+/// A draw replaces what the target holds.
 pub const BLEND_OFF = 0;
-// The factors `blend` takes.
+/// The factors `blend` takes.
 pub const ZERO = 0;
 pub const ONE = 1;
 pub const SRC_ALPHA = 2;
@@ -155,55 +156,55 @@ pub const ONE_MINUS_SRC_ALPHA = 3;
 pub const DST_ALPHA = 4;
 pub const ONE_MINUS_DST_ALPHA = 5;
 
-// A draw is combined with what the target holds: its colour times `source`, plus the target's
-// times `destination`.  `blend(SRC_ALPHA, ONE_MINUS_SRC_ALPHA)` is plain transparency.
+/// A draw is combined with what the target holds: its colour times `source`, plus the target's
+/// times `destination`.  `blend(SRC_ALPHA, ONE_MINUS_SRC_ALPHA)` is plain transparency.
 pub fn blend(source: integer, destination: integer) -> integer {
   1 + 8 * source + destination
 }
 
-// Which faces are dropped; counter-clockwise is the front.
+/// Which faces are dropped; counter-clockwise is the front.
 pub const CULL_NONE = 0;
 pub const CULL_BACK = 1;
 pub const CULL_FRONT = 2;
 
-// What a pipeline is built to draw into: the window (colour and depth), or a target of a colour
-// texture, of a colour and a depth texture, or of a depth texture alone.
+/// What a pipeline is built to draw into: the window (colour and depth), or a target of a colour
+/// texture, of a colour and a depth texture, or of a depth texture alone.
 pub const INTO_WINDOW = 0;
 pub const INTO_COLOUR = 1;
 pub const INTO_COLOUR_DEPTH = 2;
 pub const INTO_DEPTH = 3;
 
-// How a pass starts: the target cleared to a colour (and its depth to the far end), or kept.
+/// How a pass starts: the target cleared to a colour (and its depth to the far end), or kept.
 pub const CLEAR = 0;
 pub const KEEP = 1;
 
-// A shader's text in one shading language.  `tag` names the language as a backend spells it
-// (its README says which it takes); this library compares the tag and never reads it.
+/// A shader's text in one shading language.  `tag` names the language as a backend spells it
+/// (its README says which it takes); this library compares the tag and never reads it.
 pub struct Source {
   pub tag: text,
   pub vertex: text,
   pub fragment: text,
 }
 
-// A source for the backend whose shading language is `tag`.
+/// A source for the backend whose shading language is `tag`.
 pub fn source(tag: text, vertex: text, fragment: text) -> Source {
   Source { tag: tag, vertex: vertex, fragment: fragment }
 }
 
-// A shader set: what the shader reads, and its text for each backend it may meet.
+/// A shader set: what the shader reads, and its text for each backend it may meet.
 pub struct Program {
-  // The inputs read once per vertex, in order: `F1` to `F4` each.
+  /// The inputs read once per vertex, in order: `F1` to `F4` each.
   pub vertex: vector<integer>,
-  // The inputs read once per drawn copy (`draw_copies`), numbered after the vertex's.
+  /// The inputs read once per drawn copy (`draw_copies`), numbered after the vertex's.
   pub instance: vector<integer>,
-  // The uniform block's fields, in order: `F1`, `F2`, `F4`, `MAT4` or `f4s(n)` each.
+  /// The uniform block's fields, in order: `F1`, `F2`, `F4`, `MAT4` or `f4s(n)` each.
   pub block: vector<integer>,
-  // How many textures it samples: slots 0 up to this.
+  /// How many textures it samples: slots 0 up to this.
   pub textures: integer,
   pub sources: vector<Source>,
 }
 
-// Render state: fixed for a pipeline's life, so two states are two pipelines.
+/// Render state: fixed for a pipeline's life, so two states are two pipelines.
 pub struct State {
   pub shape: integer = 0,
   pub depth: integer = 0,
@@ -227,10 +228,12 @@ fn field_ok(kind: integer) -> boolean {
   kind == F1 || kind == F2 || kind == F4 || kind == MAT4 || kind > 1000
 }
 
-// Where each field of a block starts, in floats, with the block's whole size as the last
-// entry.  Each field starts on the next multiple of its own size (a matrix and an array on 4
-// floats) and the size is rounded up to 4 — the layout every backend's shading language gives
-// these field kinds, so a program reads the same bytes on each.
+/// Where each field of a block starts, in floats, with the block's whole size as the last
+/// entry.  Each field starts on the next multiple of its own size (a matrix and an array on 4
+/// floats) and the size is rounded up to 4 — the layout every backend's shading language gives
+/// these field kinds, so a program reads the same bytes on each.
+// Example: @GPU-001 — eleven mixed fields measured against std140 and MSL byte offsets.
+// Example: @GPU-002 — scalar packing and even-float alignment for F2.
 pub fn layout(block: const vector<integer>) -> vector<integer> {
   out: vector<integer> = [];
   at = 0;
@@ -246,7 +249,7 @@ pub fn layout(block: const vector<integer>) -> vector<integer> {
 
 // --- The device ---
 
-// One window (a page's canvas) and its GPU.  Everything made from it is freed when it closes.
+/// One window (a page's canvas) and its GPU.  Everything made from it is freed when it closes.
 pub struct Device {
   handle: i64,
   // The table of the backend that opened it: every call of this device goes through it.
@@ -273,18 +276,18 @@ fn OpDrop(self: Device) {
 // A table and a colour are `i64`: a 32-bit program (`#width 32`) hands them on whole, where a
 // plain `integer` of its own holds 32 bits.
 
-// Open a window of `width` x `height` pixels through the backend whose table is `table` (a
-// backend library's `table()`).  Null when the table is none — its stack is absent on this
-// machine — or the window does not open.  A game does not call this: its host package asks each
-// backend in turn.
+/// Open a window of `width` x `height` pixels through the backend whose table is `table` (a
+/// backend library's `table()`).  Null when the table is none — its stack is absent on this
+/// machine — or the window does not open.  A game does not call this: its host package asks each
+/// backend in turn.
 pub fn open(table: i64, width: integer, height: integer, title: text) -> Device? {
   if gp_use(table) == 0 { return null; }
   device_of(table, gp_open(table, width, height, title, 0))
 }
 
-// Open a window over the whole screen through the backend whose table is `table`: no border,
-// the machine's own bars hidden where it has them.  Its size is the screen's (`width`,
-// `height`).  Null as `open`, and where the backend has no whole-screen window.
+/// Open a window over the whole screen through the backend whose table is `table`: no border,
+/// the machine's own bars hidden where it has them.  Its size is the screen's (`width`,
+/// `height`).  Null as `open`, and where the backend has no whole-screen window.
 pub fn open_fullscreen(table: i64, title: text) -> Device? {
   if gp_use(table) == 0 { return null; }
   device_of(table, gp_open(table, 0, 0, title, 1))
@@ -310,34 +313,34 @@ fn device_of(table: i64, h: i64) -> Device? {
   }
 }
 
-// The name of the backend this device is on, for a message.  Never branch on it: ask what the
-// machine has.
+/// The name of the backend this device is on, for a message.  Never branch on it: ask what the
+/// machine has.
 pub fn backend(self: const Device) -> text {
   gp_name(self.table)
 }
 
-// The name of the backend a device was opened on last, for a message in a program that holds
-// one device; `dev.backend()` says it of a device.
+/// The name of the backend a device was opened on last, for a message in a program that holds
+/// one device; `dev.backend()` says it of a device.
 pub fn backend_name() -> text {
   gp_name(gp_last())
 }
 
-// Hand the machine's events to the window; false once it was closed.
+/// Hand the machine's events to the window; false once it was closed.
 pub fn poll(self: const Device) -> boolean {
   self.handle != 0 && gp_poll(self.table, self.handle) != 0
 }
 
-// The window's width in pixels, as it is now.
+/// The window's width in pixels, as it is now.
 pub fn width(self: const Device) -> integer {
   gp_size(self.table, self.handle, 0)
 }
 
-// And its height.
+/// And its height.
 pub fn height(self: const Device) -> integer {
   gp_size(self.table, self.handle, 1)
 }
 
-// Close the window and free everything made from it.
+/// Close the window and free everything made from it.
 pub fn close(self: Device) {
   if self.handle != 0 { gp_close(self.table, self.handle); }
   self.handle = 0;
@@ -349,58 +352,59 @@ pub fn close(self: Device) {
 // A host library reads these and gives a game its input in one form on every machine; a game
 // does not read them itself.
 
-// How many numbers an event is in `events`: a tag (1 a key down, 2 a key up, 3 text, 4 a
-// button down, 5 a button up, 6 the pointer moved, 7 the wheel, 8 to 10 a touch begun, moved
-// and ended, 11 the window resized) and four fields.
+/// How many numbers an event is in `events`: a tag (1 a key down, 2 a key up, 3 text, 4 a
+/// button down, 5 a button up, 6 the pointer moved, 7 the wheel, 8 to 10 a touch begun, moved
+/// and ended, 11 the window resized) and four fields.
 pub const EVENT_WORDS = 5;
 
-// Whether key `key` (a code from 0 to 255) is down now.
+/// Whether key `key` (a code from 0 to 255) is down now.
 pub fn key_down(self: const Device, key: integer) -> boolean {
   gp_key_down(self.table, self.handle, key) != 0
 }
 
-// Which keys are down now: 256 flags by key code, the form `screen::keys()` answers and
-// `input::input_tick_from_state` takes, in the same codes (a letter its lower-case character,
-// the arrows 128 to 131, F1 to F12 135 to 146) — so a view in a device's window reads its keys
-// as one in `screen`'s does.
+/// Which keys are down now: 256 flags by key code, the form `screen::keys()` answers and
+/// `input::input_tick_from_state` takes, in the same codes (a letter its lower-case character,
+/// the arrows 128 to 131, F1 to F12 135 to 146) — so a view in a device's window reads its keys
+/// as one in `screen`'s does.
 pub fn keys(self: const Device) -> vector<boolean> {
   out: vector<boolean> = [];
   for k in 0..256 { out += [gp_key_down(self.table, self.handle, k) != 0]; }
   out
 }
 
-// The pointer's place in the window, in pixels from the top left.
+/// The pointer's horizontal position in the window, in pixels from the top left.
 pub fn pointer_x(self: const Device) -> integer {
   gp_pointer(self.table, self.handle, 0)
 }
 
+/// The pointer's vertical position in the window, in pixels from the top left.
 pub fn pointer_y(self: const Device) -> integer {
   gp_pointer(self.table, self.handle, 1)
 }
 
-// The pointer's buttons held now: 1 the left, 2 the right, 4 the middle, added.
+/// The pointer's buttons held now: 1 the left, 2 the right, 4 the middle, added.
 pub fn buttons(self: const Device) -> integer {
   gp_pointer(self.table, self.handle, 2)
 }
 
-// The bytes typed since the last `events` (UTF-8, the queued text events end to end).  Read
-// them before `events`, which empties the queue.
+/// The bytes typed since the last `events` (UTF-8, the queued text events end to end).  Read
+/// them before `events`, which empties the queue.
 pub fn typed(self: const Device) -> vector<u8> {
   out: vector<u8> = [for _ in 0..gp_text_size(self.table, self.handle) { 0 as u8 }];
   if len(out) > 0 { gp_text_copy(self.table, self.handle, out); }
   out
 }
 
-// The events queued since the last call, oldest first, `EVENT_WORDS` numbers each; the queue
-// is empty after.
+/// The events queued since the last call, oldest first, `EVENT_WORDS` numbers each; the queue
+/// is empty after.
 pub fn events(self: const Device) -> vector<integer> {
   out: vector<integer> = [for _ in 0..gp_event_count(self.table, self.handle) * EVENT_WORDS { 0 }];
   if len(out) > 0 { gp_events(self.table, self.handle, out); }
   out
 }
 
-// What was refused so far, oldest first: one line a call, saying which call and why.  Empty for a
-// program that keeps the rule.
+/// What was refused so far, oldest first: one line a call, saying which call and why.  Empty for a
+/// program that keeps the rule.
 pub fn refusals(self: const Device) -> vector<text> {
   self.refused
 }
@@ -411,7 +415,7 @@ fn refuse(self: Device, why: text) {
 
 // --- Buffers ---
 
-// Floats on the GPU: vertices, or the values of drawn copies.
+/// Floats on the GPU: vertices, or the values of drawn copies.
 pub struct Buffer {
   handle: i64,
   // The backend that made it, which is the one it is released into.
@@ -423,23 +427,23 @@ fn OpDrop(self: Buffer) {
   if self.handle != 0 { gp_release(self.table, self.handle); }
 }
 
-// Upload `data` for a pipeline to read as vertices (`vertices`) or per copy (`instances`).
+/// Upload `data` for a pipeline to read as vertices (`vertices`) or per copy (`instances`).
 pub fn buffer(self: const Device, data: const vector<single>) -> Buffer {
   Buffer { table: self.table, handle: gp_buffer(self.table, self.handle, data), size: len(data) }
 }
 
-// Replace the floats; the length may change.  For data that changes every frame.
+/// Replace the floats; the length may change.  For data that changes every frame.
 pub fn update(self: Buffer, data: const vector<single>) {
   gp_buffer_update(self.table, self.handle, data);
   self.size = len(data);
 }
 
-// How many floats it holds.
+/// How many floats it holds.
 pub fn floats(self: const Buffer) -> integer {
   self.size
 }
 
-// Vertex numbers on the GPU, for `draw_indexed`.
+/// Vertex numbers on the GPU, for `draw_indexed`.
 pub struct IndexBuffer {
   handle: i64,
   // The backend that made it, which is the one it is released into.
@@ -451,19 +455,19 @@ fn OpDrop(self: IndexBuffer) {
   if self.handle != 0 { gp_release(self.table, self.handle); }
 }
 
-// Upload a list of vertex numbers.
+/// Upload a list of vertex numbers.
 pub fn index_buffer(self: const Device, list: const vector<integer>) -> IndexBuffer {
   IndexBuffer { table: self.table, handle: gp_index_buffer(self.table, self.handle, list), size: len(list) }
 }
 
-// How many vertex numbers it holds.
+/// How many vertex numbers it holds.
 pub fn count(self: const IndexBuffer) -> integer {
   self.size
 }
 
 // --- Textures and targets ---
 
-// An image on the GPU: colour (red, green, blue, alpha at 8 bits each) or depth.
+/// An image on the GPU: colour (red, green, blue, alpha at 8 bits each) or depth.
 pub struct Texture {
   handle: i64,
   // The backend that made it, which is the one it is released into.
@@ -477,59 +481,59 @@ fn OpDrop(self: Texture) {
   if self.handle != 0 { gp_release(self.table, self.handle); }
 }
 
-// An empty colour texture, sampled between its pixels and clamped at its edges.
+/// An empty colour texture, sampled between its pixels and clamped at its edges.
 pub fn texture(self: const Device, width: integer, height: integer) -> Texture {
   Texture { table: self.table, handle: gp_texture(self.table, self.handle, width, height, 0), w: width, h: height, depth: false }
 }
 
-// An empty depth texture: the depth of a target, or a shadow map.
+/// An empty depth texture: the depth of a target, or a shadow map.
 pub fn depth_texture(self: const Device, width: integer, height: integer) -> Texture {
   Texture { table: self.table, handle: gp_texture(self.table, self.handle, width, height, 1), w: width, h: height, depth: true }
 }
 
-// A colour texture holding `pixels` (0xAARRGGBB each, `width` to a row).  Its first pixel is
-// texture coordinate (0, 0).
+/// A colour texture holding `pixels` (0xAARRGGBB each, `width` to a row).  Its first pixel is
+/// texture coordinate (0, 0).
 pub fn texture_from(self: const Device, pixels: const vector<u32>, width: integer, height: integer) -> Texture {
   t = self.texture(width, height);
   gp_texture_put(self.table, t.handle, 0, 0, width, height, pixels);
   t
 }
 
-// Replace the `width` x `height` pixels at (`x`, `y`), counted from the texture's first pixel.
-// Inside a pass, what was drawn before this call shows the pixels as they were.
+/// Replace the `width` x `height` pixels at (`x`, `y`), counted from the texture's first pixel.
+/// Inside a pass, what was drawn before this call shows the pixels as they were.
 pub fn put(self: const Texture, x: integer, y: integer, pixels: const vector<u32>, width: integer, height: integer) {
   if len(pixels) >= width * height { gp_texture_put(self.table, self.handle, x, y, width, height, pixels); }
 }
 
-// The same from RGB565 values (5 bits red, 6 green, 5 blue, as a small machine's frame holds
-// them), every pixel opaque: a frame drawn on the CPU shown through the device.
+/// The same from RGB565 values (5 bits red, 6 green, 5 blue, as a small machine's frame holds
+/// them), every pixel opaque: a frame drawn on the CPU shown through the device.
 pub fn put_rgb565(self: const Texture, x: integer, y: integer, pixels: const vector<i32>, width: integer, height: integer) {
   if len(pixels) >= width * height { gp_texture_put565(self.table, self.handle, x, y, width, height, pixels); }
 }
 
-// Sample the nearest pixel (pixel art), or between pixels (how a texture starts).  It holds
-// for every draw after this call, also of a pass that named the texture before it.
+/// Sample the nearest pixel (pixel art), or between pixels (how a texture starts).  It holds
+/// for every draw after this call, also of a pass that named the texture before it.
 pub fn nearest(self: const Texture, on: boolean) {
   gp_texture_nearest(self.table, self.handle, if on { 1 } else { 0 });
 }
 
-// Build smaller copies from the pixels it holds now and sample through them when it is drawn
-// small; call again after `put`, or after drawing into it.
+/// Build smaller copies from the pixels it holds now and sample through them when it is drawn
+/// small; call again after `put`, or after drawing into it.
 pub fn mipmaps(self: const Texture) {
   gp_texture_mipmaps(self.table, self.handle);
 }
 
-// Its width in pixels.
+/// Its width in pixels.
 pub fn width(self: const Texture) -> integer {
   self.w
 }
 
-// And its height.
+/// And its height.
 pub fn height(self: const Texture) -> integer {
   self.h
 }
 
-// What a pass draws into other than the window.  Its textures stay usable after it is gone.
+/// What a pass draws into other than the window.  Its textures stay usable after it is gone.
 pub struct Target {
   handle: i64,
   // The backend that made it, which is the one it is released into.
@@ -543,24 +547,24 @@ fn OpDrop(self: Target) {
   if self.handle != 0 { gp_release(self.table, self.handle); }
 }
 
-// A target of one colour texture.
+/// A target of one colour texture.
 pub fn colour_target(self: const Device, colour: const Texture) -> Target {
   Target { table: self.table, handle: gp_target(self.table, self.handle, colour.handle, 0), into: INTO_COLOUR, w: colour.w, h: colour.h }
 }
 
-// A target of a colour and a depth texture of one size.
+/// A target of a colour and a depth texture of one size.
 pub fn target(self: const Device, colour: const Texture, depth: const Texture) -> Target {
   Target { table: self.table, handle: gp_target(self.table, self.handle, colour.handle, depth.handle), into: INTO_COLOUR_DEPTH, w: colour.w, h: colour.h }
 }
 
-// A target of a depth texture alone: no colour is drawn.
+/// A target of a depth texture alone: no colour is drawn.
 pub fn depth_target(self: const Device, depth: const Texture) -> Target {
   Target { table: self.table, handle: gp_target(self.table, self.handle, 0, depth.handle), into: INTO_DEPTH, w: depth.w, h: depth.h }
 }
 
 // --- Pipelines and blocks ---
 
-// A program, its inputs and its render state, built for one kind of target.
+/// A program, its inputs and its render state, built for one kind of target.
 pub struct Pipeline {
   handle: i64,
   // The backend that made it, which is the one it is released into.
@@ -576,9 +580,9 @@ fn OpDrop(self: Pipeline) {
   if self.handle != 0 { gp_release(self.table, self.handle); }
 }
 
-// Build a pipeline: `program` drawn with `state`.  Null when the program has no source for this
-// backend, declares what a block cannot hold, or does not compile — the backend says why on
-// stderr.
+/// Build a pipeline: `program` drawn with `state`.  Null when the program has no source for this
+/// backend, declares what a block cannot hold, or does not compile — the backend says why on
+/// stderr.
 pub fn pipeline(self: const Device, program: const Program, state: const State) -> Pipeline? {
   tag = gp_shading(self.table);
   vertex = "";
@@ -618,9 +622,9 @@ pub fn pipeline(self: const Device, program: const Program, state: const State) 
   }
 }
 
-// The values of a pipeline's uniform block.  A field is named by its position in the program's
-// `block` list.  Setting a field as another kind than it was declared, or one that is not
-// there, marks the block, and `uniforms` then refuses it.
+/// The values of a pipeline's uniform block.  A field is named by its position in the program's
+/// `block` list.  Setting a field as another kind than it was declared, or one that is not
+/// there, marks the block, and `uniforms` then refuses it.
 pub struct Block {
   data: vector<single>,
   fields: vector<integer>,
@@ -628,7 +632,7 @@ pub struct Block {
   wrong: integer,
 }
 
-// A block for this pipeline, every field zero.
+/// A block for this pipeline, every field zero.
 pub fn block(self: const Pipeline) -> Block {
   Block { data: [for _ in 0..self.starts[-1] { 0.0f }], fields: self.fields, starts: self.starts, wrong: 0 }
 }
@@ -642,14 +646,14 @@ fn start_of(self: Block, field: integer, kind: integer) -> integer {
   self.starts[field] ?? -1
 }
 
-// Set an `F1` field.
+/// Set an `F1` field.
 pub fn f1(self: Block, field: integer, x: float) {
   at = self.start_of(field, F1);
   if at < 0 { return; }
   self.data[at] = x as single;
 }
 
-// Set an `F2` field.
+/// Set an `F2` field.
 pub fn f2(self: Block, field: integer, x: float, y: float) {
   at = self.start_of(field, F2);
   if at < 0 { return; }
@@ -657,14 +661,14 @@ pub fn f2(self: Block, field: integer, x: float, y: float) {
   self.data[at + 1] = y as single;
 }
 
-// Set an `F4` field.
+/// Set an `F4` field.
 pub fn f4(self: Block, field: integer, x: float, y: float, z: float, w: float) {
   at = self.start_of(field, F4);
   if at < 0 { return; }
   self.put4(at, x, y, z, w);
 }
 
-// Set element `index` of an `f4s` field; an index past its length marks the block.
+/// Set element `index` of an `f4s` field; an index past its length marks the block.
 pub fn f4_at(self: Block, field: integer, index: integer, x: float, y: float, z: float, w: float) {
   if field < 0 || field >= len(self.fields) || self.fields[field] <= 1000 || index < 0
       || index >= self.fields[field] - 1000 {
@@ -674,7 +678,7 @@ pub fn f4_at(self: Block, field: integer, index: integer, x: float, y: float, z:
   self.put4((self.starts[field] ?? 0) + 4 * index, x, y, z, w);
 }
 
-// Set a `MAT4` field from 16 floats, column-major; fewer marks the block.
+/// Set a `MAT4` field from 16 floats, column-major; fewer marks the block.
 pub fn mat4(self: Block, field: integer, m: const vector<float>) {
   at = self.start_of(field, MAT4);
   if at < 0 { return; }
@@ -692,19 +696,19 @@ fn put4(self: Block, at: integer, x: float, y: float, z: float, w: float) {
   self.data[at + 3] = w as single;
 }
 
-// The block's floats as the backend receives them, for a test of a layout.
+/// The block's floats as the backend receives them, for a test of a layout.
 pub fn floats(self: const Block) -> vector<single> {
   self.data
 }
 
 // --- A pass ---
 
-// Start a pass that draws into the window, cleared to `colour` (0xAARRGGBB) or kept.
+/// Start a pass that draws into the window, cleared to `colour` (0xAARRGGBB) or kept.
 pub fn begin_window(self: Device, load: integer, colour: i64) {
   self.start(0, INTO_WINDOW, load, colour);
 }
 
-// Start a pass that draws into `target`.
+/// Start a pass that draws into `target`.
 pub fn begin(self: Device, target: const Target, load: integer, colour: i64) {
   self.start(target.handle, target.into, load, colour);
 }
@@ -738,8 +742,8 @@ fn bound(self: Device, call: text) -> boolean {
   true
 }
 
-// Draw with `pipeline` from here on.  It forgets the block, textures and buffers the pipeline
-// before it was given: name them again.
+/// Draw with `pipeline` from here on.  It forgets the block, textures and buffers the pipeline
+/// before it was given: name them again.
 pub fn bind(self: Device, pipeline: const Pipeline) {
   if !self.in_pass("bind") { return; }
   if pipeline.into != self.pass {
@@ -758,7 +762,7 @@ pub fn bind(self: Device, pipeline: const Pipeline) {
   gp_bind(self.table, self.handle, pipeline.handle);
 }
 
-// Give the bound pipeline its uniform block.
+/// Give the bound pipeline its uniform block.
 pub fn uniforms(self: Device, block: const Block) {
   if !self.bound("uniforms") { return; }
   if block.wrong != 0 {
@@ -773,7 +777,7 @@ pub fn uniforms(self: Device, block: const Block) {
   gp_uniforms(self.table, self.handle, block.data);
 }
 
-// Give the bound pipeline the texture its slot `slot` samples.
+/// Give the bound pipeline the texture its slot `slot` samples.
 pub fn sample(self: Device, slot: integer, texture: const Texture) {
   if !self.bound("sample") { return; }
   if slot < 0 || slot >= self.need_textures {
@@ -784,14 +788,14 @@ pub fn sample(self: Device, slot: integer, texture: const Texture) {
   gp_sample(self.table, self.handle, slot, texture.handle);
 }
 
-// The vertices the next draws read.
+/// The vertices the next draws read.
 pub fn vertices(self: Device, buffer: const Buffer) {
   if !self.bound("vertices") { return; }
   self.has_vertices = true;
   gp_vertices(self.table, self.handle, buffer.handle);
 }
 
-// The values the next `draw_copies` reads once per copy, starting at float `first` of `buffer`.
+/// The values the next `draw_copies` reads once per copy, starting at float `first` of `buffer`.
 pub fn instances(self: Device, buffer: const Buffer, first: integer) {
   if !self.bound("instances") { return; }
   if !self.pipe_instances {
@@ -802,26 +806,26 @@ pub fn instances(self: Device, buffer: const Buffer, first: integer) {
   gp_instances(self.table, self.handle, buffer.handle, first);
 }
 
-// The vertex numbers the next `draw_indexed` reads.
+/// The vertex numbers the next `draw_indexed` reads.
 pub fn indices(self: Device, buffer: const IndexBuffer) {
   if !self.bound("indices") { return; }
   self.has_indices = true;
   gp_indices(self.table, self.handle, buffer.handle);
 }
 
-// The rectangle draws map onto, origin bottom-left; a pass starts with the whole target.
+/// The rectangle draws map onto, origin bottom-left; a pass starts with the whole target.
 pub fn viewport(self: Device, x: integer, y: integer, width: integer, height: integer) {
   if !self.in_pass("viewport") { return; }
   gp_viewport(self.table, self.handle, x, y, width, height);
 }
 
-// Draw only inside this rectangle, origin bottom-left, until `no_scissor` or the pass ends.
+/// Draw only inside this rectangle, origin bottom-left, until `no_scissor` or the pass ends.
 pub fn scissor(self: Device, x: integer, y: integer, width: integer, height: integer) {
   if !self.in_pass("scissor") { return; }
   gp_scissor(self.table, self.handle, x, y, width, height, 1);
 }
 
-// Draw on the whole target again.
+/// Draw on the whole target again.
 pub fn no_scissor(self: Device) {
   if !self.in_pass("no_scissor") { return; }
   gp_scissor(self.table, self.handle, 0, 0, 0, 0, 0);
@@ -845,13 +849,13 @@ fn ready(self: Device, call: text) -> boolean {
   true
 }
 
-// Draw `count` vertices from vertex `first`.
+/// Draw `count` vertices from vertex `first`.
 pub fn draw(self: Device, first: integer, count: integer) {
   if !self.ready("draw") { return; }
   gp_draw(self.table, self.handle, first, count, 0, 0);
 }
 
-// Draw the first `count` vertices the index buffer names, in its order.
+/// Draw the first `count` vertices the index buffer names, in its order.
 pub fn draw_indexed(self: Device, count: integer) {
   if !self.ready("draw_indexed") { return; }
   if !self.has_indices {
@@ -861,7 +865,7 @@ pub fn draw_indexed(self: Device, count: integer) {
   gp_draw(self.table, self.handle, 0, count, 1, 0);
 }
 
-// Draw the first `count` vertices `copies` times; the inputs per copy advance once a copy.
+/// Draw the first `count` vertices `copies` times; the inputs per copy advance once a copy.
 pub fn draw_copies(self: Device, count: integer, copies: integer) {
   if !self.ready("draw_copies") { return; }
   if self.pipe_instances && !self.has_instances {
@@ -871,7 +875,7 @@ pub fn draw_copies(self: Device, count: integer, copies: integer) {
   gp_draw(self.table, self.handle, 0, count, 0, copies);
 }
 
-// End the pass.
+/// End the pass.
 pub fn end(self: Device) {
   if !self.in_pass("end") { return; }
   self.pass = -1;
@@ -879,7 +883,7 @@ pub fn end(self: Device) {
   gp_end(self.table, self.handle);
 }
 
-// Show the frame, waiting for the display's next one where the machine has a frame clock.
+/// Show the frame, waiting for the display's next one where the machine has a frame clock.
 pub fn present(self: Device) {
   if self.pass >= 0 {
     self.refuse("present: a pass has not ended");
@@ -888,16 +892,16 @@ pub fn present(self: Device) {
   gp_present(self.table, self.handle);
 }
 
-// The window's pixels as they are now, 0xAARRGGBB, top row first, `width()` to a row.  A window
-// has no alpha: every pixel reads opaque.
+/// The window's pixels as they are now, 0xAARRGGBB, top row first, `width()` to a row.  A window
+/// has no alpha: every pixel reads opaque.
 pub fn capture(self: const Device) -> vector<u32> {
   out: vector<u32> = [for _ in 0..self.width() * self.height() { 0 as u32 }];
   gp_capture(self.table, self.handle, 0, out);
   out
 }
 
-// The colour a target holds now, 0xAARRGGBB, the top row first, its width to a row: what a
-// pass into it drew, read back without showing it.  Empty for a target with no colour.
+/// The colour a target holds now, 0xAARRGGBB, the top row first, its width to a row: what a
+/// pass into it drew, read back without showing it.  Empty for a target with no colour.
 pub fn capture_of(self: const Device, target: const Target) -> vector<u32> {
   if target.into == INTO_DEPTH { return []; }
   out: vector<u32> = [for _ in 0..target.w * target.h { 0 as u32 }];

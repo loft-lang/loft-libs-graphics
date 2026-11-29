@@ -6,7 +6,6 @@ repository = "loft-libs-graphics"
 description = "Tile sheets, map layers and sprites drawn at a surface's own resolution through a camera"
 categories  = ["graphics", "game"]
 
-# ⚠ FIRST release, so both floors are this release itself.
 api_compatible_with  = "0.1.0"   # oldest own release this is a drop-in for
 data_compatible_with = "0.1.0"   # oldest own release whose stored data this reads
 width32 = true   # its tests pass in a 32-bit program (loft --width 32); the library CI runs them there

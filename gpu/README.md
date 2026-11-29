@@ -12,29 +12,32 @@ each backend depends on `gpu` and answers a table of C functions (`c/gpu_backend
 depends on none of them.  `gpu_record` is the first backend: it draws nothing and writes down
 every call, so drawing is tested on a machine with no display.
 
-Built for consumers, none yet: `graphics` and `stage` move onto it next.
+Nine packages build on it: the backends `gpu_gl`, `gpu_metal`, `gpu_vulkan` and `gpu_record`,
+the backend picker `gpu_host`, and the renderers `graphics`, `stage`, `scene3d` and `gpu_paint`.
 
 ```loft
 use gpu;
 
-VIEW = gpu::Program {
-  vertex:   [gpu::F3, gpu::F2],            // per vertex: a position and a texture coordinate
-  instance: [],
-  block:    [gpu::MAT4, gpu::F4],          // the uniform block: a matrix and a colour
-  textures: 1,
-  sources:  [gpu::source("glsl-330", VERTEX, FRAGMENT)],
-};
+fn view() -> gpu::Program {
+  gpu::Program {
+    vertex:   [gpu::F3, gpu::F2],            // per vertex: a position and a texture coordinate
+    instance: [],
+    block:    [gpu::MAT4, gpu::F4],          // the uniform block: a matrix and a colour
+    textures: 1,
+    sources:  [gpu::source("glsl-330", VERTEX, FRAGMENT)],
+  }
+}
 
 dev   = gpu::open(table, 960, 720, "view") ?? return;   // `table` is a backend's `table()`
 // or over the whole screen, its size the screen's: gpu::open_fullscreen(table, "view")
-pipe  = dev.pipeline(VIEW, gpu::State { depth: gpu::DEPTH_TEST_WRITE }) ?? return;
+pipe  = dev.pipeline(view(), gpu::State { depth: gpu::DEPTH_TEST_WRITE }) ?? return;
 atlas = dev.texture_from(pixels, 64, 64);
 mesh  = dev.buffer(vertices);
 u     = pipe.block();
 while dev.poll() {
   u.mat4(0, mvp);
   u.f4(1, 1.0, 1.0, 1.0, 1.0);
-  dev.begin_window(gpu::CLEAR, 0xFF202020);
+  dev.begin_window(gpu::CLEAR, 0xFF202020l);
   dev.bind(pipe);  dev.uniforms(u);  dev.sample(0, atlas);  dev.vertices(mesh);
   dev.draw(0, 36);
   dev.end();
@@ -87,7 +90,7 @@ whether the frame was drawn on the GPU or on the CPU.  For it a device also answ
 
 | Call | What it answers |
 |---|---|
-| `dev.keys()`, `dev.key_down(key)`, `pointer_x()`, `pointer_y()`, `buttons()` | What the window's keys and pointer hold now; `keys()` is 256 flags in `screen::keys()`'s form and codes |
+| `dev.keys()`, `dev.key_down(key)`, `dev.pointer_x()`, `dev.pointer_y()`, `dev.buttons()` | What the window's keys and pointer hold now; `keys()` is 256 flags in `screen::keys()`'s form and codes |
 | `dev.typed()`, then `dev.events()` | The bytes typed and the events queued since the last call (`EVENT_WORDS` numbers each) |
 | `texture.put_rgb565(x, y, pixels, w, h)` | A frame a small machine's renderer drew, taken as it is: 5 bits red, 6 green, 5 blue |
 | `dev.capture_of(target)` | A target's colour read back, the top row first, without showing it |
