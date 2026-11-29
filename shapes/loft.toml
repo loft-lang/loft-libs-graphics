@@ -1,7 +1,10 @@
 [package]
-name = "shapes"
-version = "0.5.5"
-loft = ">=2026.8.0"
+name        = "shapes"
+version     = "0.5.6"
+loft        = ">=2026.8.0"
+repository  = "loft-libs-graphics"
+description = "2D geometry primitives — Rect, Circle, overlap tests, clamp.  Pure-loft, no other deps."
+categories  = ["geometry"]
 
 api_compatible_with  = "0.3.0"   # oldest own release this is a drop-in for
 data_compatible_with = "0.3.0"   # oldest own release whose stored data this reads

@@ -33,11 +33,11 @@ pub fn rects_overlap(a: const Rect, b: const Rect) -> boolean {
 /// Strict, like `rects_overlap`: tangent circles do NOT overlap.
 // Example: @SHP-001 — the shared strict boundary across all three predicates.
 pub fn circles_overlap(a: const Circle, b: const Circle) -> boolean {
-  co_dx = a.cx - b.cx;
-  co_dy = a.cy - b.cy;
-  co_dist_sq = co_dx * co_dx + co_dy * co_dy;
-  co_r_sum = a.cr + b.cr;
-  co_dist_sq < co_r_sum * co_r_sum
+  dx = a.cx - b.cx;
+  dy = a.cy - b.cy;
+  dist_sq = dx * dx + dy * dy;
+  r_sum = a.cr + b.cr;
+  dist_sq < r_sum * r_sum
 }
 
 /// Test whether a rectangle and a circle overlap.
@@ -47,15 +47,15 @@ pub fn circles_overlap(a: const Circle, b: const Circle) -> boolean {
 // why containment answers true.
 pub fn rect_circle_overlap(r: const Rect, c: const Circle) -> boolean {
   // Find the closest point on the rectangle to the circle center
-  rc_closest_x = c.cx;
-  if rc_closest_x < r.rx { rc_closest_x = r.rx; }
-  if rc_closest_x > r.rx + r.rw { rc_closest_x = r.rx + r.rw; }
-  rc_closest_y = c.cy;
-  if rc_closest_y < r.ry { rc_closest_y = r.ry; }
-  if rc_closest_y > r.ry + r.rh { rc_closest_y = r.ry + r.rh; }
-  rc_dx = c.cx - rc_closest_x;
-  rc_dy = c.cy - rc_closest_y;
-  rc_dx * rc_dx + rc_dy * rc_dy < c.cr * c.cr
+  closest_x = c.cx;
+  if closest_x < r.rx { closest_x = r.rx; }
+  if closest_x > r.rx + r.rw { closest_x = r.rx + r.rw; }
+  closest_y = c.cy;
+  if closest_y < r.ry { closest_y = r.ry; }
+  if closest_y > r.ry + r.rh { closest_y = r.ry + r.rh; }
+  dx = c.cx - closest_x;
+  dy = c.cy - closest_y;
+  dx * dx + dy * dy < c.cr * c.cr
 }
 
 /// Overlap depth between two rectangles on each axis.
@@ -74,9 +74,9 @@ pub struct Overlap {
 // way pushes deeper), and the smaller axis is the minimal correction.
 pub fn rect_overlap_depth(a: const Rect, b: const Rect) -> Overlap {
   if !rects_overlap(a, b) { return Overlap { ox: 0.0, oy: 0.0 }; }
-  od_x = min(a.rx + a.rw - b.rx, b.rx + b.rw - a.rx);
-  od_y = min(a.ry + a.rh - b.ry, b.ry + b.rh - a.ry);
-  Overlap { ox: od_x, oy: od_y }
+  dx = min(a.rx + a.rw - b.rx, b.rx + b.rw - a.rx);
+  dy = min(a.ry + a.rh - b.ry, b.ry + b.rh - a.ry);
+  Overlap { ox: dx, oy: dy }
 }
 
 /// Test AABB overlap using raw coordinates (no struct allocation — safe in loops).
@@ -189,9 +189,9 @@ pub fn bounds(self: const Proxy) -> Rect {
 /// twice, which overstates the area and therefore the overshoot — the honest
 /// direction for a bound.
 pub fn area(self: const Proxy) -> float {
-  pa_total = 0.0;
-  for b in self.boxes { pa_total += b.rw * b.rh; }
-  pa_total
+  total = 0.0;
+  for b in self.boxes { total += b.rw * b.rh; }
+  total
 }
 
 /// How much bigger the proxy is than the thing it stands for, as a fraction.

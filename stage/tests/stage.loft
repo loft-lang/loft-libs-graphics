@@ -102,3 +102,31 @@ fn test_forward_parent_is_refused() {
              "a parent below -1 must be refused");
     assert(st.node_count() == 0, "a refused add must not append");
 }
+
+fn read_place_refs(st: const stage::Stage, idx: integer) -> (integer, float, float) {
+    (st.node_ref(idx).nd_colour, st.layer_ref(2).ly_parallax, st.view_ref(0).vw_cam_x)
+}
+
+fn test_place_accessors_mutate_and_read_in_place() {
+    st = stage::stage_new();
+    n = st.node_add(-1, stage::Place { pl_x: 12.0, pl_y: 8.0, pl_colour: 0x112233 });
+    st.node(n).nd_colour = 0x445566;
+    nd = &st.node(n);
+    nd.nd_colour = 0x778899;
+
+    // `layer` grows on demand with the world-plane parallax default (1.0).
+    assert(near(st.layer(2).ly_parallax, 1.0), "fresh layer starts at parallax 1.0");
+    st.layer(2).ly_parallax = 0.5;
+    st.layer(2).ly_fog = 0xabcdef;
+
+    st.view(0).vw_cam_x = 15.0;
+    st.view(0).vw_cam_y = -4.0;
+    assert(near(st.camera_x(), 15.0) and near(st.camera_y(), -4.0),
+           "view(0) place write updates camera_x/y");
+    assert(near(st.parallax_of(2), 0.5) and st.layer_fog_colour(2) == 0xabcdef,
+           "layer(2) place write updates layer readers");
+
+    (col, par_f, cam_x) = read_place_refs(st, n);
+    assert(col == 0x778899 and near(par_f, 0.5) and near(cam_x, 15.0),
+           "const & place accessors read live values");
+}

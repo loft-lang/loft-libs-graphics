@@ -1,6 +1,6 @@
 [package]
 name = "stage"
-version = "0.21.2"
+version = "0.21.3"
 
 # 0.19 is a declared break: the GL path draws on graphics 0.10's objects — `gl_stage(window)`
 # answers a `StageGl` in place of `painter_new()`'s `Painter`, and `gl_render` takes the window.
@@ -10,10 +10,10 @@ version = "0.21.2"
 # literal list still fits; a `vector<integer>` variable does not), and a stored mask is narrower.
 # 0.21 is a declared break: the GL path draws on graphics 0.14, whose window holds its own
 # state — `gl_stage(w)` and `gl_render(g, w, …)` take a `Window`, not a `const Window`.
-api_compatible_with  = "0.21.1"   # the API is unchanged; raised with the data floor, which the check on loft main cannot tell apart (loft#2598)
+api_compatible_with  = "0.21.1"
 data_compatible_with = "0.21.1"   # its records hold a graphics `Shader`, which graphics 0.14.1 reshaped
 width32 = true   # its tests pass in a 32-bit program (loft --width 32); the library CI runs them there
-loft = ">=2026.11.20261113"
+loft = ">=2026.11.20261128"
 repository = "loft-libs-graphics"
 description = "A retained 2-D scene for loft: a node tree you mutate, with transforms, clipping, batching, pointer routing and widget states"
 categories  = ["graphics", "game"]

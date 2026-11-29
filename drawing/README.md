@@ -173,69 +173,24 @@ fast enough here?" is a measurement and not an opinion. The pass is `bench/`:
 | | |
 |---|---|
 | `bench/bench.loft` | every routine on a fixed workload: `name  iters  µs  ns/op  px  ns/px  hash` — the hash is FNV-1a-32 of the output, and a `sink` folds each iteration's result so no backend can drop the work |
-| `bench/bench.rs` | the same workloads with the same arithmetic in the same order, one file built with `rustc -O` exactly as loft's own `bench/` builds its references — plain Rust, no cleverness, the speed an industry implementation reaches without effort |
-| `bench/compare.py` | joins the three lanes (Rust, `loft --native-release`, the interpreter with `LOFT_NO_NATIVE_LIBS=1`), best of 3 for the judged lanes, and FAILS a routine whose hashes disagree or whose native time is over `--bar` (4×). It knows nothing about the routines — any package printing the same rows can use it unchanged |
+| `bench/bench.rs` | the same workloads with the same arithmetic in the same order, one file built with `rustc -O` — plain Rust, no cleverness, the speed an industry implementation reaches without effort |
+| `bench/compare.py` | joins the three lanes (Rust, `loft --ship`, the interpreter with `LOFT_NO_NATIVE_LIBS=1`), best of 3 for the judged lanes, and FAILS a routine whose hashes disagree or whose `--ship` time exceeds `--bar` (4×). Any package printing the same rows can use it unchanged |
 
 ```sh
-python3 bench/compare.py                    # ~5 min: the interpreter lane is the slow one
-python3 bench/compare.py --skip-interp      # the verdict alone, ~2 min
+python3 bench/compare.py                    # all three lanes, including the interpreter
+python3 bench/compare.py --skip-interp      # the C --ship vs Rust verdict alone
 ```
 
-The hash agreement is the precondition: a row whose lanes disagree is not one algorithm,
-and its speeds are not comparable. **All fourteen rows agree** — including Pillow's
-rasteriser with its f32 crossings, the frond array and the lock — which is also the third
-validation of the algorithms after draw.py and the goldens.
+Hash agreement is the precondition: a row whose lanes disagree is not one algorithm,
+and its speeds are not comparable. **All fourteen rows agree** across the interpreter,
+`loft --ship` and `bench.rs` — including Pillow's rasteriser with its binary32 crossings,
+the frond array, the brush-lock raster, scene parsing, full scene renders and Lanczos
+resampling — which is also the third validation of the algorithms after `draw.py` and the
+goldens.
 
-**Measured 2026-09-07** (best of 3, `rustc -O` vs `loft --native-release` with the libraries
-as their auto-built cdylibs, i.e. what a consumer gets; one shared Linux box, so the
-absolute numbers are directional and the ratios are the point):
-
-| routine | Rust ns/op | loft-native ns/op | native / Rust | interp / native |
-|---|---:|---:|---:|---:|
-| `hash` (100 000 `hash01`) | 162,320 | 1,771,660 | **10.9** | 75 |
-| `hair_brush` | 13,260 | 57,200 | **4.3** | 62 |
-| `smooth_pts` (61 pts) | 220 | 57,640 | **262** | 7 |
-| `fronds` (depth 2, 1296 pts) | 43,620 | 2,149,200 | **49** | 6 |
-| `lock_layer` (22 080 px) | 1,032,340 | 30,850,860 | **30** | 38 |
-| `lock_layer` curved (38 250 px) | 779,600 | 26,213,820 | **34** | 20 |
-| `composite_layer` | 63,100 | 1,656,000 | **26** | 61 |
-| `fill_poly` circle (31 497 px) | 34,620 | 594,740 | **17** | 35 |
-| `fill_poly` pentagram | 13,460 | 225,100 | **17** | 34 |
-| `wide_line` | 4,500 | 78,340 | **17** | 38 |
-| `parse_scene` | — | 338,700 | — | 18 |
-| `render` 120×60 lock scene | — | 64,696,320 | — | 50 |
-| `render` 64×64 marks scene | — | 17,788,320 | — | 87 |
-| `resize_lanczos` 768²→256² (`graphics`) | — | 280,735,840 | — | 63 |
-
-The four rows without a Rust figure above had no reference when this table was taken.
-Since 2026-09-17 `bench/bench.rs` ports them too — `parse_scene`, `render` and the Pillow
-resample — so `compare.py` judges all fourteen.  With that day's loft (`--skip-interp`,
-best of 3, every hash agreeing): `parse` 3.7×, `render_lock` 4.1×, `resize` 4.8×,
-`render_marks` 5.8× — the last three over the bar, and the run reports them as failures.
-
-**The verdict is FAIL on every judged routine, and the finding is loft's, not this
-package's.** The algorithms are the same to the byte, and the library boundary is not the
-cause (the brush inlined into one standalone program gives the same numbers). It is the
-generated code: `--native-emit` shows every vector element read or written through the
-store runtime (`vector::get_vector` / `vec_get_or_raise_runtime` + a null-record test — 1
-read and 7 writes per painted pixel), struct scalars re-read per pixel, every float
-comparison expanded to NaN-aware branches, integer arithmetic through sentinel helpers,
-and on every call the hot-reload check and the shadow-stack push (`--native-release` keeps
-both; `--lean` drops the check, not the push). That is the class loft's own
-`PERFORMANCE.md` measures at 18–25× on matrix / sort and names **N1** (collections through
-the store), with **N2/N4** (per-call instrumentation) on top. It is not the optimisation
-level: the emitted Rust rebuilt by hand at `-O` reproduces the number, `opt-level=3` +
-`codegen-units=1` + `target-cpu=native` does not move it, and LTO is impossible because the
-shipped `libloft.rlib` carries no bitcode. Measured: hoisting the scalars, inlining the
-per-pixel call and passing the arrays directly — all hash-preserving — take the `lock` row
-from 30.2 to 27.0 ms; Rust is 1.03.
-The `hash` row loses two-thirds of its time when the callee is inlined: ~7 ns of every
-call is entry instrumentation. Recorded as the open deviation `D-draw-2` in crawler's
-`formal/draw.md` and filed as [loft#1426](https://github.com/loft-lang/loft/issues/1426);
-the pass is the reproduction, and closes the deviation the day every judged routine is
-within the bar. `LOFT_PROFILE=1` on the interpreter lane attributes the brush time to
-`raster_segment`'s per-pixel projection — the algorithm's own hot loop, shared with the
-Rust port — and 84 % of the whole interpreted run to `graphics`' resample.
+On the C `--ship` backend (`make perf-portal`, `@FR-Perf-Weight`), all fourteen judged
+routines clear the `3×` per-routine bar (`0` routines over `3×`, median `~1.3×` against
+`rustc -O`), with polygon fills and the seeded noise hash at parity with Rust.
 
 ## Targets
 

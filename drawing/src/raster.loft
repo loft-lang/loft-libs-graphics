@@ -81,8 +81,8 @@ pub fn round_down(rd_v: float) -> integer {
 
 /// C `roundf` on a 32-bit float: half away from zero, answer stays binary32.
 fn roundf(rf_v: single) -> single {
-  rf_d = rf_v as float;
-  if rf_d >= 0.0 { floor(rf_d + 0.5) as single } else { ceil(rf_d - 0.5) as single }
+  d = rf_v as float;
+  if d >= 0.0 { floor(d + 0.5) as single } else { ceil(d - 0.5) as single }
 }
 
 /// `add_edge` from `Draw.c`.
@@ -111,16 +111,16 @@ fn edge_x(exe: const Edge, exy: integer) -> single {
 /// not show what was under it.
 fn pil_hline(cv: graphics::Canvas, hx0: integer, hy: integer, hx1: integer, ink: i64) {
   if hy < 0 || hy >= cv.height { return }
-  hl_lo = hx0;
-  hl_hi = hx1;
-  if hl_lo < 0 { hl_lo = 0; } else if hl_lo >= cv.width { return }
-  if hl_hi < 0 { return } else if hl_hi >= cv.width { hl_hi = cv.width - 1; }
-  if hl_lo > hl_hi { return }
-  hl_d = &cv.data;
-  hl_base = hy * cv.width;
-  hl_ink: u32 = ink & 4294967295l;
-  for hl_x in hl_lo..=hl_hi {
-    hl_d[hl_base + hl_x] = hl_ink;
+  lo = hx0;
+  hi = hx1;
+  if lo < 0 { lo = 0; } else if lo >= cv.width { return }
+  if hi < 0 { return } else if hi >= cv.width { hi = cv.width - 1; }
+  if lo > hi { return }
+  d = &cv.data;
+  base = hy * cv.width;
+  px_ink: u32 = ink & 4294967295l;
+  for x in lo..=hi {
+    d[base + x] = px_ink;
   }
 }
 
@@ -146,62 +146,62 @@ fn pil_hline(cv: graphics::Canvas, hx0: integer, hy: integer, hx1: integer, ink:
 /// to factor out.
 fn polygon_generic(cv: graphics::Canvas, edges: const vector<Edge>, ink: i64) {
   if len(edges) <= 0 { return }
-  pg_table: vector<Edge> = [];
-  pg_ymin = cv.height - 1;
-  pg_ymax = 0;
+  table: vector<Edge> = [];
+  ymin = cv.height - 1;
+  ymax = 0;
   for e in edges {
-    if pg_ymin > e.eymin { pg_ymin = e.eymin; }
-    if pg_ymax < e.eymax { pg_ymax = e.eymax; }
+    if ymin > e.eymin { ymin = e.eymin; }
+    if ymax < e.eymax { ymax = e.eymax; }
     if e.eymin == e.eymax {
       pil_hline(cv, e.exmin, e.eymin, e.exmax, ink);
       continue
     }
-    pg_table += [e];
+    table += [e];
   }
-  if pg_ymin < 0 { pg_ymin = 0; }
-  if pg_ymax > cv.height { pg_ymax = cv.height; }
-  pg_ec = len(pg_table);
-  if pg_ec == 0 { return }
+  if ymin < 0 { ymin = 0; }
+  if ymax > cv.height { ymax = cv.height; }
+  ec = len(table);
+  if ec == 0 { return }
   // One crossing buffer for the whole polygon, exactly as `Draw.c` allocates it:
   // the corner repair reaches back into it by edge index, so it must persist
   // across the row and must be at least two slots per edge.
-  pg_xx: vector<single> = [];
-  for _ in 0..(pg_ec * 2) { pg_xx += [0.0f]; }
-  pg_y = pg_ymin;
-  while pg_y <= pg_ymax {
-    pg_j = 0;
-    for i in 0..pg_ec {
-      pg_cur = pg_table[i]?;
-      if pg_y >= pg_cur.eymin && pg_y <= pg_cur.eymax {
-        pg_xx[pg_j] = edge_x(pg_cur, pg_y);
-        pg_j += 1;
-        if pg_y == pg_cur.eymax && pg_y < pg_ymax {
-          pg_xx[pg_j] = pg_xx[pg_j - 1]?;
-          pg_j += 1;
-        } else if pg_cur.edx != 0.0f && roundf(pg_xx[pg_j - 1]?) == pg_xx[pg_j - 1]? {
+  xx: vector<single> = [];
+  for _ in 0..(ec * 2) { xx += [0.0f]; }
+  y = ymin;
+  while y <= ymax {
+    j = 0;
+    for i in 0..ec {
+      cur = table[i]?;
+      if y >= cur.eymin && y <= cur.eymax {
+        xx[j] = edge_x(cur, y);
+        j += 1;
+        if y == cur.eymax && y < ymax {
+          xx[j] = xx[j - 1]?;
+          j += 1;
+        } else if cur.edx != 0.0f && roundf(xx[j - 1]?) == xx[j - 1]? {
           for k in 0..i {
-            pg_oth = pg_table[k]?;
-            if (pg_cur.edx > 0.0f && pg_oth.edx <= 0.0f)
-               || (pg_cur.edx < 0.0f && pg_oth.edx >= 0.0f) { continue }
-            if ((pg_y == pg_cur.eymin && pg_y == pg_oth.eymin)
-                || (pg_y == pg_cur.eymax && pg_y == pg_oth.eymax))
-               && pg_xx[pg_j - 1]? == edge_x(pg_oth, pg_y) {
+            oth = table[k]?;
+            if (cur.edx > 0.0f && oth.edx <= 0.0f)
+               || (cur.edx < 0.0f && oth.edx >= 0.0f) { continue }
+            if ((y == cur.eymin && y == oth.eymin)
+                || (y == cur.eymax && y == oth.eymax))
+               && xx[j - 1]? == edge_x(oth, y) {
               // The row below (or above, on the last row) says which side the
               // two edges leave the corner on.
-              pg_off = if pg_y == pg_ymax { -1 } else { 1 };
-              pg_ac = edge_x(pg_cur, pg_y + pg_off);
-              pg_ao = edge_x(pg_oth, pg_y + pg_off);
-              if pg_y == pg_cur.eymax {
-                if pg_cur.edx > 0.0f {
-                  pg_xx[k] = (if pg_ac > pg_ao { pg_ac } else { pg_ao }) + 1.0f;
+              off = if y == ymax { -1 } else { 1 };
+              ac = edge_x(cur, y + off);
+              ao = edge_x(oth, y + off);
+              if y == cur.eymax {
+                if cur.edx > 0.0f {
+                  xx[k] = (if ac > ao { ac } else { ao }) + 1.0f;
                 } else {
-                  pg_xx[k] = (if pg_ac < pg_ao { pg_ac } else { pg_ao }) - 1.0f;
+                  xx[k] = (if ac < ao { ac } else { ao }) - 1.0f;
                 }
               } else {
-                if pg_cur.edx > 0.0f {
-                  pg_xx[k] = if pg_ac < pg_ao { pg_ac } else { pg_ao };
+                if cur.edx > 0.0f {
+                  xx[k] = if ac < ao { ac } else { ao };
                 } else {
-                  pg_xx[k] = (if pg_ac > pg_ao { pg_ac } else { pg_ao }) + 1.0f;
+                  xx[k] = (if ac > ao { ac } else { ao }) + 1.0f;
                 }
               }
               break
@@ -212,24 +212,24 @@ fn polygon_generic(cv: graphics::Canvas, edges: const vector<Edge>, ink: i64) {
     }
     // Insertion sort over `xx[0 .. j)` — a row holds a handful of crossings, and
     // equal ones are interchangeable, so this and `Draw.c`'s `qsort` agree.
-    pg_s = 1;
-    while pg_s < pg_j {
-      pg_v = pg_xx[pg_s]?;
-      pg_t = pg_s;
-      while pg_t > 0 && pg_xx[pg_t - 1]? > pg_v {
-        pg_xx[pg_t] = pg_xx[pg_t - 1]?;
-        pg_t -= 1;
+    s = 1;
+    while s < j {
+      v = xx[s]?;
+      t = s;
+      while t > 0 && xx[t - 1]? > v {
+        xx[t] = xx[t - 1]?;
+        t -= 1;
       }
-      pg_xx[pg_t] = pg_v;
-      pg_s += 1;
+      xx[t] = v;
+      s += 1;
     }
-    pg_p = 1;
-    while pg_p < pg_j {
-      pil_hline(cv, round_up(pg_xx[pg_p - 1]? as float), pg_y,
-                round_down(pg_xx[pg_p]? as float), ink);
-      pg_p += 2;
+    p = 1;
+    while p < j {
+      pil_hline(cv, round_up(xx[p - 1]? as float), y,
+                round_down(xx[p]? as float), ink);
+      p += 2;
     }
-    pg_y += 1;
+    y += 1;
   }
 }
 
@@ -239,50 +239,50 @@ fn polygon_generic(cv: graphics::Canvas, edges: const vector<Edge>, ink: i64) {
 /// a circle handed in with its start repeated gets no extra edge, which is how
 /// `draw.py` passes one.
 pub fn fill_poly(cv: graphics::Canvas, pts: const vector<Pt>, ink: i64) {
-  fp_count = len(pts);
-  if fp_count <= 0 { return }
-  fp_xs: vector<integer> = [];
-  fp_ys: vector<integer> = [];
+  count = len(pts);
+  if count <= 0 { return }
+  xs: vector<integer> = [];
+  ys: vector<integer> = [];
   for p in pts {
-    fp_xs += [p.ptx as integer];
-    fp_ys += [p.pty as integer];
+    xs += [p.ptx as integer];
+    ys += [p.pty as integer];
   }
-  fp_edges: vector<Edge> = [];
-  fp_i = 0;
-  while fp_i < fp_count - 1 {
-    fp_x0 = fp_xs[fp_i]?;
-    fp_y0 = fp_ys[fp_i]?;
-    fp_x1 = fp_xs[fp_i + 1]?;
-    fp_y1 = fp_ys[fp_i + 1]?;
-    fp_merged = false;
+  edges: vector<Edge> = [];
+  i = 0;
+  while i < count - 1 {
+    x0 = xs[i]?;
+    y0 = ys[i]?;
+    x1 = xs[i + 1]?;
+    y1 = ys[i + 1]?;
+    merged = false;
     // Two horizontal steps running the same way are ONE span in Pillow, so the
     // second widens the first edge instead of adding its own.
-    if fp_y0 == fp_y1 && fp_i != 0 && fp_y0 == fp_ys[fp_i - 1]? && len(fp_edges) > 0 {
-      fp_prev = fp_xs[fp_i - 1]?;
-      fp_last = len(fp_edges) - 1;
-      fp_e = fp_edges[fp_last]?;
-      if fp_x1 > fp_x0 && fp_x0 > fp_prev {
-        fp_edges[fp_last] = Edge { exmin: fp_e.exmin, exmax: fp_x1, eymin: fp_e.eymin,
-                                   eymax: fp_e.eymax, edx: fp_e.edx, ex0: fp_e.ex0,
-                                   ey0: fp_e.ey0 };
-        fp_merged = true;
-      } else if fp_x1 < fp_x0 && fp_x0 < fp_prev {
-        fp_edges[fp_last] = Edge { exmin: fp_x1, exmax: fp_e.exmax, eymin: fp_e.eymin,
-                                   eymax: fp_e.eymax, edx: fp_e.edx, ex0: fp_e.ex0,
-                                   ey0: fp_e.ey0 };
-        fp_merged = true;
+    if y0 == y1 && i != 0 && y0 == ys[i - 1]? && len(edges) > 0 {
+      prev = xs[i - 1]?;
+      last = len(edges) - 1;
+      e = edges[last]?;
+      if x1 > x0 && x0 > prev {
+        edges[last] = Edge { exmin: e.exmin, exmax: x1, eymin: e.eymin,
+                             eymax: e.eymax, edx: e.edx, ex0: e.ex0,
+                             ey0: e.ey0 };
+        merged = true;
+      } else if x1 < x0 && x0 < prev {
+        edges[last] = Edge { exmin: x1, exmax: e.exmax, eymin: e.eymin,
+                             eymax: e.eymax, edx: e.edx, ex0: e.ex0,
+                             ey0: e.ey0 };
+        merged = true;
       }
     }
-    if !fp_merged {
-      fp_edges += [make_edge(fp_x0, fp_y0, fp_x1, fp_y1)];
+    if !merged {
+      edges += [make_edge(x0, y0, x1, y1)];
     }
-    fp_i += 1;
+    i += 1;
   }
-  fp_end = fp_count - 1;
-  if fp_xs[fp_end]? != fp_xs[0]? || fp_ys[fp_end]? != fp_ys[0]? {
-    fp_edges += [make_edge(fp_xs[fp_end]?, fp_ys[fp_end]?, fp_xs[0]?, fp_ys[0]?)];
+  end = count - 1;
+  if xs[end]? != xs[0]? || ys[end]? != ys[0]? {
+    edges += [make_edge(xs[end]?, ys[end]?, xs[0]?, ys[0]?)];
   }
-  polygon_generic(cv, fp_edges, ink);
+  polygon_generic(cv, edges, ink);
 }
 
 /// One thick segment, the way `ImageDraw.line(…, width=w)` draws it for `w > 1`.
@@ -294,33 +294,33 @@ pub fn fill_poly(cv: graphics::Canvas, pts: const vector<Pt>, ink: i64) {
 /// overlap at a bend is what rounds the corner.
 pub fn wide_line(cv: graphics::Canvas, wx0: float, wy0: float, wx1: float, wy1: float,
                  ink: i64, wwidth: integer) {
-  wl_x0 = wx0 as integer;
-  wl_y0 = wy0 as integer;
-  wl_x1 = wx1 as integer;
-  wl_y1 = wy1 as integer;
-  wl_dx = wl_x1 - wl_x0;
-  wl_dy = wl_y1 - wl_y0;
-  if wl_dx == 0 && wl_dy == 0 {
-    cv.set_pixel(wl_x0, wl_y0, ink);
+  x0 = wx0 as integer;
+  y0 = wy0 as integer;
+  x1 = wx1 as integer;
+  y1 = wy1 as integer;
+  dx = x1 - x0;
+  dy = y1 - y0;
+  if dx == 0 && dy == 0 {
+    cv.set_pixel(x0, y0, ink);
     return
   }
-  wl_big = sqrt(((wl_dx * wl_dx + wl_dy * wl_dy) as float));
-  wl_small = (((wwidth - 1) as float) / 2.0 ?? 0.0);
-  wl_rmax = ((round_up(wl_small) as float) / wl_big ?? 0.0);
-  wl_rmin = ((round_down(wl_small) as float) / wl_big ?? 0.0);
-  wl_dxmin = round_down(wl_rmin * (wl_dy as float));
-  wl_dxmax = round_down(wl_rmax * (wl_dy as float));
-  wl_dymin = round_down(wl_rmin * (wl_dx as float));
-  wl_dymax = round_down(wl_rmax * (wl_dx as float));
-  wl_vx: vector<integer> = [wl_x0 - wl_dxmin, wl_x1 - wl_dxmin,
-                            wl_x1 + wl_dxmax, wl_x0 + wl_dxmax];
-  wl_vy: vector<integer> = [wl_y0 + wl_dymax, wl_y1 + wl_dymax,
-                            wl_y1 - wl_dymin, wl_y0 - wl_dymin];
-  wl_edges: vector<Edge> = [];
+  big = sqrt(((dx * dx + dy * dy) as float));
+  small = (((wwidth - 1) as float) / 2.0 ?? 0.0);
+  rmax = ((round_up(small) as float) / big ?? 0.0);
+  rmin = ((round_down(small) as float) / big ?? 0.0);
+  dxmin = round_down(rmin * (dy as float));
+  dxmax = round_down(rmax * (dy as float));
+  dymin = round_down(rmin * (dx as float));
+  dymax = round_down(rmax * (dx as float));
+  vx: vector<integer> = [x0 - dxmin, x1 - dxmin,
+                         x1 + dxmax, x0 + dxmax];
+  vy: vector<integer> = [y0 + dymax, y1 + dymax,
+                         y1 - dymin, y0 - dymin];
+  edges: vector<Edge> = [];
   for k in 0..4 {
-    wl_edges += [make_edge(wl_vx[k]?, wl_vy[k]?, wl_vx[(k + 1) % 4]?, wl_vy[(k + 1) % 4]?)];
+    edges += [make_edge(vx[k]?, vy[k]?, vx[(k + 1) % 4]?, vy[(k + 1) % 4]?)];
   }
-  polygon_generic(cv, wl_edges, ink);
+  polygon_generic(cv, edges, ink);
 }
 
 /// `line32` from `Draw.c` — Bresenham, and it stops one pixel SHORT of the end.
@@ -329,66 +329,66 @@ pub fn wide_line(cv: graphics::Canvas, wx0: float, wy0: float, wx1: float, wy1: 
 /// why this is a polyline call rather than a segment one: split it into
 /// segments and each one grows a pixel Pillow never drew.
 pub fn thin_line(cv: graphics::Canvas, pts: const vector<Pt>, ink: i64) {
-  tl_n = len(pts);
-  if tl_n < 2 { return }
-  tl_lx = 0;
-  tl_ly = 0;
-  for i in 0..(tl_n - 1) {
-    tl_a = pts[i]?;
-    tl_b = pts[i + 1]?;
-    tl_lx = tl_b.ptx as integer;
-    tl_ly = tl_b.pty as integer;
-    bresenham(cv, tl_a.ptx as integer, tl_a.pty as integer, tl_lx, tl_ly, ink);
+  n = len(pts);
+  if n < 2 { return }
+  lx = 0;
+  ly = 0;
+  for i in 0..(n - 1) {
+    a = pts[i]?;
+    b = pts[i + 1]?;
+    lx = b.ptx as integer;
+    ly = b.pty as integer;
+    bresenham(cv, a.ptx as integer, a.pty as integer, lx, ly, ink);
   }
-  cv.set_pixel(tl_lx, tl_ly, ink);
+  cv.set_pixel(lx, ly, ink);
 }
 
 /// The Bresenham walk itself, end-exclusive.
 fn bresenham(cv: graphics::Canvas, bx0: integer, by0: integer, bx1: integer, by1: integer,
              ink: i64) {
-  br_x = bx0;
-  br_y = by0;
-  br_dx = bx1 - bx0;
-  br_xs = 1;
-  if br_dx < 0 { br_dx = -br_dx; br_xs = -1; }
-  br_dy = by1 - by0;
-  br_ys = 1;
-  if br_dy < 0 { br_dy = -br_dy; br_ys = -1; }
-  if br_dx == 0 {
-    for _ in 0..br_dy {
-      cv.set_pixel(br_x, br_y, ink);
-      br_y += br_ys;
+  x = bx0;
+  y = by0;
+  dx = bx1 - bx0;
+  xs = 1;
+  if dx < 0 { dx = -dx; xs = -1; }
+  dy = by1 - by0;
+  ys = 1;
+  if dy < 0 { dy = -dy; ys = -1; }
+  if dx == 0 {
+    for _ in 0..dy {
+      cv.set_pixel(x, y, ink);
+      y += ys;
     }
     return
   }
-  if br_dy == 0 {
-    for _ in 0..br_dx {
-      cv.set_pixel(br_x, br_y, ink);
-      br_x += br_xs;
+  if dy == 0 {
+    for _ in 0..dx {
+      cv.set_pixel(x, y, ink);
+      x += xs;
     }
     return
   }
-  if br_dx > br_dy {
-    br_n = br_dx;
-    br_dy += br_dy;
-    br_e = br_dy - br_dx;
-    br_dx += br_dx;
-    for _ in 0..br_n {
-      cv.set_pixel(br_x, br_y, ink);
-      if br_e >= 0 { br_y += br_ys; br_e -= br_dx; }
-      br_e += br_dy;
-      br_x += br_xs;
+  if dx > dy {
+    n = dx;
+    dy += dy;
+    e = dy - dx;
+    dx += dx;
+    for _ in 0..n {
+      cv.set_pixel(x, y, ink);
+      if e >= 0 { y += ys; e -= dx; }
+      e += dy;
+      x += xs;
     }
     return
   }
-  br_n2 = br_dy;
-  br_dx += br_dx;
-  br_e2 = br_dx - br_dy;
-  br_dy += br_dy;
-  for _ in 0..br_n2 {
-    cv.set_pixel(br_x, br_y, ink);
-    if br_e2 >= 0 { br_x += br_xs; br_e2 -= br_dy; }
-    br_e2 += br_dx;
-    br_y += br_ys;
+  n = dy;
+  dx += dx;
+  e = dx - dy;
+  dy += dy;
+  for _ in 0..n {
+    cv.set_pixel(x, y, ink);
+    if e >= 0 { x += xs; e -= dy; }
+    e += dx;
+    y += ys;
   }
 }

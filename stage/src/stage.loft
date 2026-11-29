@@ -138,10 +138,10 @@ pub struct StageNode {
 // P5: every list stays well-formed on its own and only the correspondence goes
 // wrong, silently.  A layer's facts travel together.
 pub struct Layer {
-    ly_parallax: float,      // 1.0 is the world plane; below lags, above leads
-    ly_fog: integer,         // packed 0xRRGGBB the layer fades toward
-    ly_density: float,       // 0 is clear, 1 is entirely the fog colour
-    ly_blur: integer,        // radius in pixels; 0 is sharp
+    pub ly_parallax: float,      // 1.0 is the world plane; below lags, above leads
+    pub ly_fog: integer,         // packed 0xRRGGBB the layer fades toward
+    pub ly_density: float,       // 0 is clear, 1 is entirely the fog colour
+    pub ly_blur: integer,        // radius in pixels; 0 is sharp
 }
 
 // A way of LOOKING at the stage: a camera and the screen rect it paints into.
@@ -151,12 +151,12 @@ pub struct Layer {
 // deterministic and shared, the presentation is local and free.  Window size,
 // camera and ambient motion may differ per viewer and must be allowed to.
 pub struct View {
-    vw_cam_x: float,
-    vw_cam_y: float,
-    vw_x: integer,           // the screen rect this view paints into
-    vw_y: integer,
-    vw_w: integer,           // 0 or less means unbounded — the whole target
-    vw_h: integer,
+    pub vw_cam_x: float,
+    pub vw_cam_y: float,
+    pub vw_x: integer,           // the screen rect this view paints into
+    pub vw_y: integer,
+    pub vw_w: integer,           // 0 or less means unbounded — the whole target
+    pub vw_h: integer,
 }
 
 // A point light: where it stands, how far it reaches, and what colour it casts.
@@ -326,6 +326,18 @@ pub fn node_count(self: const Stage) -> integer {
     len(self.st_nodes)
 }
 
+// Place access to node `idx` (`@PLN232`): field writes and `&` links reach the tree in place.
+pub fn node(self: Stage, idx: integer) -> &StageNode {
+    if idx < 0 { return self.st_nodes[len(self.st_nodes)]!; }
+    self.st_nodes[idx]!
+}
+
+// Read-only place view of node `idx` on a `const Stage`.
+pub fn node_ref(self: const Stage, idx: integer) -> const &StageNode {
+    if idx < 0 { return self.st_nodes[len(self.st_nodes)]!; }
+    self.st_nodes[idx]!
+}
+
 // Add a node and answer its index.  `parent` is -1 for a root.
 //
 // ⚠ Refuses a forward parent reference by answering -1.  `compose` is a single
@@ -365,9 +377,9 @@ pub fn node_add(self: Stage, parent: integer, p: const Place) -> integer {
 // previous state, which reads as input lag rather than as a missing call.
 pub fn compose(self: Stage) {
     for i in 0..len(self.st_nodes) {
-        n = self.st_nodes[i];
-        cs = cos(n.nd_rot);
-        sn = sin(n.nd_rot);
+        nd = &self.st_nodes[i];
+        cs = cos(nd.nd_rot);
+        sn = sin(nd.nd_rot);
         // The DEPTH CUE, if it is on: a node further away is drawn smaller.
         //
         // ⚠ It scales about the ORIGIN, which is why the feet stay planted while the
@@ -377,44 +389,44 @@ pub fn compose(self: Stage) {
         // The sway phase comes from WHERE the node is, so two tufts a metre apart
         // are out of step without either storing anything.  Derived once here, never
         // per frame.
-        self.st_nodes[i].nd_phase = n.nd_x * 0.37 + n.nd_y * 0.11;
-        cue = cue_of(self, n.nd_depth);
-        self.st_nodes[i].nd_cue = cue;
+        nd.nd_phase = nd.nd_x * 0.37 + nd.nd_y * 0.11;
+        cue = cue_of(self, nd.nd_depth);
+        nd.nd_cue = cue;
         k = 1.0 + (self.st_cue_scale - 1.0) * cue;
         // ⚠ MIRRORING IS A NEGATED X SCALE, and it rides the transform that already
         // exists rather than adding a pass.  Because the origin is the anchor, a
         // flip about it leaves the footprint and the origin exactly where they
         // were — verified, not assumed: P5's gate compares both against the
         // unmirrored bounds.
-        mx = if n.nd_mirror { -1.0 } else { 1.0 };
-        la = cs * n.nd_sx * k * mx;
-        lb = sn * n.nd_sx * k * mx;
-        lc = -sn * n.nd_sy * k;
-        ld = cs * n.nd_sy * k;
+        mx = if nd.nd_mirror { -1.0 } else { 1.0 };
+        la = cs * nd.nd_sx * k * mx;
+        lb = sn * nd.nd_sx * k * mx;
+        lc = -sn * nd.nd_sy * k;
+        ld = cs * nd.nd_sy * k;
         // ... then place the ORIGIN at (x, y): t = (x, y) - A . (ox, oy).
-        ltx = n.nd_x - (la * n.nd_ox + lc * n.nd_oy);
-        lty = n.nd_y - (lb * n.nd_ox + ld * n.nd_oy);
+        ltx = nd.nd_x - (la * nd.nd_ox + lc * nd.nd_oy);
+        lty = nd.nd_y - (lb * nd.nd_ox + ld * nd.nd_oy);
 
-        if n.nd_parent < 0 {
-            self.st_nodes[i].nd_a = la;
-            self.st_nodes[i].nd_b = lb;
-            self.st_nodes[i].nd_c = lc;
-            self.st_nodes[i].nd_d = ld;
-            self.st_nodes[i].nd_tx = ltx;
-            self.st_nodes[i].nd_ty = lty;
+        if nd.nd_parent < 0 {
+            nd.nd_a = la;
+            nd.nd_b = lb;
+            nd.nd_c = lc;
+            nd.nd_d = ld;
+            nd.nd_tx = ltx;
+            nd.nd_ty = lty;
         } else {
             // `?` is the identity transform (see `nd_a`'s declared default), which
             // is what an absent parent contributes — so this branch and the root
             // branch above agree by construction rather than by coincidence.
-            p = self.st_nodes[n.nd_parent]?;
+            p = self.st_nodes[nd.nd_parent]?;
             // W = P . L  — the parent's linear part acts on the child's, and on
             // the child's translation before the parent's is added.
-            self.st_nodes[i].nd_a = p.nd_a * la + p.nd_c * lb;
-            self.st_nodes[i].nd_b = p.nd_b * la + p.nd_d * lb;
-            self.st_nodes[i].nd_c = p.nd_a * lc + p.nd_c * ld;
-            self.st_nodes[i].nd_d = p.nd_b * lc + p.nd_d * ld;
-            self.st_nodes[i].nd_tx = p.nd_a * ltx + p.nd_c * lty + p.nd_tx;
-            self.st_nodes[i].nd_ty = p.nd_b * ltx + p.nd_d * lty + p.nd_ty;
+            nd.nd_a = p.nd_a * la + p.nd_c * lb;
+            nd.nd_b = p.nd_b * la + p.nd_d * lb;
+            nd.nd_c = p.nd_a * lc + p.nd_c * ld;
+            nd.nd_d = p.nd_b * lc + p.nd_d * ld;
+            nd.nd_tx = p.nd_a * ltx + p.nd_c * lty + p.nd_tx;
+            nd.nd_ty = p.nd_b * ltx + p.nd_d * lty + p.nd_ty;
         }
 
         // The effective clip: what the parent already imposes, INTERSECTED with
@@ -426,16 +438,16 @@ pub fn compose(self: Stage) {
         cy0 = 0.0;
         cx1 = 0.0;
         cy1 = 0.0;
-        if n.nd_parent >= 0 {
+        if nd.nd_parent >= 0 {
             // `?` reads as "clips nothing", which is what no parent means here.
-            pp = self.st_nodes[n.nd_parent]?;
+            pp = self.st_nodes[nd.nd_parent]?;
             cl = pp.nd_clipped;
             cx0 = pp.nd_cx0;
             cy0 = pp.nd_cy0;
             cx1 = pp.nd_cx1;
             cy1 = pp.nd_cy1;
         }
-        if n.nd_clips {
+        if nd.nd_clips {
             b = bounds_of(self, i);
             if !cl {
                 cl = true;
@@ -447,11 +459,11 @@ pub fn compose(self: Stage) {
                 if b.b_y1 < cy1 { cy1 = b.b_y1; }
             }
         }
-        self.st_nodes[i].nd_clipped = cl;
-        self.st_nodes[i].nd_cx0 = cx0;
-        self.st_nodes[i].nd_cy0 = cy0;
-        self.st_nodes[i].nd_cx1 = cx1;
-        self.st_nodes[i].nd_cy1 = cy1;
+        nd.nd_clipped = cl;
+        nd.nd_cx0 = cx0;
+        nd.nd_cy0 = cy0;
+        nd.nd_cx1 = cx1;
+        nd.nd_cy1 = cy1;
     }
     order_nodes(self);
     self.st_dirty = true;
@@ -1884,19 +1896,22 @@ fn blur_layer(self: const Stage, view: integer, cv: graphics::Canvas, layer: int
 }
 
 fn ly_density_of(self: const Stage, layer: integer) -> float {
-    layer_at(self, layer).ly_density
+    if layer < 0 or layer >= len(self.st_layers) { return 0.0; }
+    self.st_layers[layer].ly_density
 }
 
 fn ly_fog_of(self: const Stage, layer: integer) -> integer {
-    layer_at(self, layer).ly_fog
+    if layer < 0 or layer >= len(self.st_layers) { return 0; }
+    self.st_layers[layer].ly_fog
 }
 
 fn paint_band(self: const Stage, view: integer, cv: graphics::Canvas,
               lo: integer, hi: integer) {
-    vpx = view_at(self, view).vw_x;
-    vpy = view_at(self, view).vw_y;
-    vpw = view_at(self, view).vw_w;
-    vph = view_at(self, view).vw_h;
+    vp = view_at(self, view);
+    vpx = vp.vw_x;
+    vpy = vp.vw_y;
+    vpw = vp.vw_w;
+    vph = vp.vw_h;
     for i in self.st_order {
         n = self.st_nodes[i];
         if n.nd_layer < lo or n.nd_layer >= hi { continue; }
@@ -2020,7 +2035,8 @@ pub fn set_parallax(self: Stage, layer: integer, factor: float) {
 // What a layer's factor is now.  A layer nobody configured reads 1.0 — the
 // world's own rate — so asking about one is always safe.
 pub fn parallax_of(self: const Stage, layer: integer) -> float {
-    layer_at(self, layer).ly_parallax
+    if layer < 0 or layer >= len(self.st_layers) { return 1.0; }
+    self.st_layers[layer].ly_parallax
 }
 
 // Make sure `st_layers` reaches `layer`, filling with the plain layer.
@@ -2032,17 +2048,25 @@ fn grow_layers(self: Stage, layer: integer) {
     }
 }
 
-// ⚠ ALWAYS A FRESH RECORD, on every path.  Answering `self.st_layers[layer]`
-// directly would be a borrow on one branch and a literal on the other — the
-// mixed verdict that corrupted the store on `--native` in P6 (loft#1017).
+// Place access to layer `idx`, growing `st_layers` on demand (`@PLN232`).
+pub fn layer(self: Stage, idx: integer) -> &Layer {
+    if idx < 0 { return self.st_layers[len(self.st_layers)]!; }
+    grow_layers(self, idx);
+    self.st_layers[idx]!
+}
+
+// Read-only place view of an allocated layer on a `const Stage`.
+pub fn layer_ref(self: const Stage, idx: integer) -> const &Layer {
+    if idx < 0 { return self.st_layers[len(self.st_layers)]!; }
+    self.st_layers[idx]!
+}
+
 fn layer_at(self: const Stage, layer: integer) -> Layer {
-    if layer < 0 or layer >= len(self.st_layers) {
+    if layer < 0 {
         return Layer { ly_parallax: 1.0, ly_fog: 0, ly_density: 0.0, ly_blur: 0 };
     }
-    l = self.st_layers[layer] ?? Layer { ly_parallax: 1.0, ly_fog: 0,
-                                         ly_density: 0.0, ly_blur: 0 };
-    Layer { ly_parallax: l.ly_parallax, ly_fog: l.ly_fog, ly_density: l.ly_density,
-            ly_blur: l.ly_blur }
+    self.st_layers[layer] ?? Layer { ly_parallax: 1.0, ly_fog: 0,
+                                     ly_density: 0.0, ly_blur: 0 }
 }
 
 // The screen-space offset a layer's content is drawn at, in view 0.
@@ -2145,11 +2169,6 @@ pub fn frame_of(self: const Stage, idx: integer) -> integer {
     // inside the loop over SPRITES — the per-frame cost this phase's design call
     // exists to hold at one number per sprite.  The bounds test above is what
     // makes the fallback unreachable.
-    // ⚠ The fallback is a LITERAL, not a call.  A call in this position leaks the
-    // record it returns on an index miss (loft#1013, both backends), and the
-    // compiler's refusal of a struct-valued constant prescribes exactly that
-    // leaking form.  A literal is the shape that does not.  It stays unreachable:
-    // the bounds test above is what decides that, not this line.
     q = self.st_seqs[n.nd_seq] ?? Sequence { q_first: 0, q_count: 1, q_fps: 0.0,
                                              q_mode: LOOP, q_name: "" };
     if q.q_count <= 1 { return q.q_first; }
@@ -2552,32 +2571,38 @@ pub fn set_view_camera(self: Stage, view: integer, x: float, y: float) {
     self.st_views[view].vw_cam_y = y;
 }
 
+// Place access to view `idx` (`@PLN232`): field writes and `&` links mutate the view in place.
+pub fn view(self: Stage, idx: integer) -> &View {
+    if idx < 0 { return self.st_views[len(self.st_views)]!; }
+    self.st_views[idx]!
+}
+
+// Read-only place view of `idx` on a `const Stage`.
+pub fn view_ref(self: const Stage, idx: integer) -> const &View {
+    if idx < 0 { return self.st_views[len(self.st_views)]!; }
+    self.st_views[idx]!
+}
+
 fn view_at(self: const Stage, view: integer) -> View {
-    if view < 0 or view >= len(self.st_views) {
+    if view < 0 {
         return View { vw_cam_x: 0.0, vw_cam_y: 0.0, vw_x: 0, vw_y: 0,
                       vw_w: 0, vw_h: 0 };
     }
-    // ⚠ ONE OWNERSHIP VERDICT ON EVERY PATH.  Answering `self.st_views[view]`
-    // directly is a BORROW, while the guard above answers a FRESH record — one
-    // function telling its caller two different things about who frees the
-    // result — and on `--native` that corrupted the store several calls later,
-    // reading canvas pixels as a record number (loft#1017).  Copying the fields
-    // out makes every return fresh.
-    v = self.st_views[view] ?? View { vw_cam_x: 0.0, vw_cam_y: 0.0, vw_x: 0,
-                                      vw_y: 0, vw_w: 0, vw_h: 0 };
-    View { vw_cam_x: v.vw_cam_x, vw_cam_y: v.vw_cam_y, vw_x: v.vw_x,
-           vw_y: v.vw_y, vw_w: v.vw_w, vw_h: v.vw_h }
+    self.st_views[view] ?? View { vw_cam_x: 0.0, vw_cam_y: 0.0, vw_x: 0,
+                                  vw_y: 0, vw_w: 0, vw_h: 0 }
 }
 
 // Where this view's camera stands.  A view out of range answers 0.0 rather than
 // failing, which is `view_at`'s verdict and not a second rule.
 pub fn view_camera_x(self: const Stage, view: integer) -> float {
-    view_at(self, view).vw_cam_x
+    if view < 0 or view >= len(self.st_views) { return 0.0; }
+    self.st_views[view].vw_cam_x
 }
 
 // The other half of the same pair.
 pub fn view_camera_y(self: const Stage, view: integer) -> float {
-    view_at(self, view).vw_cam_y
+    if view < 0 or view >= len(self.st_views) { return 0.0; }
+    self.st_views[view].vw_cam_y
 }
 
 // Where a layer's content lands on screen in this view: the camera un-applied by
@@ -2906,12 +2931,14 @@ pub fn set_layer_fog(self: Stage, layer: integer, colour: integer, density: floa
 // The colour this layer fades toward.  An unset layer reads the plain layer's,
 // so a scene that never asked for fog cannot be tinted by this existing.
 pub fn layer_fog_colour(self: const Stage, layer: integer) -> integer {
-    layer_at(self, layer).ly_fog
+    if layer < 0 or layer >= len(self.st_layers) { return 0; }
+    self.st_layers[layer].ly_fog
 }
 
 // How far it fades: 0 is clear.
 pub fn layer_fog_density(self: const Stage, layer: integer) -> float {
-    layer_at(self, layer).ly_density
+    if layer < 0 or layer >= len(self.st_layers) { return 0.0; }
+    self.st_layers[layer].ly_density
 }
 
 // Put this layer out of focus by `radius` pixels.  0 is sharp.
@@ -2928,7 +2955,8 @@ pub fn set_layer_blur(self: Stage, layer: integer, radius: integer) {
 
 // This layer's blur radius in pixels; 0 is sharp.
 pub fn layer_blur(self: const Stage, layer: integer) -> integer {
-    layer_at(self, layer).ly_blur
+    if layer < 0 or layer >= len(self.st_layers) { return 0; }
+    self.st_layers[layer].ly_blur
 }
 
 // Box-blur a rectangle of the canvas in place.
