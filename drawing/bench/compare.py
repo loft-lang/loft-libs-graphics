@@ -5,13 +5,12 @@
                              [--repeat 3] [--skip-interp] [--loft loft]
 
 Runs three lanes of the same workloads — the pure-Rust reference (bench/bench.rs, built
-with `rustc -O` exactly as loft's own bench/run_bench.sh builds its), the loft native build
+with `rustc -O` exactly as loft's own bench/run_bench.sh builds its), the loft ship build
 and the loft interpreter (bench/bench.loft) — parses their rows, joins them by routine and
-prints one table. The native lane is what a CONSUMER gets: the program compiled with
-`--native-release`, the libraries as the auto-built cdylibs loft keeps for them (rustc
-opt-level 2), every library call crossing that boundary. The interpreter lane sets
-`LOFT_NO_NATIVE_LIBS=1`, without which the libraries would still run as those cdylibs and
-the lane would measure the same code twice. Two verdicts per routine, and either fails
+prints one table. The ship lane is what a CONSUMER ships: the program and its libraries
+compiled through C with `--ship` (`-O3`). The interpreter lane sets
+`LOFT_NO_NATIVE_LIBS=1`, without which the libraries would run as prebuilt native units and
+the lane would not measure pure interpretation. Two verdicts per routine, and either fails
 the run:
 
   * the HASHES must agree across every lane that ran the routine — a routine whose lanes
@@ -96,8 +95,8 @@ def main():
         sys.stderr.write(f"rustc failed:\n{p.stderr[-4000:]}\n")
         sys.exit(2)
     ref = best_of(a.repeat, [exe, "--n", str(a.n_ref)], PKG, "the Rust reference")
-    nat = best_of(a.repeat, [a.loft, "--native-release", "bench/bench.loft", "--n", str(a.n_native)],
-                  PKG, "loft --native-release")
+    nat = best_of(a.repeat, [a.loft, "--ship", "bench/bench.loft", "--n", str(a.n_native)],
+                  PKG, "loft --ship")
     itp = {} if a.skip_interp else run([a.loft, "--interpret", "bench/bench.loft", "--n", str(a.n_interp)],
                                        PKG, "the loft interpreter", env={"LOFT_NO_NATIVE_LIBS": "1"})
 

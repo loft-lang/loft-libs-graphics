@@ -55,16 +55,16 @@ pub fn lower_byte(b: integer) -> integer { if b >= 65 && b <= 90 { b + 32 } else
 
 /// Past any run of spaces starting at `i`.
 pub fn skip_space(s: text, i: integer) -> integer {
-  sk_i = i;
-  while is_space_byte(at(s, sk_i)) { sk_i += 1; }
-  sk_i
+  pos = i;
+  while is_space_byte(at(s, pos)) { pos += 1; }
+  pos
 }
 
 /// Does `s` carry `word` at byte `i`, ignoring case?  (`word` must be lowercase.)
 pub fn matches_at(s: text, i: integer, word: text) -> boolean {
-  ma_n = size(word);
-  if i + ma_n > size(s) { return false }
-  for k in 0..ma_n {
+  n = size(word);
+  if i + n > size(s) { return false }
+  for k in 0..n {
     if lower_byte(at(s, i + k)) != word.byte_at(k) { return false }
   }
   true
@@ -82,46 +82,46 @@ pub fn word_boundary(s: text, i: integer) -> boolean {
 /// the run is taken first and converted second, and a run that is not a number
 /// fails the scan rather than being silently read as zero.
 pub fn read_number(s: text, i: integer) -> Scan {
-  rn_j = i;
+  j = i;
   while true {
-    rn_b = at(s, rn_j);
-    if is_digit(rn_b) || rn_b == 45 || rn_b == 46 { rn_j += 1; } else { break }
+    b = at(s, j);
+    if is_digit(b) || b == 45 || b == 46 { j += 1; } else { break }
   }
   // The class swallows a `-` that is really the next token's separator, and the
   // regex engine backtracks off it because the pattern after demands it.  Give
   // back trailing bytes until what is left is a number, which lands on the same
   // answer without a second pass over the grammar.
-  while rn_j > i {
-    rn_v = s[i..rn_j] as float?;
-    if rn_v != null { return Scan { ok: true, at: rn_j, value: rn_v ?? 0.0 } }
-    rn_j -= 1;
+  while j > i {
+    v = s[i..j] as float?;
+    if v != null { return Scan { ok: true, at: j, value: v ?? 0.0 } }
+    j -= 1;
   }
   scan_fail()
 }
 
 /// A regex `([\d.]+)` — digits and dots, no sign.
 pub fn read_unsigned(s: text, i: integer) -> Scan {
-  ru_j = i;
+  j = i;
   while true {
-    ru_b = at(s, ru_j);
-    if is_digit(ru_b) || ru_b == 46 { ru_j += 1; } else { break }
+    b = at(s, j);
+    if is_digit(b) || b == 46 { j += 1; } else { break }
   }
-  while ru_j > i {
-    ru_v = s[i..ru_j] as float?;
-    if ru_v != null { return Scan { ok: true, at: ru_j, value: ru_v ?? 0.0 } }
-    ru_j -= 1;
+  while j > i {
+    v = s[i..j] as float?;
+    if v != null { return Scan { ok: true, at: j, value: v ?? 0.0 } }
+    j -= 1;
   }
   scan_fail()
 }
 
 /// A regex `(\d+)` — digits only.
 pub fn read_uint(s: text, i: integer) -> Scan {
-  rd_j = i;
-  while is_digit(at(s, rd_j)) { rd_j += 1; }
-  if rd_j == i { return scan_fail() }
-  rd_v = s[i..rd_j] as integer?;
-  if rd_v == null { return scan_fail() }
-  Scan { ok: true, at: rd_j, value: (rd_v ?? 0) as float }
+  j = i;
+  while is_digit(at(s, j)) { j += 1; }
+  if j == i { return scan_fail() }
+  v = s[i..j] as integer?;
+  if v == null { return scan_fail() }
+  Scan { ok: true, at: j, value: (v ?? 0) as float }
 }
 
 /// The first `\b<key>\s*=\s*` on the line, answering where its VALUE starts.
@@ -131,16 +131,16 @@ pub fn read_uint(s: text, i: integer) -> Scan {
 /// also be found inside `w2=`, which is a different option with a different
 /// meaning.  `key` must be lowercase; the match is not.
 pub fn find_option(s: text, key: text) -> Scan {
-  fo_n = size(s);
-  fo_i = 0;
-  while fo_i < fo_n {
-    if word_boundary(s, fo_i) && matches_at(s, fo_i, key) {
-      fo_j = skip_space(s, fo_i + size(key));
-      if at(s, fo_j) == 61 {
-        return Scan { ok: true, at: skip_space(s, fo_j + 1), value: 0.0 }
+  n = size(s);
+  i = 0;
+  while i < n {
+    if word_boundary(s, i) && matches_at(s, i, key) {
+      j = skip_space(s, i + size(key));
+      if at(s, j) == 61 {
+        return Scan { ok: true, at: skip_space(s, j + 1), value: 0.0 }
       }
     }
-    fo_i += 1;
+    i += 1;
   }
   scan_fail()
 }
@@ -153,11 +153,11 @@ pub fn find_option(s: text, key: text) -> Scan {
 /// whose first occurrence does not parse is retried from the NEXT one rather
 /// than given up on.
 pub fn find_word_from(s: text, word: text, start: integer) -> Scan {
-  fw_n = size(s);
-  fw_i = if start < 0 { 0 } else { start };
-  while fw_i < fw_n {
-    if matches_at(s, fw_i, word) { return Scan { ok: true, at: fw_i + size(word), value: 0.0 } }
-    fw_i += 1;
+  n = size(s);
+  i = if start < 0 { 0 } else { start };
+  while i < n {
+    if matches_at(s, i, word) { return Scan { ok: true, at: i + size(word), value: 0.0 } }
+    i += 1;
   }
   scan_fail()
 }

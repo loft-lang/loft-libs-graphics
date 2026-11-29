@@ -93,8 +93,8 @@ pub fn scaled(st: const LockStyle, k: float) -> LockStyle {
 
 /// `floor` on the truncating cast, correct on both sides of zero.
 fn floor_i(v: float) -> integer {
-  fi_i = v as integer;
-  if (fi_i as float) > v { fi_i - 1 } else { fi_i }
+  i = v as integer;
+  if (i as float) > v { i - 1 } else { i }
 }
 
 fn clampf(v: float, lo: float, hi: float) -> float {
@@ -112,45 +112,45 @@ fn clampi(v: integer, lo: integer, hi: integer) -> integer {
 /// value × alpha — the stroke's colour ramp multiplies in at resolve time.
 /// @FR-Brush-Image — the built-in footprint.
 pub fn hair_brush(bw: integer, bh: integer, seed: integer, gap: float) -> vector<u32> {
-  hb_img: vector<u32> = [0 as u32; bw * bh];
-  hb_x = 0;
-  hb_ci = 0;
-  while hb_x < bw {
-    hb_cw = 1 + ((2.99 * (noise::seed_hash(seed, hb_ci, 7) + 1.0) * 0.5) as integer);
-    hb_val = 0.72 + 0.28 * (noise::seed_hash(seed, hb_ci, 8) + 1.0) * 0.5;
-    hb_split = (noise::seed_hash(seed, hb_ci, 9) + 1.0) * 0.5 < gap;
-    for k in 0..hb_cw {
-      hb_xx = hb_x + k;
-      if hb_xx >= bw { break }
-      hb_edge = if hb_xx == 0 || hb_xx == bw - 1 { 0.6 } else { 1.0 };
+  img: vector<u32> = [0 as u32; bw * bh];
+  x = 0;
+  ci = 0;
+  while x < bw {
+    cw = 1 + ((2.99 * (noise::seed_hash(seed, ci, 7) + 1.0) * 0.5) as integer);
+    val = 0.72 + 0.28 * (noise::seed_hash(seed, ci, 8) + 1.0) * 0.5;
+    is_split = (noise::seed_hash(seed, ci, 9) + 1.0) * 0.5 < gap;
+    for k in 0..cw {
+      xx = x + k;
+      if xx >= bw { break }
+      edge = if xx == 0 || xx == bw - 1 { 0.6 } else { 1.0 };
       for y in 0..bh {
-        hb_u = ((y as float) / (bh as float)) ?? 0.0;
-        hb_v = hb_val * (1.0 - 0.12 * (1.0 + noise::seed_wave(seed * 3 + hb_ci, hb_u)) * 0.5);
-        hb_a = hb_edge;
-        if hb_split {
-          hb_a = 0.35 * hb_edge
-                 * clampf((noise::seed_wave(seed * 7 + hb_ci, hb_u) + 0.6) / 0.6, 0.0, 1.0);
+        u = ((y as float) / (bh as float)) ?? 0.0;
+        v = val * (1.0 - 0.12 * (1.0 + noise::seed_wave(seed * 3 + ci, u)) * 0.5);
+        a = edge;
+        if is_split {
+          a = 0.35 * edge
+              * clampf((noise::seed_wave(seed * 7 + ci, u) + 0.6) / 0.6, 0.0, 1.0);
         }
-        hb_g = (255.0 * hb_v + 0.5) as integer;
-        hb_ai = (255.0 * hb_a + 0.5) as integer;
-        hb_img[y * bw + hb_xx] = (((hb_ai as i64) << 24) | (hb_g << 16) | (hb_g << 8) | hb_g) & 4294967295l;
+        g = (255.0 * v + 0.5) as integer;
+        ai = (255.0 * a + 0.5) as integer;
+        img[y * bw + xx] = (((ai as i64) << 24) | (g << 16) | (g << 8) | g) & 4294967295l;
       }
     }
-    hb_x += hb_cw;
-    hb_ci += 1;
+    x += cw;
+    ci += 1;
   }
-  hb_img
+  img
 }
 
 /// An authored footprint from a PNG: rows along the stroke, columns across.
 /// `bw == 0` when the file could not be read.  `period` 0 means one row per
 /// canvas px — the image's own height.
 pub fn load_brush(path: text, bname: text, period: float) -> Brush {
-  lb_im = file(path).png();
-  if lb_im == null { return Brush { bname: bname, bw: 0, bh: 0, period: 0.0, img: [] } }
-  lb_px: vector<u32> = [for i in 0..len(lb_im.data) { imaging::rgba(lb_im.data[i]?) & 4294967295l }];
-  Brush { bname: bname, bw: lb_im.width, bh: lb_im.height,
-          period: if period > 0.0 { period } else { lb_im.height as float }, img: lb_px }
+  im = file(path).png();
+  if im == null { return Brush { bname: bname, bw: 0, bh: 0, period: 0.0, img: [] } }
+  px: vector<u32> = [for i in 0..len(im.data) { imaging::rgba(im.data[i]?) & 4294967295l }];
+  Brush { bname: bname, bw: im.width, bh: im.height,
+          period: if period > 0.0 { period } else { im.height as float }, img: px }
 }
 
 // ── The lock's geometry ─────────────────────────────────────────────
@@ -167,17 +167,17 @@ struct PathPt {
 /// segment — the spikes run on past where the path stops.
 fn path_at(px: const vector<float>, py: const vector<float>, cum: const vector<float>,
            dist: float) -> PathPt {
-  pa_n = len(px);
-  pa_k = pa_n - 2;
-  for i in 0..(pa_n - 1) {
-    if dist <= cum[i + 1]? { pa_k = i; break }
+  n = len(px);
+  k = n - 2;
+  for i in 0..(n - 1) {
+    if dist <= cum[i + 1]? { k = i; break }
   }
-  pa_seg = cum[pa_k + 1]? - cum[pa_k]?;
-  pa_u = ((dist - cum[pa_k]?) / pa_seg) ?? 0.0;
-  pa_dx = px[pa_k + 1]? - px[pa_k]?;
-  pa_dy = py[pa_k + 1]? - py[pa_k]?;
-  PathPt { x: px[pa_k]? + pa_u * pa_dx, y: py[pa_k]? + pa_u * pa_dy,
-           tx: (pa_dx / pa_seg) ?? 0.0, ty: (pa_dy / pa_seg) ?? 0.0 }
+  seg = cum[k + 1]? - cum[k]?;
+  u = ((dist - cum[k]?) / seg) ?? 0.0;
+  dx = px[k + 1]? - px[k]?;
+  dy = py[k + 1]? - py[k]?;
+  PathPt { x: px[k]? + u * dx, y: py[k]? + u * dy,
+           tx: (dx / seg) ?? 0.0, ty: (dy / seg) ?? 0.0 }
 }
 
 /// The body's width at fraction `t`: `w0` at the root, `w` from `swell` on, a
@@ -205,91 +205,91 @@ struct Ribbon {
 /// @FR-Lock-Profile · @FR-Lock-Streak (the `[slo, shi]` slice each ribbon carries)
 fn lock_ribbons(xs: const vector<float>, ys: const vector<float>, st: const LockStyle)
     -> vector<Ribbon> {
-  lr_px: vector<float> = [xs[0]?];
-  lr_py: vector<float> = [ys[0]?];
-  lr_cum: vector<float> = [0.0];
+  px: vector<float> = [xs[0]?];
+  py: vector<float> = [ys[0]?];
+  cum: vector<float> = [0.0];
   for i in 1..len(xs) {
-    lr_ddx = xs[i]? - lr_px[len(lr_px) - 1]?;
-    lr_ddy = ys[i]? - lr_py[len(lr_py) - 1]?;
-    lr_d = sqrt(lr_ddx * lr_ddx + lr_ddy * lr_ddy) ?? 0.0;
-    if lr_d > 0.000001 {
-      lr_px += [xs[i]?];
-      lr_py += [ys[i]?];
-      lr_cum += [lr_cum[len(lr_cum) - 1]? + lr_d];
+    ddx = xs[i]? - px[len(px) - 1]?;
+    ddy = ys[i]? - py[len(py) - 1]?;
+    d = sqrt(ddx * ddx + ddy * ddy) ?? 0.0;
+    if d > 0.000001 {
+      px += [xs[i]?];
+      py += [ys[i]?];
+      cum += [cum[len(cum) - 1]? + d];
     }
   }
-  lr_out: vector<Ribbon> = [];
-  if len(lr_px) < 2 { return lr_out }
-  lr_len = lr_cum[len(lr_cum) - 1]?;
-  lr_body = clampf(st.body, 0.05, 1.0);
-  lr_swell = clampf(st.swell, 0.0, lr_body);
-  lr_ds = clampf(0.5 * st.w, 2.0, 6.0);
-  lr_nb = -floor_i(-((lr_body * lr_len / lr_ds) ?? 0.0));
-  if lr_nb < 2 { lr_nb = 2; }
-  lr_nb += 1;
-  lr_bx: vector<float> = [];
-  lr_by: vector<float> = [];
-  lr_bhw: vector<float> = [];
-  lr_bal: vector<float> = [];
-  lr_bmx: vector<float> = [];
-  for j in 0..lr_nb {
-    lr_t = (lr_body * (j as float) / ((lr_nb - 1) as float)) ?? 0.0;
-    lr_dist = lr_t * lr_len;
-    lr_q = path_at(lr_px, lr_py, lr_cum, lr_dist);
-    lr_bx += [lr_q.x];
-    lr_by += [lr_q.y];
-    lr_bhw += [0.5 * lock_width(lr_t, st.w0, st.w, lr_swell)];
-    lr_bal += [lr_dist];
-    lr_bmx += [0.0];
+  out: vector<Ribbon> = [];
+  if len(px) < 2 { return out }
+  total_len = cum[len(cum) - 1]?;
+  body = clampf(st.body, 0.05, 1.0);
+  swell = clampf(st.swell, 0.0, body);
+  ds = clampf(0.5 * st.w, 2.0, 6.0);
+  nb = -floor_i(-((body * total_len / ds) ?? 0.0));
+  if nb < 2 { nb = 2; }
+  nb += 1;
+  bx: vector<float> = [];
+  by: vector<float> = [];
+  bhw: vector<float> = [];
+  bal: vector<float> = [];
+  bmx: vector<float> = [];
+  for j in 0..nb {
+    t = (body * (j as float) / ((nb - 1) as float)) ?? 0.0;
+    dist = t * total_len;
+    q = path_at(px, py, cum, dist);
+    bx += [q.x];
+    by += [q.y];
+    bhw += [0.5 * lock_width(t, st.w0, st.w, swell)];
+    bal += [dist];
+    bmx += [0.0];
   }
-  lr_out += [Ribbon { rx: lr_bx, ry: lr_by, rhw: lr_bhw, ral: lr_bal, rmx: lr_bmx,
-                      slo: -1.0, shi: 1.0 }];
-  lr_hwb = 0.5 * lock_width(lr_body, st.w0, st.w, lr_swell);
-  lr_tail = (1.0 - lr_body) * lr_len;
-  if st.tips <= 0 || lr_tail < 1.0 || lr_hwb < 0.3 { return lr_out }
+  out += [Ribbon { rx: bx, ry: by, rhw: bhw, ral: bal, rmx: bmx,
+                   slo: -1.0, shi: 1.0 }];
+  hwb = 0.5 * lock_width(body, st.w0, st.w, swell);
+  tail = (1.0 - body) * total_len;
+  if st.tips <= 0 || tail < 1.0 || hwb < 0.3 { return out }
   // The body's end is shared out between the spikes unevenly, and each spike
   // continues the path's own curve at its offset, drifts by its own angle, ends
   // at its own length, and keeps full width leaving the body — `1 - u²` — so no
   // notch opens at the base and the end is still a point.
-  lr_raw: vector<float> = [];
-  lr_tot = 0.0;
+  raw: vector<float> = [];
+  tot = 0.0;
   for i in 0..st.tips {
-    lr_r = 1.0 + 0.5 * noise::seed_hash(st.seed, i, 41);
-    lr_raw += [lr_r];
-    lr_tot += lr_r;
+    r = 1.0 + 0.5 * noise::seed_hash(st.seed, i, 41);
+    raw += [r];
+    tot += r;
   }
-  lr_a1 = -1.0;
+  a1 = -1.0;
   for i in 0..st.tips {
-    lr_a0 = lr_a1;
-    lr_a1 = lr_a0 + ((2.0 * lr_raw[i]? / lr_tot) ?? 0.0);
-    lr_c = 0.5 * (lr_a0 + lr_a1);
-    lr_hs = 0.5 * (lr_a1 - lr_a0);
-    lr_ell = lr_tail * (1.0 + st.tipvar * noise::seed_hash(st.seed, i, 42));
-    if lr_ell < 0.15 * lr_tail { lr_ell = 0.15 * lr_tail; }
-    lr_th = st.spread * noise::seed_hash(st.seed, i, 43) * (noise::PI / 180.0);
-    lr_m = -floor_i(-((lr_ell / lr_ds) ?? 0.0));
-    if lr_m < 2 { lr_m = 2; }
-    lr_m += 1;
-    lr_sx: vector<float> = [];
-    lr_sy: vector<float> = [];
-    lr_shw: vector<float> = [];
-    lr_sal: vector<float> = [];
-    lr_smx: vector<float> = [];
-    for j in 0..lr_m {
-      lr_u = ((j as float) / ((lr_m - 1) as float)) ?? 0.0;
-      lr_sd = lr_body * lr_len + lr_u * lr_ell * cos(lr_th);
-      lr_sq = path_at(lr_px, lr_py, lr_cum, lr_sd);
-      lr_off = lr_c * lr_hwb + lr_u * lr_ell * sin(lr_th);
-      lr_sx += [lr_sq.x + lr_sq.ty * lr_off];
-      lr_sy += [lr_sq.y - lr_sq.tx * lr_off];
-      lr_shw += [lr_hs * lr_hwb * (1.0 - lr_u * lr_u)];
-      lr_sal += [lr_sd];
-      lr_smx += [lr_u];
+    a0 = a1;
+    a1 = a0 + ((2.0 * raw[i]? / tot) ?? 0.0);
+    c = 0.5 * (a0 + a1);
+    hs = 0.5 * (a1 - a0);
+    ell = tail * (1.0 + st.tipvar * noise::seed_hash(st.seed, i, 42));
+    if ell < 0.15 * tail { ell = 0.15 * tail; }
+    th = st.spread * noise::seed_hash(st.seed, i, 43) * (noise::PI / 180.0);
+    m = -floor_i(-((ell / ds) ?? 0.0));
+    if m < 2 { m = 2; }
+    m += 1;
+    sx: vector<float> = [];
+    sy: vector<float> = [];
+    shw: vector<float> = [];
+    sal: vector<float> = [];
+    smx: vector<float> = [];
+    for j in 0..m {
+      u = ((j as float) / ((m - 1) as float)) ?? 0.0;
+      sd = body * total_len + u * ell * cos(th);
+      sq = path_at(px, py, cum, sd);
+      off = c * hwb + u * ell * sin(th);
+      sx += [sq.x + sq.ty * off];
+      sy += [sq.y - sq.tx * off];
+      shw += [hs * hwb * (1.0 - u * u)];
+      sal += [sd];
+      smx += [u];
     }
-    lr_out += [Ribbon { rx: lr_sx, ry: lr_sy, rhw: lr_shw, ral: lr_sal, rmx: lr_smx,
-                        slo: lr_a0, shi: lr_a1 }];
+    out += [Ribbon { rx: sx, ry: sy, rhw: shw, ral: sal, rmx: smx,
+                     slo: a0, shi: a1 }];
   }
-  lr_out
+  out
 }
 
 // ── Rasterising into a layer ────────────────────────────────────────
@@ -322,49 +322,47 @@ struct Lay {
 /// @FR-Brush-Layer
 fn raster_segment(lay: Lay, ax: float, ay: float, bx: float, by: float, hwa: float, hwb: float,
                   ala: float, alb: float, mxa: float, mxb: float, slo: float, shi: float) {
-  rs_dx = bx - ax;
-  rs_dy = by - ay;
-  rs_l2 = rs_dx * rs_dx + rs_dy * rs_dy;
-  if rs_l2 < 0.000000001 { return }
-  rs_ln = sqrt(rs_l2) ?? 0.0;
-  rs_nx = (rs_dy / rs_ln) ?? 0.0;
-  rs_ny = (-rs_dx / rs_ln) ?? 0.0;
-  rs_hm = if hwa > hwb { hwa } else { hwb };
-  rs_x0 = floor_i((if ax < bx { ax } else { bx }) - rs_hm);
-  if rs_x0 < lay.x0 { rs_x0 = lay.x0; }
-  rs_x1 = -floor_i(-((if ax > bx { ax } else { bx }) + rs_hm));
-  if rs_x1 > lay.x0 + lay.lw - 1 { rs_x1 = lay.x0 + lay.lw - 1; }
-  rs_y0 = floor_i((if ay < by { ay } else { by }) - rs_hm);
-  if rs_y0 < lay.y0 { rs_y0 = lay.y0; }
-  rs_y1 = -floor_i(-((if ay > by { ay } else { by }) + rs_hm));
-  if rs_y1 > lay.y0 + lay.lh - 1 { rs_y1 = lay.y0 + lay.lh - 1; }
-  if rs_x1 < rs_x0 || rs_y1 < rs_y0 { return }
-  // Hoisted: a struct field read costs a store lookup per pixel in the native build, and
-  // nothing hoists it for us (loft#1426).
-  rs_ly0 = lay.y0;
-  rs_llw = lay.lw;
-  rs_lx0 = lay.x0;
-  for yy in rs_y0..(rs_y1 + 1) {
-    rs_cy = (yy as float) + 0.5;
-    for xx in rs_x0..(rs_x1 + 1) {
-      rs_cx = (xx as float) + 0.5;
-      rs_u = (((rs_cx - ax) * rs_dx + (rs_cy - ay) * rs_dy) / rs_l2) ?? 0.0;
-      if rs_u < 0.0 { rs_u = 0.0; } else if rs_u > 1.0 { rs_u = 1.0; }   // clampf, inlined: a call per pixel costs ~7 ns of entry instrumentation
-      rs_hw = hwa + (hwb - hwa) * rs_u;
-      if rs_hw <= 0.01 { continue }
-      rs_dist = (rs_cx - ax - rs_u * rs_dx) * rs_nx + (rs_cy - ay - rs_u * rs_dy) * rs_ny;
-      rs_s = (rs_dist / rs_hw) ?? 0.0;
-      rs_a = if rs_s >= 0.0 { rs_s } else { -rs_s };
-      if rs_a > 1.0 { continue }
-      rs_idx = (yy - rs_ly0) * rs_llw + (xx - rs_lx0);
-      if rs_a < lay.best[rs_idx]? {
-        lay.best[rs_idx] = rs_a;
-        lay.sl[rs_idx] = rs_s;
-        lay.sb[rs_idx] = slo + (rs_s + 1.0) * 0.5 * (shi - slo);
-        lay.al[rs_idx] = ala + (alb - ala) * rs_u;
-        lay.mx[rs_idx] = mxa + (mxb - mxa) * rs_u;
-        lay.nx[rs_idx] = rs_nx;
-        lay.ny[rs_idx] = rs_ny;
+  dx = bx - ax;
+  dy = by - ay;
+  l2 = dx * dx + dy * dy;
+  if l2 < 0.000000001 { return }
+  ln = sqrt(l2) ?? 0.0;
+  nx = (dy / ln) ?? 0.0;
+  ny = (-dx / ln) ?? 0.0;
+  hm = if hwa > hwb { hwa } else { hwb };
+  x0 = floor_i((if ax < bx { ax } else { bx }) - hm);
+  if x0 < lay.x0 { x0 = lay.x0; }
+  x1 = -floor_i(-((if ax > bx { ax } else { bx }) + hm));
+  if x1 > lay.x0 + lay.lw - 1 { x1 = lay.x0 + lay.lw - 1; }
+  y0 = floor_i((if ay < by { ay } else { by }) - hm);
+  if y0 < lay.y0 { y0 = lay.y0; }
+  y1 = -floor_i(-((if ay > by { ay } else { by }) + hm));
+  if y1 > lay.y0 + lay.lh - 1 { y1 = lay.y0 + lay.lh - 1; }
+  if x1 < x0 || y1 < y0 { return }
+  ly0 = lay.y0;
+  llw = lay.lw;
+  lx0 = lay.x0;
+  for yy in y0..(y1 + 1) {
+    cy = (yy as float) + 0.5;
+    for xx in x0..(x1 + 1) {
+      cx = (xx as float) + 0.5;
+      u = (((cx - ax) * dx + (cy - ay) * dy) / l2) ?? 0.0;
+      if u < 0.0 { u = 0.0; } else if u > 1.0 { u = 1.0; }
+      hw = hwa + (hwb - hwa) * u;
+      if hw <= 0.01 { continue }
+      dist = (cx - ax - u * dx) * nx + (cy - ay - u * dy) * ny;
+      s = (dist / hw) ?? 0.0;
+      a = if s >= 0.0 { s } else { -s };
+      if a > 1.0 { continue }
+      idx = (yy - ly0) * llw + (xx - lx0);
+      if a < lay.best[idx]? {
+        lay.best[idx] = a;
+        lay.sl[idx] = s;
+        lay.sb[idx] = slo + (s + 1.0) * 0.5 * (shi - slo);
+        lay.al[idx] = ala + (alb - ala) * u;
+        lay.mx[idx] = mxa + (mxb - mxa) * u;
+        lay.nx[idx] = nx;
+        lay.ny[idx] = ny;
       }
     }
   }
@@ -383,26 +381,26 @@ fn chan(c: i64, sh: integer) -> float { (((c >> sh) & 255) as integer) as float 
 /// Bilinear: clamp across (`fu`), wrap along (`fv`, already non-negative).
 /// @FR-Brush-Image — the sampling half.
 fn brush_sample(img: const vector<u32>, bw: integer, bh: integer, fu: float, fv: float) -> Smp {
-  bs_iu = floor_i(fu);
-  bs_tu = fu - (bs_iu as float);
-  bs_iv = fv as integer;
-  bs_tv = fv - (bs_iv as float);
-  bs_u0 = clampi(bs_iu, 0, bw - 1);
-  bs_u1 = clampi(bs_iu + 1, 0, bw - 1);
-  bs_v0 = (bs_iv % bh) ?? 0;
-  bs_v1 = ((bs_iv + 1) % bh) ?? 0;
-  bs_c00 = img[bs_v0 * bw + bs_u0]?;
-  bs_c10 = img[bs_v0 * bw + bs_u1]?;
-  bs_c01 = img[bs_v1 * bw + bs_u0]?;
-  bs_c11 = img[bs_v1 * bw + bs_u1]?;
-  bs_w00 = (1.0 - bs_tu) * (1.0 - bs_tv);
-  bs_w10 = bs_tu * (1.0 - bs_tv);
-  bs_w01 = (1.0 - bs_tu) * bs_tv;
-  bs_w11 = bs_tu * bs_tv;
-  Smp { a: chan(bs_c00, 24) * bs_w00 + chan(bs_c10, 24) * bs_w10 + chan(bs_c01, 24) * bs_w01 + chan(bs_c11, 24) * bs_w11,
-        r: chan(bs_c00, 16) * bs_w00 + chan(bs_c10, 16) * bs_w10 + chan(bs_c01, 16) * bs_w01 + chan(bs_c11, 16) * bs_w11,
-        g: chan(bs_c00, 8) * bs_w00 + chan(bs_c10, 8) * bs_w10 + chan(bs_c01, 8) * bs_w01 + chan(bs_c11, 8) * bs_w11,
-        b: chan(bs_c00, 0) * bs_w00 + chan(bs_c10, 0) * bs_w10 + chan(bs_c01, 0) * bs_w01 + chan(bs_c11, 0) * bs_w11 }
+  iu = floor_i(fu);
+  tu = fu - (iu as float);
+  iv = fv as integer;
+  tv = fv - (iv as float);
+  u0 = clampi(iu, 0, bw - 1);
+  u1 = clampi(iu + 1, 0, bw - 1);
+  v0 = (iv % bh) ?? 0;
+  v1 = ((iv + 1) % bh) ?? 0;
+  c00 = img[v0 * bw + u0]?;
+  c10 = img[v0 * bw + u1]?;
+  c01 = img[v1 * bw + u0]?;
+  c11 = img[v1 * bw + u1]?;
+  w00 = (1.0 - tu) * (1.0 - tv);
+  w10 = tu * (1.0 - tv);
+  w01 = (1.0 - tu) * tv;
+  w11 = tu * tv;
+  Smp { a: chan(c00, 24) * w00 + chan(c10, 24) * w10 + chan(c01, 24) * w01 + chan(c11, 24) * w11,
+        r: chan(c00, 16) * w00 + chan(c10, 16) * w10 + chan(c01, 16) * w01 + chan(c11, 16) * w11,
+        g: chan(c00, 8) * w00 + chan(c10, 8) * w10 + chan(c01, 8) * w01 + chan(c11, 8) * w11,
+        b: chan(c00, 0) * w00 + chan(c10, 0) * w10 + chan(c01, 0) * w01 + chan(c11, 0) * w11 }
 }
 
 /// One channel of the ramp `c0 → c1` at `f`, times the footprint's value `v`.
@@ -416,97 +414,97 @@ fn ramp(c0: integer, c1: integer, f: float, v: float) -> integer {
 /// @FR-Brush-Ramp (the resolve) · @FR-Oracle-Order (expression for expression the oracle's)
 pub fn lock_layer(xs: const vector<float>, ys: const vector<float>, cw: integer, ch: integer,
                   br: const Brush, st: const LockStyle) -> Layer {
-  ll_none = Layer { x0: 0, y0: 0, lw: 0, lh: 0, px: [] };
-  ll_rib = lock_ribbons(xs, ys, st);
-  if len(ll_rib) == 0 { return ll_none }
-  ll_minx = 1000000000000000000.0;
-  ll_miny = 1000000000000000000.0;
-  ll_maxx = -1000000000000000000.0;
-  ll_maxy = -1000000000000000000.0;
-  for r in ll_rib {
+  empty = Layer { x0: 0, y0: 0, lw: 0, lh: 0, px: [] };
+  rib = lock_ribbons(xs, ys, st);
+  if len(rib) == 0 { return empty }
+  minx = 1000000000000000000.0;
+  miny = 1000000000000000000.0;
+  maxx = -1000000000000000000.0;
+  maxy = -1000000000000000000.0;
+  for r in rib {
     for i in 0..len(r.rx) {
-      ll_x = r.rx[i]?;
-      ll_y = r.ry[i]?;
-      ll_h = r.rhw[i]?;
-      if ll_x - ll_h < ll_minx { ll_minx = ll_x - ll_h; }
-      if ll_x + ll_h > ll_maxx { ll_maxx = ll_x + ll_h; }
-      if ll_y - ll_h < ll_miny { ll_miny = ll_y - ll_h; }
-      if ll_y + ll_h > ll_maxy { ll_maxy = ll_y + ll_h; }
+      x = r.rx[i]?;
+      y = r.ry[i]?;
+      h = r.rhw[i]?;
+      if x - h < minx { minx = x - h; }
+      if x + h > maxx { maxx = x + h; }
+      if y - h < miny { miny = y - h; }
+      if y + h > maxy { maxy = y + h; }
     }
   }
-  ll_x0 = floor_i(ll_minx) - 1;
-  if ll_x0 < 0 { ll_x0 = 0; }
-  ll_y0 = floor_i(ll_miny) - 1;
-  if ll_y0 < 0 { ll_y0 = 0; }
-  ll_x1 = floor_i(ll_maxx) + 1;
-  if ll_x1 > cw - 1 { ll_x1 = cw - 1; }
-  ll_y1 = floor_i(ll_maxy) + 1;
-  if ll_y1 > ch - 1 { ll_y1 = ch - 1; }
-  if ll_x1 < ll_x0 || ll_y1 < ll_y0 { return ll_none }
-  ll_lw = ll_x1 - ll_x0 + 1;
-  ll_lh = ll_y1 - ll_y0 + 1;
-  ll_n = ll_lw * ll_lh;
-  ll_lay = Lay { x0: ll_x0, y0: ll_y0, lw: ll_lw, lh: ll_lh,
-                 best: [for _i in 0..ll_n { 2.0 }], sb: [for _i in 0..ll_n { 0.0 }],
-                 sl: [for _i in 0..ll_n { 0.0 }], al: [for _i in 0..ll_n { 0.0 }],
-                 mx: [for _i in 0..ll_n { 0.0 }], nx: [for _i in 0..ll_n { 0.0 }],
-                 ny: [for _i in 0..ll_n { 0.0 }] };
-  for r in ll_rib {
+  x0 = floor_i(minx) - 1;
+  if x0 < 0 { x0 = 0; }
+  y0 = floor_i(miny) - 1;
+  if y0 < 0 { y0 = 0; }
+  x1 = floor_i(maxx) + 1;
+  if x1 > cw - 1 { x1 = cw - 1; }
+  y1 = floor_i(maxy) + 1;
+  if y1 > ch - 1 { y1 = ch - 1; }
+  if x1 < x0 || y1 < y0 { return empty }
+  lw = x1 - x0 + 1;
+  lh = y1 - y0 + 1;
+  n = lw * lh;
+  lay = Lay { x0: x0, y0: y0, lw: lw, lh: lh,
+              best: [for _i in 0..n { 2.0 }], sb: [for _i in 0..n { 0.0 }],
+              sl: [for _i in 0..n { 0.0 }], al: [for _i in 0..n { 0.0 }],
+              mx: [for _i in 0..n { 0.0 }], nx: [for _i in 0..n { 0.0 }],
+              ny: [for _i in 0..n { 0.0 }] };
+  for r in rib {
     for i in 0..(len(r.rx) - 1) {
-      raster_segment(ll_lay, r.rx[i]?, r.ry[i]?, r.rx[i + 1]?, r.ry[i + 1]?,
+      raster_segment(lay, r.rx[i]?, r.ry[i]?, r.rx[i + 1]?, r.ry[i + 1]?,
                      r.rhw[i]?, r.rhw[i + 1]?, r.ral[i]?, r.ral[i + 1]?,
                      r.rmx[i]?, r.rmx[i + 1]?, r.slo, r.shi);
     }
   }
   // Resolve: the footprint sample, then the half-cylinder against the light.
-  ll_lx = st.lx;
-  ll_ly = st.ly;
-  ll_lz = st.lz;
-  ll_ll = sqrt(ll_lx * ll_lx + ll_ly * ll_ly + ll_lz * ll_lz) ?? 0.0;
-  if ll_ll < 0.000000001 { ll_lx = 0.0; ll_ly = 0.0; ll_lz = 1.0; ll_ll = 1.0; }
-  ll_lx = (ll_lx / ll_ll) ?? 0.0;
-  ll_ly = (ll_ly / ll_ll) ?? 0.0;
-  ll_lz = (ll_lz / ll_ll) ?? 0.0;
-  ll_crest = clampf(ll_lz, 0.05, 0.95);
-  ll_period = if st.period > 0.000001 { st.period } else { 1.0 };
+  lx = st.lx;
+  ly = st.ly;
+  lz = st.lz;
+  ll = sqrt(lx * lx + ly * ly + lz * lz) ?? 0.0;
+  if ll < 0.000000001 { lx = 0.0; ly = 0.0; lz = 1.0; ll = 1.0; }
+  lx = (lx / ll) ?? 0.0;
+  ly = (ly / ll) ?? 0.0;
+  lz = (lz / ll) ?? 0.0;
+  crest = clampf(lz, 0.05, 0.95);
+  period = if st.period > 0.000001 { st.period } else { 1.0 };
   // Where along the tile this lock starts, so two locks do not share a pattern.
-  ll_phase = (noise::seed_hash(st.seed, 0, 44) + 1.0) * 0.5 * ll_period;
-  ll_bw = br.bw as float;
-  ll_bh = br.bh as float;
-  ll_out: vector<u32> = [0 as u32; ll_n];
-  for idx in 0..ll_n {
-    if ll_lay.best[idx]? > 1.5 { continue }
-    ll_s = ll_lay.sb[idx]?;
-    ll_uu = (ll_s + 1.0) * 0.5;
-    if st.flip { ll_uu = 1.0 - ll_uu; }
-    ll_smp = brush_sample(br.img, br.bw, br.bh, ll_uu * ll_bw - 0.5,
-                          (((ll_lay.al[idx]? + ll_phase) / ll_period) ?? 0.0) * ll_bh - 0.5
-                          + ll_bh * 4096.0);
-    ll_ia = ll_smp.a * st.alpha;
-    if ll_ia < 0.5 { continue }
+  phase = (noise::seed_hash(st.seed, 0, 44) + 1.0) * 0.5 * period;
+  bw = br.bw as float;
+  bh = br.bh as float;
+  out: vector<u32> = [0 as u32; n];
+  for idx in 0..n {
+    if lay.best[idx]? > 1.5 { continue }
+    s = lay.sb[idx]?;
+    uu = (s + 1.0) * 0.5;
+    if st.flip { uu = 1.0 - uu; }
+    smp = brush_sample(br.img, br.bw, br.bh, uu * bw - 0.5,
+                       (((lay.al[idx]? + phase) / period) ?? 0.0) * bh - 0.5
+                       + bh * 4096.0);
+    ia = smp.a * st.alpha;
+    if ia < 0.5 { continue }
     // A spike shades as its own cylinder the further it is from the body.
-    ll_s = ll_s + (ll_lay.sl[idx]? - ll_s) * ll_lay.mx[idx]?;
-    ll_nz2 = 1.0 - ll_s * ll_s;
-    ll_nz = sqrt(if ll_nz2 > 0.0 { ll_nz2 } else { 0.0 }) ?? 0.0;
-    ll_lit = clampf(ll_s * ll_lay.nx[idx]? * ll_lx + ll_s * ll_lay.ny[idx]? * ll_ly + ll_nz * ll_lz,
-                    0.0, 1.0);
-    ll_c0 = st.dark;
-    ll_c1 = st.base;
-    ll_f = 0.0;
-    if ll_lit < ll_crest {
-      ll_f = (ll_lit / ll_crest) ?? 0.0;
+    s = s + (lay.sl[idx]? - s) * lay.mx[idx]?;
+    nz2 = 1.0 - s * s;
+    nz = sqrt(if nz2 > 0.0 { nz2 } else { 0.0 }) ?? 0.0;
+    lit = clampf(s * lay.nx[idx]? * lx + s * lay.ny[idx]? * ly + nz * lz,
+                 0.0, 1.0);
+    c0 = st.dark;
+    c1 = st.base;
+    f = 0.0;
+    if lit < crest {
+      f = (lit / crest) ?? 0.0;
     } else {
-      ll_f = ((ll_lit - ll_crest) / (1.0 - ll_crest)) ?? 0.0;
-      ll_c0 = st.base;
-      ll_c1 = st.lit;
+      f = ((lit - crest) / (1.0 - crest)) ?? 0.0;
+      c0 = st.base;
+      c1 = st.lit;
     }
-    ll_r = ramp(graphics::color_r(ll_c0), graphics::color_r(ll_c1), ll_f, ll_smp.r);
-    ll_g = ramp(graphics::color_g(ll_c0), graphics::color_g(ll_c1), ll_f, ll_smp.g);
-    ll_b = ramp(graphics::color_b(ll_c0), graphics::color_b(ll_c1), ll_f, ll_smp.b);
-    ll_out[idx] = (((((ll_ia + 0.5) as integer) as i64) << 24) | (clampi(ll_r, 0, 255) << 16)
-                  | (clampi(ll_g, 0, 255) << 8) | clampi(ll_b, 0, 255)) & 4294967295l;
+    r = ramp(graphics::color_r(c0), graphics::color_r(c1), f, smp.r);
+    g = ramp(graphics::color_g(c0), graphics::color_g(c1), f, smp.g);
+    b = ramp(graphics::color_b(c0), graphics::color_b(c1), f, smp.b);
+    out[idx] = (((((ia + 0.5) as integer) as i64) << 24) | (clampi(r, 0, 255) << 16)
+                | (clampi(g, 0, 255) << 8) | clampi(b, 0, 255)) & 4294967295l;
   }
-  Layer { x0: ll_x0, y0: ll_y0, lw: ll_lw, lh: ll_lh, px: ll_out }
+  Layer { x0: x0, y0: y0, lw: lw, lh: lh, px: out }
 }
 
 /// Alpha-OVER the layer onto the canvas, straight alpha, in the integer
@@ -516,16 +514,16 @@ pub fn lock_layer(xs: const vector<float>, ys: const vector<float>, cw: integer,
 pub fn composite_layer(cv: graphics::Canvas, lay: const Layer) {
   for j in 0..lay.lh {
     for i in 0..lay.lw {
-      cl_c = lay.px[j * lay.lw + i]?;
-      cl_sa = (cl_c >> 24) & 255;
-      if cl_sa == 0 { continue }
-      cl_d = cv.get_pixel(lay.x0 + i, lay.y0 + j);
-      cl_t = graphics::color_a(cl_d) * (255 - cl_sa);
-      cl_oa = cl_sa * 255 + cl_t;
-      cl_r = ((((cl_c >> 16) & 255) * cl_sa * 255 + graphics::color_r(cl_d) * cl_t + cl_oa / 2) / cl_oa) ?? 0;
-      cl_g = ((((cl_c >> 8) & 255) * cl_sa * 255 + graphics::color_g(cl_d) * cl_t + cl_oa / 2) / cl_oa) ?? 0;
-      cl_b = (((cl_c & 255) * cl_sa * 255 + graphics::color_b(cl_d) * cl_t + cl_oa / 2) / cl_oa) ?? 0;
-      cv.set_pixel(lay.x0 + i, lay.y0 + j, graphics::rgba(cl_r, cl_g, cl_b, (cl_oa + 127) / 255));
+      c = lay.px[j * lay.lw + i]?;
+      sa = (c >> 24) & 255;
+      if sa == 0 { continue }
+      d = cv.get_pixel(lay.x0 + i, lay.y0 + j);
+      t = graphics::color_a(d) * (255 - sa);
+      oa = sa * 255 + t;
+      r = ((((c >> 16) & 255) * sa * 255 + graphics::color_r(d) * t + oa / 2) / oa) ?? 0;
+      g = ((((c >> 8) & 255) * sa * 255 + graphics::color_g(d) * t + oa / 2) / oa) ?? 0;
+      b = (((c & 255) * sa * 255 + graphics::color_b(d) * t + oa / 2) / oa) ?? 0;
+      cv.set_pixel(lay.x0 + i, lay.y0 + j, graphics::rgba(r, g, b, (oa + 127) / 255));
     }
   }
 }

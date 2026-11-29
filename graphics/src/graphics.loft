@@ -115,9 +115,9 @@ pub fn get_pixel(self: const Canvas, gx: integer, gy: integer) -> i64 {
   if gx < 0 or gx >= self.width or gy < 0 or gy >= self.height {
     0l
   } else {
-    gp_idx = gy * self.width + gx;
-    gp_d = &self.data;
-    if gp_idx < len(gp_d) { (gp_d[gp_idx] ?? 0) as i64 } else { 0l }
+    idx = gy * self.width + gx;
+    d = &self.data;
+    if idx < len(d) { (d[idx] ?? 0) as i64 } else { 0l }
   }
 }
 
@@ -129,20 +129,20 @@ pub fn get_pixel(self: const Canvas, gx: integer, gy: integer) -> i64 {
 // wrong index is a missing part of the drawing, never a message.
 pub fn set_pixel(self: Canvas, sx: integer, sy: integer, color: i64) {
   if sx >= 0 and sx < self.width and sy >= 0 and sy < self.height {
-    sp_idx = sy * self.width + sx;
-    sp_d = &self.data;
-    if sp_idx < len(sp_d) {
-      sp_d[sp_idx] = color & 4294967295;
+    idx = sy * self.width + sx;
+    d = &self.data;
+    if idx < len(d) {
+      d[idx] = color & 4294967295;
     }
   }
 }
 
 // Fill the entire canvas with a solid color.
 pub fn clear(self: Canvas, color: i64) {
-  cl_n = self.data.len();
-  cl_c: u32 = color & 4294967295;
-  for cl_i in 0..cl_n {
-    self.data[cl_i] = cl_c;
+  n = self.data.len();
+  c: u32 = color & 4294967295;
+  for i in 0..n {
+    self.data[i] = c;
   }
 }
 
@@ -165,10 +165,10 @@ pub fn blend(dst: i64, src: i64) -> i64 {
 // Example: @GFX-002 — store versus composite, side by side.
 pub fn blend_pixel(self: Canvas, bx: integer, by: integer, color: i64) {
   if bx >= 0 and bx < self.width and by >= 0 and by < self.height {
-    bp_idx = by * self.width + bx;
-    bp_d = &self.data;
-    if bp_idx < len(bp_d) {
-      bp_d[bp_idx] = blend(bp_d[bp_idx] ?? 0, color) & 4294967295;
+    idx = by * self.width + bx;
+    d = &self.data;
+    if idx < len(d) {
+      d[idx] = blend(d[idx] ?? 0, color) & 4294967295;
     }
   }
 }
@@ -182,14 +182,14 @@ pub fn fill_rect(self: Canvas, rx: integer, ry: integer, rw: integer, rh: intege
   y0 = if ry < 0 { 0 } else { ry };
   x1 = if rx + rw > self.width { self.width } else { rx + rw };
   y1 = if ry + rh > self.height { self.height } else { ry + rh };
-  fr_d = &self.data;
-  fr_n = len(fr_d);
-  fr_c: u32 = color & 4294967295;
-  for fr_y in y0..y1 {
-    for fr_x in x0..x1 {
-      fr_idx = fr_y * self.width + fr_x;
-      if fr_idx < fr_n {
-        fr_d[fr_idx] = fr_c;
+  d = &self.data;
+  n = len(d);
+  c: u32 = color & 4294967295;
+  for y in y0..y1 {
+    for x in x0..x1 {
+      idx = y * self.width + x;
+      if idx < n {
+        d[idx] = c;
       }
     }
   }
@@ -203,13 +203,13 @@ pub fn hline(self: Canvas, hx0: integer, hx1: integer, hy: integer, color: i64) 
   if hy < 0 or hy >= self.height { return; }
   left = if hx0 < 0 { 0 } else { hx0 };
   right = if hx1 > self.width { self.width } else { hx1 };
-  hl_d = &self.data;
-  hl_n = len(hl_d);
-  hl_c: u32 = color & 4294967295;
-  for hl_x in left..right {
-    hl_idx = hy * self.width + hl_x;
-    if hl_idx < hl_n {
-      hl_d[hl_idx] = hl_c;
+  d = &self.data;
+  n = len(d);
+  c: u32 = color & 4294967295;
+  for x in left..right {
+    idx = hy * self.width + x;
+    if idx < n {
+      d[idx] = c;
     }
   }
 }
@@ -221,13 +221,13 @@ pub fn vline(self: Canvas, vx: integer, vy0: integer, vy1: integer, color: i64) 
   if vx < 0 or vx >= self.width { return; }
   top = if vy0 < 0 { 0 } else { vy0 };
   bottom = if vy1 > self.height { self.height } else { vy1 };
-  vl_d = &self.data;
-  vl_n = len(vl_d);
-  vl_c: u32 = color & 4294967295;
-  for vl_y in top..bottom {
-    vl_idx = vl_y * self.width + vx;
-    if vl_idx < vl_n {
-      vl_d[vl_idx] = vl_c;
+  d = &self.data;
+  n = len(d);
+  c: u32 = color & 4294967295;
+  for y in top..bottom {
+    idx = y * self.width + vx;
+    if idx < n {
+      d[idx] = c;
     }
   }
 }
@@ -321,35 +321,35 @@ pub fn fill_circle(self: Canvas, fcx: integer, fcy: integer, radius: integer, co
 
 // Fill an axis-aligned ellipse (solid). Center (cx, cy), radii (rx, ry).
 pub fn fill_ellipse(self: Canvas, fex: integer, fey: integer, ferx: integer, fery: integer, color: i64) {
-  fe_x = 0;
-  fe_y = fery;
-  fe_rx2 = ferx * ferx;
-  fe_ry2 = fery * fery;
-  fe_d1 = fe_ry2 - fe_rx2 * fery + fe_rx2 / 4;
+  ex = 0;
+  ey = fery;
+  rx2 = ferx * ferx;
+  ry2 = fery * fery;
+  d1 = ry2 - rx2 * fery + rx2 / 4;
   for _ in 0..ferx + fery + 1 {
-    if fe_ry2 * fe_x > fe_rx2 * fe_y { break; }
-    self.hline(fex - fe_x, fex + fe_x + 1, fey + fe_y, color);
-    self.hline(fex - fe_x, fex + fe_x + 1, fey - fe_y, color);
-    if fe_d1 < 0 {
-      fe_d1 += fe_ry2 * (2 * fe_x + 3);
+    if ry2 * ex > rx2 * ey { break; }
+    self.hline(fex - ex, fex + ex + 1, fey + ey, color);
+    self.hline(fex - ex, fex + ex + 1, fey - ey, color);
+    if d1 < 0 {
+      d1 += ry2 * (2 * ex + 3);
     } else {
-      fe_d1 += fe_ry2 * (2 * fe_x + 3) + fe_rx2 * (-2 * fe_y + 2);
-      fe_y -= 1;
+      d1 += ry2 * (2 * ex + 3) + rx2 * (-2 * ey + 2);
+      ey -= 1;
     }
-    fe_x += 1;
+    ex += 1;
   }
-  fe_d2 = fe_ry2 * (fe_x * 2 + 1) * (fe_x * 2 + 1) / 4 + fe_rx2 * (fe_y - 1) * (fe_y - 1) - fe_rx2 * fe_ry2;
+  d2 = ry2 * (ex * 2 + 1) * (ex * 2 + 1) / 4 + rx2 * (ey - 1) * (ey - 1) - rx2 * ry2;
   for _ in 0..ferx + fery + 1 {
-    if fe_y < 0 { break; }
-    self.hline(fex - fe_x, fex + fe_x + 1, fey + fe_y, color);
-    self.hline(fex - fe_x, fex + fe_x + 1, fey - fe_y, color);
-    if fe_d2 > 0 {
-      fe_d2 += fe_rx2 * (-2 * fe_y + 3);
+    if ey < 0 { break; }
+    self.hline(fex - ex, fex + ex + 1, fey + ey, color);
+    self.hline(fex - ex, fex + ex + 1, fey - ey, color);
+    if d2 > 0 {
+      d2 += rx2 * (-2 * ey + 3);
     } else {
-      fe_d2 += fe_ry2 * (2 * fe_x + 2) + fe_rx2 * (-2 * fe_y + 3);
-      fe_x += 1;
+      d2 += ry2 * (2 * ex + 2) + rx2 * (-2 * ey + 3);
+      ex += 1;
     }
-    fe_y -= 1;
+    ey -= 1;
   }
 }
 
@@ -402,55 +402,55 @@ pub fn draw_ellipse(self: Canvas, ecx: integer, ecy: integer, erx: integer, ery:
 // Flatness threshold: max deviation of control points from the chord.
 pub fn draw_bezier(self: Canvas, bx0: integer, by0: integer, bx1: integer, by1: integer, bx2: integer, by2: integer, bx3: integer, by3: integer, color: i64) {
   // Stack-based adaptive subdivision. Each segment = 8 entries (4 points × 2 coords).
-  // Use a stack pointer (`bz_top`) with truncate-then-append on each
+  // Use a stack pointer (`top`) with truncate-then-append on each
   // push so the lint sees only appends + slice reads, never indexed
   // writes — see the push site below.
-  bz_sx: vector<integer> = [bx0, bx1, bx2, bx3];
-  bz_sy: vector<integer> = [by0, by1, by2, by3];
-  bz_top = 4;  // stack pointer = current vector length post-push
+  sx: vector<integer> = [bx0, bx1, bx2, bx3];
+  sy: vector<integer> = [by0, by1, by2, by3];
+  top = 4;  // stack pointer = current vector length post-push
   for _ in 0..1000 {
-    if bz_top == 0 { break; }
+    if top == 0 { break; }
     // Pop segment (read 4 values, then decrease pointer).  `?? 0`
-    // suppresses the OOB lint — `bz_top` is the stack pointer kept
-    // invariantly >= 4 by the `break if bz_top == 0` guard above plus
+    // suppresses the OOB lint — `top` is the stack pointer kept
+    // invariantly >= 4 by the `break if top == 0` guard above plus
     // the push-4-pop-4 protocol below.
-    bz_p0x = bz_sx[bz_top - 4] ?? 0; bz_p1x = bz_sx[bz_top - 3] ?? 0;
-    bz_p2x = bz_sx[bz_top - 2] ?? 0; bz_p3x = bz_sx[bz_top - 1] ?? 0;
-    bz_p0y = bz_sy[bz_top - 4] ?? 0; bz_p1y = bz_sy[bz_top - 3] ?? 0;
-    bz_p2y = bz_sy[bz_top - 2] ?? 0; bz_p3y = bz_sy[bz_top - 1] ?? 0;
-    bz_top -= 4;
+    p0x = sx[top - 4] ?? 0; p1x = sx[top - 3] ?? 0;
+    p2x = sx[top - 2] ?? 0; p3x = sx[top - 1] ?? 0;
+    p0y = sy[top - 4] ?? 0; p1y = sy[top - 3] ?? 0;
+    p2y = sy[top - 2] ?? 0; p3y = sy[top - 1] ?? 0;
+    top -= 4;
     // Flatness test: cross product distances of control points from chord
-    bz_dx = bz_p3x - bz_p0x;
-    bz_dy = bz_p3y - bz_p0y;
-    bz_d1 = (bz_p1x - bz_p3x) * bz_dy - (bz_p1y - bz_p3y) * bz_dx;
-    bz_d2 = (bz_p2x - bz_p3x) * bz_dy - (bz_p2y - bz_p3y) * bz_dx;
-    if bz_d1 < 0 { bz_d1 = -bz_d1; }
-    if bz_d2 < 0 { bz_d2 = -bz_d2; }
-    bz_flat = if bz_d1 > bz_d2 { bz_d1 } else { bz_d2 };
-    bz_chord2 = bz_dx * bz_dx + bz_dy * bz_dy;
-    if bz_flat * bz_flat <= bz_chord2 or bz_chord2 == 0 {
-      self.draw_line(bz_p0x, bz_p0y, bz_p3x, bz_p3y, color);
+    dx = p3x - p0x;
+    dy = p3y - p0y;
+    d1 = (p1x - p3x) * dy - (p1y - p3y) * dx;
+    d2 = (p2x - p3x) * dy - (p2y - p3y) * dx;
+    if d1 < 0 { d1 = -d1; }
+    if d2 < 0 { d2 = -d2; }
+    flat = if d1 > d2 { d1 } else { d2 };
+    chord2 = dx * dx + dy * dy;
+    if flat * flat <= chord2 or chord2 == 0 {
+      self.draw_line(p0x, p0y, p3x, p3y, color);
     } else {
       // de Casteljau subdivision at t=0.5
-      bz_m01x = (bz_p0x + bz_p1x) / 2; bz_m01y = (bz_p0y + bz_p1y) / 2;
-      bz_m12x = (bz_p1x + bz_p2x) / 2; bz_m12y = (bz_p1y + bz_p2y) / 2;
-      bz_m23x = (bz_p2x + bz_p3x) / 2; bz_m23y = (bz_p2y + bz_p3y) / 2;
-      bz_m012x = (bz_m01x + bz_m12x) / 2; bz_m012y = (bz_m01y + bz_m12y) / 2;
-      bz_m123x = (bz_m12x + bz_m23x) / 2; bz_m123y = (bz_m12y + bz_m23y) / 2;
-      bz_mx = (bz_m012x + bz_m123x) / 2; bz_my = (bz_m012y + bz_m123y) / 2;
+      m01x = (p0x + p1x) / 2; m01y = (p0y + p1y) / 2;
+      m12x = (p1x + p2x) / 2; m12y = (p1y + p2y) / 2;
+      m23x = (p2x + p3x) / 2; m23y = (p2y + p3y) / 2;
+      m012x = (m01x + m12x) / 2; m012y = (m01y + m12y) / 2;
+      m123x = (m12x + m23x) / 2; m123y = (m12y + m23y) / 2;
+      mx = (m012x + m123x) / 2; my = (m012y + m123y) / 2;
       // Push second half first (so first half is popped next).
-      // Truncate-then-append: the stack pointer `bz_top` is always
-      // the next free slot; truncating to `bz_top` ensures `+=`
+      // Truncate-then-append: the stack pointer `top` is always
+      // the next free slot; truncating to `top` ensures `+=`
       // appends at that slot.  A vector keeps its own slice in place
       // (`v = v[0..n]`), so the pop costs no copy.
-      bz_sx = bz_sx[0..bz_top];
-      bz_sy = bz_sy[0..bz_top];
-      bz_sx += [bz_mx, bz_m123x, bz_m23x, bz_p3x];
-      bz_sy += [bz_my, bz_m123y, bz_m23y, bz_p3y];
-      bz_top += 4;
-      bz_sx += [bz_p0x, bz_m01x, bz_m012x, bz_mx];
-      bz_sy += [bz_p0y, bz_m01y, bz_m012y, bz_my];
-      bz_top += 4;
+      sx = sx[0..top];
+      sy = sy[0..top];
+      sx += [mx, m123x, m23x, p3x];
+      sy += [my, m123y, m23y, p3y];
+      top += 4;
+      sx += [p0x, m01x, m012x, mx];
+      sy += [p0y, m01y, m012y, my];
+      top += 4;
     }
   }
 }
@@ -460,53 +460,53 @@ pub fn draw_bezier(self: Canvas, bx0: integer, by0: integer, bx1: integer, by1: 
 // Draw an anti-aliased line using Xiaolin Wu's algorithm.
 // Uses blend_pixel for sub-pixel coverage.
 pub fn draw_aa_line(self: Canvas, ax0: integer, ay0: integer, ax1: integer, ay1: integer, color: i64) {
-  aa_dx = if ax1 > ax0 { ax1 - ax0 } else { ax0 - ax1 };
-  aa_dy = if ay1 > ay0 { ay1 - ay0 } else { ay0 - ay1 };
-  aa_steep = aa_dy > aa_dx;
+  dx = if ax1 > ax0 { ax1 - ax0 } else { ax0 - ax1 };
+  dy = if ay1 > ay0 { ay1 - ay0 } else { ay0 - ay1 };
+  steep = dy > dx;
   // If steep, we step along y instead of x.
   // Map to canonical form: always step along the longer axis.
-  aa_x0 = if aa_steep { ay0 } else { ax0 };
-  aa_y0 = if aa_steep { ax0 } else { ay0 };
-  aa_x1 = if aa_steep { ay1 } else { ax1 };
-  aa_y1 = if aa_steep { ax1 } else { ay1 };
+  x0 = if steep { ay0 } else { ax0 };
+  y0 = if steep { ax0 } else { ay0 };
+  x1 = if steep { ay1 } else { ax1 };
+  y1 = if steep { ax1 } else { ay1 };
   // Ensure we draw left-to-right
-  if aa_x0 > aa_x1 {
-    aa_tmp = aa_x0; aa_x0 = aa_x1; aa_x1 = aa_tmp;
-    aa_tmp = aa_y0; aa_y0 = aa_y1; aa_y1 = aa_tmp;
+  if x0 > x1 {
+    tmp = x0; x0 = x1; x1 = tmp;
+    tmp = y0; y0 = y1; y1 = tmp;
   }
-  aa_run = aa_x1 - aa_x0;
-  if aa_run == 0 {
+  run = x1 - x0;
+  if run == 0 {
     // Single pixel
     self.set_pixel(ax0, ay0, color);
     return;
   }
   // Fixed-point gradient: rise * 256 / run.  `?? 0` suppresses the
-  // div-by-zero lint — `aa_run == 0` is the vertical-line case
+  // div-by-zero lint — `run == 0` is the vertical-line case
   // handled above with `set_pixel(...); return;`.  Parens scope `??`
   // to the div so the parser's null-fallback swap recognises it.
-  aa_rise = aa_y1 - aa_y0;
-  aa_grad256 = (aa_rise * 256 / aa_run) ?? 0;
+  rise = y1 - y0;
+  grad256 = (rise * 256 / run) ?? 0;
   // y in fixed-point (8 fractional bits)
-  aa_yf = aa_y0 * 256;
-  aa_cr = graphics::color_r(color);
-  aa_cg = graphics::color_g(color);
-  aa_cb = graphics::color_b(color);
-  for aa_xi in aa_x0..aa_x1 + 1 {
-    aa_yi = aa_yf / 256;
-    aa_frac = aa_yf - aa_yi * 256;
-    if aa_frac < 0 { aa_frac += 256; aa_yi -= 1; }
-    aa_a1 = 255 - aa_frac;
-    aa_a2 = aa_frac;
-    aa_c1 = graphics::rgba(aa_cr, aa_cg, aa_cb, aa_a1);
-    aa_c2 = graphics::rgba(aa_cr, aa_cg, aa_cb, aa_a2);
-    if aa_steep {
-      self.blend_pixel(aa_yi, aa_xi, aa_c1);
-      if aa_a2 > 0 { self.blend_pixel(aa_yi + 1, aa_xi, aa_c2); }
+  yf = y0 * 256;
+  cr = graphics::color_r(color);
+  cg = graphics::color_g(color);
+  cb = graphics::color_b(color);
+  for xi in x0..x1 + 1 {
+    yi = yf / 256;
+    frac = yf - yi * 256;
+    if frac < 0 { frac += 256; yi -= 1; }
+    a1 = 255 - frac;
+    a2 = frac;
+    c1 = graphics::rgba(cr, cg, cb, a1);
+    c2 = graphics::rgba(cr, cg, cb, a2);
+    if steep {
+      self.blend_pixel(yi, xi, c1);
+      if a2 > 0 { self.blend_pixel(yi + 1, xi, c2); }
     } else {
-      self.blend_pixel(aa_xi, aa_yi, aa_c1);
-      if aa_a2 > 0 { self.blend_pixel(aa_xi, aa_yi + 1, aa_c2); }
+      self.blend_pixel(xi, yi, c1);
+      if a2 > 0 { self.blend_pixel(xi, yi + 1, c2); }
     }
-    aa_yf += aa_grad256;
+    yf += grad256;
   }
 }
 
@@ -519,15 +519,15 @@ pub fn fill_triangle(self: Canvas, tx0: integer, ty0: integer, tx1: integer, ty1
   ta_x = tx0; ta_y = ty0;
   tb_x = tx1; tb_y = ty1;
   tc_x = tx2; tc_y = ty2;
-  if ta_y > tb_y { tr_t = ta_x; ta_x = tb_x; tb_x = tr_t; tr_t = ta_y; ta_y = tb_y; tb_y = tr_t; }
-  if tb_y > tc_y { tr_t = tb_x; tb_x = tc_x; tc_x = tr_t; tr_t = tb_y; tb_y = tc_y; tc_y = tr_t; }
-  if ta_y > tb_y { tr_t = ta_x; ta_x = tb_x; tb_x = tr_t; tr_t = ta_y; ta_y = tb_y; tb_y = tr_t; }
+  if ta_y > tb_y { tmp = ta_x; ta_x = tb_x; tb_x = tmp; tmp = ta_y; ta_y = tb_y; tb_y = tmp; }
+  if tb_y > tc_y { tmp = tb_x; tb_x = tc_x; tc_x = tmp; tmp = tb_y; tb_y = tc_y; tc_y = tmp; }
+  if ta_y > tb_y { tmp = ta_x; ta_x = tb_x; tb_x = tmp; tmp = ta_y; ta_y = tb_y; tb_y = tmp; }
   if ta_y == tc_y { return; }  // degenerate
-  for tr_y in ta_y..tc_y + 1 {
+  for y in ta_y..tc_y + 1 {
     // x along edge A→C (the long edge, always valid).
     //
     // MULTIPLY BEFORE DIVIDING.  These are integers, so
-    // `(tr_y - ta_y) / (tc_y - ta_y)` on its own is 0 on every
+    // `(y - ta_y) / (tc_y - ta_y)` on its own is 0 on every
     // scanline but the last — which collapses the whole fill to a
     // vertical line at the apex plus the base row.  Scaling the run
     // first keeps the ratio's precision inside the integer divide.
@@ -536,23 +536,23 @@ pub fn fill_triangle(self: Canvas, tx0: integer, ty0: integer, tx1: integer, ty1
     // guaranteed by the degenerate-triangle early-return above.
     // Parens scope `??` to just the div so the parser's null-fallback
     // swap fires.
-    tr_xac = ta_x + ((tc_x - ta_x) * (tr_y - ta_y) / (tc_y - ta_y) ?? 0);
+    xac = ta_x + ((tc_x - ta_x) * (y - ta_y) / (tc_y - ta_y) ?? 0);
     // x along the short edge (A→B or B→C depending on scanline).
     // Both branches gate their divisor explicitly with the AND-side
     // `!= ta_y` / `!= tb_y` check, so `?? 0` is lint suppression.
-    tr_xother = tr_xac;
-    if tr_y < tb_y and tb_y != ta_y {
-      tr_xother = ta_x + ((tb_x - ta_x) * (tr_y - ta_y) / (tb_y - ta_y) ?? 0);
+    xother = xac;
+    if y < tb_y and tb_y != ta_y {
+      xother = ta_x + ((tb_x - ta_x) * (y - ta_y) / (tb_y - ta_y) ?? 0);
     }
-    if tr_y >= tb_y and tc_y != tb_y {
-      tr_xother = tb_x + ((tc_x - tb_x) * (tr_y - tb_y) / (tc_y - tb_y) ?? 0);
+    if y >= tb_y and tc_y != tb_y {
+      xother = tb_x + ((tc_x - tb_x) * (y - tb_y) / (tc_y - tb_y) ?? 0);
     }
-    if tr_y >= tb_y and tc_y == tb_y {
-      tr_xother = tb_x;
+    if y >= tb_y and tc_y == tb_y {
+      xother = tb_x;
     }
-    tr_left = if tr_xac < tr_xother { tr_xac } else { tr_xother };
-    tr_right = if tr_xac > tr_xother { tr_xac } else { tr_xother };
-    self.hline(tr_left, tr_right + 1, tr_y, color);
+    left = if xac < xother { xac } else { xother };
+    right = if xac > xother { xac } else { xother };
+    self.hline(left, right + 1, y, color);
   }
 }
 
@@ -588,24 +588,24 @@ pub struct Coord {
 /// usually takes. See the note on `polygon_crossings`.
 // Example: @GFX-006 — the star's hollow middle, and the triangle agreement.
 pub fn fill_polygon(self: Canvas, pts: const vector<Coord>, color: i64) {
-  fp_n = len(pts);
-  if fp_n < 3 { return; }
-  fp_top = pts[0]?.py;
-  fp_bot = fp_top;
+  n = len(pts);
+  if n < 3 { return; }
+  top = pts[0]?.py;
+  bot = top;
   for p in pts {
-    if p.py < fp_top { fp_top = p.py; }
-    if p.py > fp_bot { fp_bot = p.py; }
+    if p.py < top { top = p.py; }
+    if p.py > bot { bot = p.py; }
   }
-  if fp_top < 0 { fp_top = 0; }
-  if fp_bot >= self.height { fp_bot = self.height - 1; }
-  for fp_y in fp_top..=fp_bot {
-    fp_xs = polygon_crossings(pts, fp_y, fp_y == fp_bot);
-    fp_i = 0;
-    while fp_i + 1 < len(fp_xs) {
+  if top < 0 { top = 0; }
+  if bot >= self.height { bot = self.height - 1; }
+  for y in top..=bot {
+    xs = polygon_crossings(pts, y, y == bot);
+    i = 0;
+    while i + 1 < len(xs) {
       // Inclusive span, like `fill_triangle`: `hline` takes a half-open end, so
       // the right edge is +1.
-      self.hline(fp_xs[fp_i]?, fp_xs[fp_i + 1]? + 1, fp_y, color);
-      fp_i += 2;
+      self.hline(xs[i]?, xs[i + 1]? + 1, y, color);
+      i += 2;
     }
   }
 }
@@ -626,43 +626,43 @@ pub fn fill_polygon(self: Canvas, pts: const vector<Coord>, color: i64) {
 /// is counted twice. Measured: left half-open throughout, a triangle loses its
 /// bottom vertex (1 px) or its whole base (34 px on a 34-wide one), which was the
 /// entire `fill_triangle` disagreement.
-fn polygon_crossings(pc_pts: const vector<Coord>, pc_y: integer,
+fn polygon_crossings(pts: const vector<Coord>, y: integer,
                      closing: boolean) -> vector<integer> {
-  pc_out: vector<integer> = [];
-  pc_n = len(pc_pts);
-  for i in 0..pc_n {
-    pc_a = pc_pts[i]?;
-    // `% pc_n` types nullable because a zero divisor answers null; `?? 0` names the
+  out: vector<integer> = [];
+  n = len(pts);
+  for i in 0..n {
+    a = pts[i]?;
+    // `% n` types nullable because a zero divisor answers null; `?? 0` names the
     // wrap target, which is where the last edge closes anyway.  The loop does not run
-    // at all when `pc_n` is 0, so the default is unreachable rather than chosen.
-    pc_b = pc_pts[(i + 1) % pc_n ?? 0]?;
-    pc_ylo = if pc_a.py < pc_b.py { pc_a.py } else { pc_b.py };
-    pc_yhi = if pc_a.py < pc_b.py { pc_b.py } else { pc_a.py };
+    // at all when `n` is 0, so the default is unreachable rather than chosen.
+    b = pts[(i + 1) % n ?? 0]?;
+    ylo = if a.py < b.py { a.py } else { b.py };
+    yhi = if a.py < b.py { b.py } else { a.py };
     // A horizontal edge crosses no scanline: its endpoints are already carried by
     // the two edges that meet it, and counting it would flip parity along a row it
     // only touches.
-    if pc_ylo == pc_yhi { continue }
-    if pc_y < pc_ylo { continue }
-    if pc_y > pc_yhi { continue }
-    if pc_y == pc_yhi && !closing { continue }
+    if ylo == yhi { continue }
+    if y < ylo { continue }
+    if y > yhi { continue }
+    if y == yhi && !closing { continue }
     // Interpolate from the edge's TOP end, and multiply before dividing — the
     // same integer-precision rule `fill_triangle` documents.
-    pc_ty = if pc_a.py < pc_b.py { pc_a } else { pc_b };
-    pc_by = if pc_a.py < pc_b.py { pc_b } else { pc_a };
-    pc_out += [pc_ty.px + ((pc_by.px - pc_ty.px) * (pc_y - pc_ty.py) / (pc_by.py - pc_ty.py) ?? 0)];
+    ty = if a.py < b.py { a } else { b };
+    by = if a.py < b.py { b } else { a };
+    out += [ty.px + ((by.px - ty.px) * (y - ty.py) / (by.py - ty.py) ?? 0)];
   }
   // Insertion sort: a crossing list is a handful of numbers, and a fresh vector
   // per scanline would cost more than the compare.
-  for i in 1..len(pc_out) {
-    pc_v = pc_out[i]?;
-    pc_j = i;
-    while pc_j > 0 && pc_out[pc_j - 1]? > pc_v {
-      pc_out[pc_j] = pc_out[pc_j - 1]?;
-      pc_j -= 1;
+  for i in 1..len(out) {
+    v = out[i]?;
+    j = i;
+    while j > 0 && out[j - 1]? > v {
+      out[j] = out[j - 1]?;
+      j -= 1;
     }
-    pc_out[pc_j] = pc_v;
+    out[j] = v;
   }
-  pc_out
+  out
 }
 
 // ── Resampling ──────────────────────────────────────────────────────
@@ -677,8 +677,8 @@ BICUBIC_A: f64 = -0.5d;
 
 fn sinc_at(x: f64) -> f64 {
   if x == 0.0d { return 1.0d }
-  sc_xp = x * RESAMPLE_PI;
-  (sin(sc_xp) / sc_xp)?
+  xp = x * RESAMPLE_PI;
+  (sin(xp) / xp)?
 }
 
 /// Pillow's bicubic kernel — the Keys cubic with `a = -0.5d`, support 2.
@@ -686,17 +686,17 @@ fn sinc_at(x: f64) -> f64 {
 /// The two branches are one polynomial each and the constant is the whole
 /// identity of the filter: `a = -0.5d` is Catmull-Rom, and another `a` is a
 /// different picture, not a rounding difference.
-fn bicubic_at(bc_x0: f64) -> f64 {
-  bc_x = if bc_x0 < 0.0d { -bc_x0 } else { bc_x0 };
-  if bc_x < 1.0d { return ((BICUBIC_A + 2.0d) * bc_x - (BICUBIC_A + 3.0d)) * bc_x * bc_x + 1.0d }
-  if bc_x < 2.0d { return (((bc_x - 5.0d) * bc_x + 8.0d) * bc_x - 4.0d) * BICUBIC_A }
+fn bicubic_at(x0: f64) -> f64 {
+  x = if x0 < 0.0d { -x0 } else { x0 };
+  if x < 1.0d { return ((BICUBIC_A + 2.0d) * x - (BICUBIC_A + 3.0d)) * x * x + 1.0d }
+  if x < 2.0d { return (((x - 5.0d) * x + 8.0d) * x - 4.0d) * BICUBIC_A }
   0.0d
 }
 
 /// The Lanczos-3 kernel: `sinc(x) * sinc(x/3)` inside a radius of 3, else 0.
-fn lanczos_at(lz_x0: f64) -> f64 {
-  lz_x = if lz_x0 < 0.0d { -lz_x0 } else { lz_x0 };
-  if lz_x < 3.0d { return sinc_at(lz_x) * sinc_at(lz_x / 3.0d) }
+fn lanczos_at(x0: f64) -> f64 {
+  x = if x0 < 0.0d { -x0 } else { x0 };
+  if x < 3.0d { return sinc_at(x) * sinc_at(x / 3.0d) }
   0.0d
 }
 
@@ -716,43 +716,43 @@ fn lanczos_at(lz_x0: f64) -> f64 {
 fn resample_coeffs(in_size: integer, out_size: integer, support0: f64,
                    filt: fn(f64) -> f64, starts: &vector<integer>,
                    counts: &vector<integer>, kk: &vector<integer>) {
-  rc_scale = ((in_size as f64) / (out_size as f64))?;
+  scale = ((in_size as f64) / (out_size as f64))?;
   // Upscaling does not widen the kernel: the filter scale floors at 1.
-  rc_fscale = if rc_scale < 1.0d { 1.0d } else { rc_scale };
-  rc_support = support0 * rc_fscale;
-  rc_ss = (1.0d / rc_fscale)?;
+  fscale = if scale < 1.0d { 1.0d } else { scale };
+  support = support0 * fscale;
+  ss = (1.0d / fscale)?;
   for xx in 0..out_size {
-    rc_centre = ((xx as f64) + 0.5d) * rc_scale;
-    rc_min = (rc_centre - rc_support + 0.5d) as integer;
-    if rc_min < 0 { rc_min = 0; }
-    rc_max = (rc_centre + rc_support + 0.5d) as integer;
-    if rc_max > in_size { rc_max = in_size; }
-    rc_max -= rc_min;
-    rc_row: vector<f64> = [];
-    rc_ww = 0.0d;
-    for x in 0..rc_max {
-      rc_w = filt((((x + rc_min) as f64) - rc_centre + 0.5d) * rc_ss);
-      rc_row += [rc_w];
-      rc_ww += rc_w;
+    centre = ((xx as f64) + 0.5d) * scale;
+    xmin = (centre - support + 0.5d) as integer;
+    if xmin < 0 { xmin = 0; }
+    xmax = (centre + support + 0.5d) as integer;
+    if xmax > in_size { xmax = in_size; }
+    xmax -= xmin;
+    row: vector<f64> = [];
+    ww = 0.0d;
+    for x in 0..xmax {
+      w = filt((((x + xmin) as f64) - centre + 0.5d) * ss);
+      row += [w];
+      ww += w;
     }
-    for x in 0..rc_max {
-      rc_k = rc_row[x]?;
-      if rc_ww != 0.0d { rc_k = (rc_k / rc_ww)?; }
-      rc_scaled = rc_k * ((1 << RESAMPLE_PREC) as f64);
-      kk += [if rc_k < 0.0d { (rc_scaled - 0.5d) as integer }
-             else { (rc_scaled + 0.5d) as integer }];
+    for x in 0..xmax {
+      k = row[x]?;
+      if ww != 0.0d { k = (k / ww)?; }
+      scaled = k * ((1 << RESAMPLE_PREC) as f64);
+      kk += [if k < 0.0d { (scaled - 0.5d) as integer }
+             else { (scaled + 0.5d) as integer }];
     }
-    starts += [rc_min];
-    counts += [rc_max];
+    starts += [xmin];
+    counts += [xmax];
   }
 }
 
 /// Fixed-point accumulator to a byte: shift the fraction off and clamp.
-fn resample_clip(rq_v: integer) -> integer {
-  rq_s = rq_v >> RESAMPLE_PREC;
-  if rq_s < 0 { return 0 }
-  if rq_s > 255 { return 255 }
-  rq_s
+fn resample_clip(v: integer) -> integer {
+  s = v >> RESAMPLE_PREC;
+  if s < 0 { return 0 }
+  if s > 255 { return 255 }
+  s
 }
 
 /// Resample this canvas to `ow` x `oh` with a Lanczos-3 filter.
@@ -801,70 +801,70 @@ fn resample(self: const Canvas, ow: integer, oh: integer, support0: f64,
   if ow < 1 || oh < 1 || self.width < 1 || self.height < 1 {
     return canvas(if ow < 1 { 1 } else { ow }, if oh < 1 { 1 } else { oh }, 0);
   }
-  rl_iw = self.width;
-  rl_ih = self.height;
+  iw = self.width;
+  ih = self.height;
   // Premultiplied channel planes, in Pillow's RGBA byte order.
-  rl_pre: vector<integer> = [];
-  for i in 0..(rl_iw * rl_ih) {
-    rl_c = self.data[i]?;
-    rl_a = (rl_c >> 24) & 255;
-    rl_pre += [(((rl_c >> 16) & 255) * rl_a + 127) / 255 ?? 0,
-               (((rl_c >> 8) & 255) * rl_a + 127) / 255 ?? 0,
-               ((rl_c & 255) * rl_a + 127) / 255 ?? 0,
-               rl_a];
+  pre: vector<integer> = [];
+  for i in 0..(iw * ih) {
+    c = self.data[i]?;
+    a = (c >> 24) & 255;
+    pre += [(((c >> 16) & 255) * a + 127) / 255 ?? 0,
+            (((c >> 8) & 255) * a + 127) / 255 ?? 0,
+            ((c & 255) * a + 127) / 255 ?? 0,
+            a];
   }
   hs: vector<integer> = []; hc: vector<integer> = []; hk: vector<integer> = [];
-  resample_coeffs(rl_iw, ow, support0, filt, hs, hc, hk);
-  rl_mid: vector<integer> = [];
-  for _ in 0..(ow * rl_ih * 4) { rl_mid += [0]; }
-  rl_base = 0;
+  resample_coeffs(iw, ow, support0, filt, hs, hc, hk);
+  mid: vector<integer> = [];
+  for _ in 0..(ow * ih * 4) { mid += [0]; }
+  base = 0;
   for xx in 0..ow {
-    rl_xmin = hs[xx]?;
-    rl_n = hc[xx]?;
-    for yy in 0..rl_ih {
+    xmin = hs[xx]?;
+    n = hc[xx]?;
+    for yy in 0..ih {
       for ch in 0..4 {
-        rl_acc = 1 << (RESAMPLE_PREC - 1);
-        for x in 0..rl_n {
-          rl_acc += rl_pre[(yy * rl_iw + rl_xmin + x) * 4 + ch]? * hk[rl_base + x]?;
+        acc = 1 << (RESAMPLE_PREC - 1);
+        for x in 0..n {
+          acc += pre[(yy * iw + xmin + x) * 4 + ch]? * hk[base + x]?;
         }
-        rl_mid[(yy * ow + xx) * 4 + ch] = resample_clip(rl_acc);
+        mid[(yy * ow + xx) * 4 + ch] = resample_clip(acc);
       }
     }
-    rl_base += rl_n;
+    base += n;
   }
   vs: vector<integer> = []; vc: vector<integer> = []; vk: vector<integer> = [];
-  resample_coeffs(rl_ih, oh, support0, filt, vs, vc, vk);
-  rl_out = canvas(ow, oh, 0);
-  rl_od = &rl_out.data;
-  rl_vbase = 0;
+  resample_coeffs(ih, oh, support0, filt, vs, vc, vk);
+  out = canvas(ow, oh, 0);
+  od = &out.data;
+  vbase = 0;
   for yy in 0..oh {
-    rl_ymin = vs[yy]?;
-    rl_n = vc[yy]?;
+    ymin = vs[yy]?;
+    n = vc[yy]?;
     for xx in 0..ow {
-      rl_ch: vector<integer> = [];
+      chan: vector<integer> = [];
       for ch in 0..4 {
-        rl_acc = 1 << (RESAMPLE_PREC - 1);
-        for y in 0..rl_n {
-          rl_acc += rl_mid[((rl_ymin + y) * ow + xx) * 4 + ch]? * vk[rl_vbase + y]?;
+        acc = 1 << (RESAMPLE_PREC - 1);
+        for y in 0..n {
+          acc += mid[((ymin + y) * ow + xx) * 4 + ch]? * vk[vbase + y]?;
         }
-        rl_ch += [resample_clip(rl_acc)];
+        chan += [resample_clip(acc)];
       }
       // Undo the premultiply and repack to 0xAARRGGBB.
-      rl_a = rl_ch[3]?;
-      rl_rgb: vector<integer> = [];
+      a = chan[3]?;
+      rgb_out: vector<integer> = [];
       for ch in 0..3 {
-        rl_v = rl_ch[ch]?;
-        if rl_a == 0 { rl_rgb += [rl_v]; }
+        v = chan[ch]?;
+        if a == 0 { rgb_out += [v]; }
         else {
-          rl_u = (rl_v * 255) / rl_a ?? 0;
-          rl_rgb += [if rl_u > 255 { 255 } else { rl_u }];
+          u = (v * 255) / a ?? 0;
+          rgb_out += [if u > 255 { 255 } else { u }];
         }
       }
-      rl_od[yy * ow + xx] = ((rl_a << 24) | (rl_rgb[0]? << 16) | (rl_rgb[1]? << 8) | rl_rgb[2]?) & 4294967295;
+      od[yy * ow + xx] = ((a << 24) | (rgb_out[0]? << 16) | (rgb_out[1]? << 8) | rgb_out[2]?) & 4294967295;
     }
-    rl_vbase += rl_n;
+    vbase += n;
   }
-  rl_out
+  out
 }
 
 // Save canvas as a PNG file. Automatically uses RGBA if any pixel has alpha < 255,

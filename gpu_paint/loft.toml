@@ -7,7 +7,7 @@ description = "Rectangles, images and sprites at pixel positions, drawn through 
 categories  = ["graphics", "game"]
 
 # ⚠ FIRST release, so both floors are this release itself.
-api_compatible_with  = "0.2.1"   # the API is unchanged; raised with the data floor, which the check cannot tell apart (loft#2598)
+api_compatible_with  = "0.2.1"
 data_compatible_with = "0.2.1"   # its records hold gpu's, which gpu 0.4.1 reshaped
 
 [dependencies]
