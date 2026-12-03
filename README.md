@@ -41,17 +41,17 @@ backend (`graphics/README.md` § Other backends).
 | [`gpu_host`](gpu_host/) | 0.1.1 | Opens a gpu device on the backend this machine has: Metal on a Mac, OpenGL elsewhere and where Metal is absent, Vulkan on Linux by name |
 | **Built on `gpu`** | | |
 | [`gpu_paint`](gpu_paint/) | 0.2.1 | Rectangles, images and sprites at pixel positions, drawn through gpu: a painter and sprite sheets for any backend |
-| [`scene3d`](scene3d/) | 0.6.2 | A 3D scene a game's view gives once — tiles of faces, the cells' light, actors — drawn through gpu |
-| [`graphics`](graphics/) | 0.14.5 | A 2D canvas, windows, drawing on the GPU and text for loft (meshes and glTF are mesh3d and glb) |
+| [`scene3d`](scene3d/) | 0.6.3 | A 3D scene a game's view gives once — tiles of faces, the cells' light, actors — drawn through gpu |
+| [`graphics`](graphics/) | 0.14.6 | A 2D canvas, windows, drawing on the GPU and text for loft (meshes and glTF are mesh3d and glb) |
 | [`stage`](stage/) | 0.21.3 | A retained 2-D scene for loft: a node tree you mutate, with transforms, clipping, batching, pointer routing and widget states |
 | **Pixels, images and text** | | |
-| [`imaging`](imaging/) | 0.5.6 | PNG load/save and pixel manipulation for loft: one C source on every target, no Rust crate |
+| [`imaging`](imaging/) | 0.5.7 | PNG load/save and pixel manipulation for loft: one C source on every target, no Rust crate |
 | [`drawing`](drawing/) | 0.5.4 | Render a .draw scene — a sprite authored as lines of text — pixel-identically to the Python renderer it replaces |
 | [`text2d`](text2d/) | 0.4.9 | Text that always draws — a built-in face, a glyph atlas, measured metrics, wrapping and alignment, with no font file and no GL context |
 | [`tiles`](tiles/) | 0.7.2 | Tile sheets, map layers and sprites drawn at a surface's own resolution through a camera |
 | **Geometry and motion** | | |
 | [`shapes`](shapes/) | 0.5.6 | 2D geometry primitives — Rect, Circle, overlap tests, clamp.  Pure-loft, no other deps. |
-| [`gridmesh`](gridmesh/) | 0.2.9 | Chunk-local mesh-generation primitives for world-building algorithms. |
+| [`gridmesh`](gridmesh/) | 0.2.10 | Chunk-local mesh-generation primitives for world-building algorithms. |
 | [`tween`](tween/) | 0.1.3 | Property tweens in exact integer time — eleven easing curves, chains and groups |
 <!-- packages:end -->
 
