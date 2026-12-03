@@ -48,7 +48,7 @@ The contracts a signature cannot state are demonstrated by running tests
 (@PLN141): [tests/worked-examples.loft](tests/worked-examples.loft) —
 `@IMG-001` whole-image-or-null plus the addressing rule, `@IMG-002` every colour
 type arrives as 8-bit RGBA with alpha carried (opaque when the file has none), `@IMG-003` a pixel is replaced rather
-than edited (and the local you read it into is a view of its slot), `@IMG-004`
+than edited (and a `&` link follows its slot), `@IMG-004`
 `limit(0, 255)` is a range, not a clamp.
 
 ## Targets

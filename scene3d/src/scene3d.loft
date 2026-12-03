@@ -665,7 +665,8 @@ pub fn set_tile(self: Scene, dev: const gpu::Device, key: integer, d: const vect
     self.bounds[old.at] = bounds_of(solid);
     self.solids[old.at] = solid;
     self.counts[old.at] = len(verts) / VERTEX;
-    b = self.buffers[old.at] ?? return; // `at` names a buffer: slots and buffers grow together
+    b = &self.buffers[old.at]; // `at` names a buffer: slots and buffers grow together
+    if b == null { return; }
     b.update(verts);
     return;
   }
@@ -1218,7 +1219,8 @@ fn hide(self: Scene, want: const vector<integer>) {
     if touched {
       verts = self.vertices(self.faces[ws#index] ?? []);
       self.counts[ws#index] = len(verts) / VERTEX;
-      again = self.buffers[ws#index] ?? continue; // walls and buffers grow together
+      again = &self.buffers[ws#index]; // walls and buffers grow together
+      if again == null { continue; }
       again.update(verts);
     }
   }

@@ -126,20 +126,17 @@ fn test_a_pixel_written_without_an_alpha_is_opaque() {
   assert(!clear.opaque(), "and naming it zero still means transparent");
 }
 
-// @IMG-003 — a pixel is REPLACED, never edited, and the local you read it into is
-// a VIEW of its slot.  `Pixel`'s channels are `const`, so `img.data[i].r = 5` does
-// not compile ("cannot reassign const field 'r' of struct 'Pixel' — const fields
-// are write-once-at-construction"); the edit door is a whole-element assignment,
-// `img.data[i] = Pixel{...}`.  The second half is the one that costs an
-// afternoon: `p = img.data[i]` binds a view of slot `i`, so after that slot is
-// overwritten the "old" pixel reads the NEW colour — a before/after comparison
-// written the obvious way compares the new value with itself and reports no
-// change.  Copy the CHANNELS out (they are scalars, so they copy) when you need
-// the previous colour.
+// @IMG-003 — a pixel is REPLACED, never edited.  `Pixel`'s channels are `const`, so
+// `img.data[i].r = 5` does not compile ("cannot reassign const field 'r' of struct
+// 'Pixel' — const fields are write-once-at-construction"); the edit door is a
+// whole-element assignment, `img.data[i] = Pixel{...}`.  A local that should FOLLOW
+// the slot is a link, `p = &img.data[i]`: after the slot is overwritten it reads the
+// new colour.  To remember the previous colour, take the CHANNELS out (they are
+// scalars, so they copy) before the write.
 fn test_a_pixel_is_replaced_not_edited() {
   img = file("fixture-palette.png").png();
-  first = img.data[0] ?? Pixel{r: 0, g: 0, b: 0};
-  assert(first.value() == 0xFF0000, "(0,0) starts out red");
+  first = &img.data[0];
+  assert(first != null && first.value() == 0xFF0000, "(0,0) starts out red");
 
   // Take the channels out BEFORE the write — these are real copies.
   kept_r = first.r;
@@ -150,9 +147,9 @@ fn test_a_pixel_is_replaced_not_edited() {
   after = img.data[0] ?? Pixel{r: 0, g: 0, b: 0};
   assert(after.r == 1 && after.g == 2 && after.b == 3, "the whole-element assignment landed");
 
-  // `first` was read before the write and still moved with the slot.
+  // `first` was linked before the write and moved with the slot.
   assert(first.r == 1 && first.g == 2 && first.b == 3,
-         "the earlier local is a VIEW of the slot, not a snapshot of it");
+         "the earlier link follows the slot");
   assert(kept_r == 255 && kept_g == 0 && kept_b == 0,
          "the copied channels are what actually remember the old colour");
 }

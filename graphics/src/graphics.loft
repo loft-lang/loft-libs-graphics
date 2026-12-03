@@ -1248,8 +1248,9 @@ pub fn clear(self: Window, color: i64) {
     found = len(self.wipes);
     self.wipes += [Wipe { into: self.into, pipe: made }];
   }
-  wipe = self.wipes[found] ?? return;
-  quad = self.wipe_quad[0] ?? return;
+  wipe = &self.wipes[found];
+  quad = &self.wipe_quad[0];
+  if wipe == null || quad == null { return; }
   u = wipe.pipe.block();
   u.f4(0, color_r(color) as float / 255.0, color_g(color) as float / 255.0, color_b(color) as float / 255.0, ((color >> 24) & 255) as float / 255.0);
   // a clear covers the target whatever the viewport says
@@ -1936,13 +1937,14 @@ pub fn upsert(
   max_x: single,
   max_z: single
 ) {
-  old = self.slots[gk];
+  old = &self.slots[gk];
   if old != null {
     old.min_x = min_x;
     old.min_z = min_z;
     old.max_x = max_x;
     old.max_z = max_z;
-    mesh = self.meshes[old.at] ?? return; // `at` names a mesh: slots and meshes grow together
+    mesh = &self.meshes[old.at]; // `at` names a mesh: slots and meshes grow together
+    if mesh == null { return; }
     mesh.update(verts);
     return;
   }
