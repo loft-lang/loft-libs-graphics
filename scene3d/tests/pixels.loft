@@ -302,6 +302,66 @@ fn test_a_pixel_on_a_texels_edge_takes_the_texel_before_it() {
   for table in backends() { a_pixel_on_a_texels_edge_takes_the_texel_before_it_on(table); }
 }
 
+// The ground of cell (cx, 0) under picture `pic`, lit from that cell: u runs east over the
+// cell's 48 pixels, v south over its 40.
+fn ground_of(pic: integer, cx: float) -> vector<float> {
+  [pic as float, -1.0, 4.0, cx, 0.0, 0.0, 1.0,
+   cx, 0.0, 0.0, 0.0, 0.0, 1.0, cx + 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, cx + 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, cx, 0.0, 1.0, 0.0, 1.0, 1.0]
+}
+
+// The 48 x 40 picture's texel (x, y): its red x times 5, its green y times 6, its blue 0x40 —
+// no two alike.
+fn texel_of(x: integer, y: integer) -> integer {
+  0xFF000000 + x * 5 * 0x10000 + y * 6 * 0x100 + 0x40
+}
+
+fn a_picture_of_any_size_shows_every_texel_on(table: i64) {
+  dev = gpu::open(table, 64, 48, "scene-image") ?? return assert(false, "no device");
+  scene = scene3d::new_scene(dev, gpu::INTO_WINDOW, SKY) ?? return assert(false, "no scene");
+  // a 16 x 16 picture first, all red: it takes the atlas's first slot
+  red = scene.add_picture([for _ in 0..256 { 63488 as i32 }]);
+  // 48 x 40 texels: 3 x 3 slots, its last row of slots partly used; texel (5, 5) clear
+  argb: vector<u32> = [];
+  for y in 0..40 {
+    for x in 0..48 { argb += [(if x == 5 && y == 5 { 0x7FFFFFFF } else { texel_of(x, y) }) as u32]; }
+  }
+  big = scene.add_image(argb, 48);
+  // and a 16 x 16 one after it, all blue: on the first slot the two before it left free
+  blue = scene.add_picture([for _ in 0..256 { 31 as i32 }]);
+  assert(red == 0 && big == 1 && blue == 2, "numbered as they came: {red} {big} {blue}");
+  assert(scene.add_image([], 4) == -1 && scene.add_image([0 as u32], 1025) == -1, "none, or wider than the atlas");
+  // fill the rest of the first row of slots (64 across: 1 + 3 + 1 taken, 59 more); the second
+  // row's first slot is free and its next is the big one's, so a 32 x 16 picture fits first at
+  // that row's fifth slot: laid over the big one's, it would show in the pixels below
+  for _ in 0..59 { _ = scene.add_picture([for _ in 0..256 { 0 as i32 }]); }
+  wide = scene.add_image([for _ in 0..512 { 0xFFFFFF00 as u32 }], 32);
+  assert(wide == 62, "after 62 others: {wide}");
+  // the big one over cell (0, 0): a texel a pixel, x 0 .. 47, y 0 .. 39; the blue one east of it
+  scene.set_tile(dev, 1, s(ground_of(big, 0.0) + ground_of(blue, 1.0)));
+  scene.fixed_camera(0, 0);
+  scene.draw(dev);
+  c = dev.capture();
+  wrong = 0;
+  first = "";
+  for y in 0..40 {
+    for x in 0..48 {
+      want = if x == 5 && y == 5 { SKY } else { texel_of(x, y) };
+      if at(c, x, y) != want {
+        if wrong == 0 { first = "({x}, {y}) {at(c, x, y):x} for {want:x}"; }
+        wrong += 1;
+      }
+    }
+  }
+  assert(wrong == 0, "every pixel its own texel, the clear one the sky: {wrong} wrong, first {first}");
+  assert(at(c, 48, 0) == BLUE && at(c, 63, 39) == BLUE && at(c, 10, 40) == SKY, "the blue one beside it: {at(c, 48, 0):x} {at(c, 63, 39):x}");
+  assert(len(dev.refusals()) == 0, "nothing refused: {dev.refusals()}");
+}
+
+fn test_a_picture_of_any_size_shows_every_texel() {
+  if !display() { return; }
+  for table in backends() { a_picture_of_any_size_shows_every_texel_on(table); }
+}
+
 fn a_screen_is_drawn_as_large_as_fits_in_the_window_on(table: i64) {
   dev = gpu::open(table, 64, 48, "scene-fit") ?? return assert(false, "no device");
   scene = scene3d::new_scene(dev, gpu::INTO_WINDOW, SKY) ?? return assert(false, "no scene");
