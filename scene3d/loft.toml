@@ -1,6 +1,6 @@
 [package]
 name = "scene3d"
-version = "0.6.3"
+version = "0.7.0"
 loft = ">=2026.10.0"
 repository = "loft-libs-graphics"
 description = "A 3D scene a game's view gives once — tiles of faces, the cells' light, actors — drawn through gpu"
@@ -8,7 +8,7 @@ categories  = ["graphics", "game"]
 
 # ⚠ FIRST release, so both floors are this release itself.
 api_compatible_with  = "0.6.1"
-data_compatible_with = "0.6.1"   # its records hold gpu's, which gpu 0.4.1 reshaped
+data_compatible_with = "0.7.0"   # a scene keeps where each picture lies in its atlas
 
 [dependencies]
 gpu = ">=0.4.1"

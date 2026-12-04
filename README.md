@@ -41,7 +41,7 @@ backend (`graphics/README.md` § Other backends).
 | [`gpu_host`](gpu_host/) | 0.1.1 | Opens a gpu device on the backend this machine has: Metal on a Mac, OpenGL elsewhere and where Metal is absent, Vulkan on Linux by name |
 | **Built on `gpu`** | | |
 | [`gpu_paint`](gpu_paint/) | 0.2.1 | Rectangles, images and sprites at pixel positions, drawn through gpu: a painter and sprite sheets for any backend |
-| [`scene3d`](scene3d/) | 0.6.3 | A 3D scene a game's view gives once — tiles of faces, the cells' light, actors — drawn through gpu |
+| [`scene3d`](scene3d/) | 0.7.0 | A 3D scene a game's view gives once — tiles of faces, the cells' light, actors — drawn through gpu |
 | [`graphics`](graphics/) | 0.14.6 | A 2D canvas, windows, drawing on the GPU and text for loft (meshes and glTF are mesh3d and glb) |
 | [`stage`](stage/) | 0.21.3 | A retained 2-D scene for loft: a node tree you mutate, with transforms, clipping, batching, pointer routing and widget states |
 | **Pixels, images and text** | | |

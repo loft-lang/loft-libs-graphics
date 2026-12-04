@@ -18,6 +18,7 @@ use gpu;
 use scene3d;
 
 scene = scene3d::new_scene(dev, gpu::INTO_WINDOW, 0xFF94BFE6) ?? return;
+gable = scene.add_image(argb, width);              // any size, 0xAARRGGBB: a PNG as it was drawn
 stone = scene.add_picture(texels);                 // 16 x 16 RGB565, NONE where it is clear
 scene.set_tile(dev, key, faces);                   // a square of cells, whole
 scene.set_light([layer, x0, y0, w, h, 0.4, 0.9]);  // the cells' light, as data
@@ -35,7 +36,7 @@ Units: x east, y up in layers, z south; a cell is 1 across, a layer 1 high.
 
 | Part | Call | What it is |
 |---|---|---|
-| Pictures | `add_picture(texels)` | 16 x 16 RGB565 texels; its number, for a face or an actor |
+| Pictures | `add_image(argb, width)`, `add_picture(texels)` | Any size up to 1024 x 1024 in 0xAARRGGBB (imaging's `rgba()`), or the 16 x 16 RGB565 a small machine ships; its number, for a face or an actor, whose u and v run 0 .. 1 over it |
 | Tiles | `set_tile(dev, key, faces)`, `drop_tile(key)` | Faces under a key, given again whole when anything in them changes |
 | The cells' light | `set_light(box)` | A light for each cell of a box on a layer; faces lit from those cells follow it, no face is given again |
 | Actors | `set_actors(actors, keep_seen)` | This frame's cards, each placed, sized, lit, turned and mirrored, facing the camera |
@@ -114,7 +115,6 @@ given last.
 
 ## What it does not do yet
 
-- A picture is 16 x 16 RGB565, as `raster3d`'s; the contract's pictures of any size are not taken.
 - Models (a mesh for an actor) are not drawn.
 - The light map holds 256 x 256 cells on 8 layers and wraps: a scene wider than that reads a
   far cell's light for a near one.
