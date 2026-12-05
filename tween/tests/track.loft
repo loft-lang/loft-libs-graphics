@@ -102,7 +102,7 @@ fn test_a_chain_runs_its_links_in_order() {
   spare = tr.advance(SECOND);
   assert(tr.done(), "one more second finishes it");
   assert(tr.value_at(1) == 200.0, "on its exact end value");
-  assert(spare == (SECOND * 3) / 4 ?? 0, "handing back what it did not use");
+  assert(spare == ((SECOND * 3) / 4 ?? 0), "handing back what it did not use");
 }
 
 // One stream of time, every link at once.
