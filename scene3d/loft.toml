@@ -6,8 +6,10 @@ repository = "loft-libs-graphics"
 description = "A 3D scene a game's view gives once — tiles of faces, the cells' light, actors — drawn through gpu"
 categories  = ["graphics", "game"]
 
-# ⚠ FIRST release, so both floors are this release itself.
-api_compatible_with  = "0.6.1"
+api_compatible_with  = "0.7.0"   # DECLARED BREAK: `Scene` gains `places`, `taken` and `first_free`
+                                 # (the atlas bookkeeping `add_image` needs), so a whole-record read
+                                 # of a scene — printing it, JSON, a reflection walk — carries them.
+                                 # Every 0.6 call still compiles and answers as before.
 data_compatible_with = "0.7.0"   # a scene keeps where each picture lies in its atlas
 
 [dependencies]
