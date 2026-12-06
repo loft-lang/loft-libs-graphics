@@ -1,12 +1,12 @@
 [package]
 name        = "gridmesh"
-version     = "0.2.10"
-loft        = ">=2026.7.2"
+version     = "0.3.0"
+loft        = ">=2026.12.0"
 repository  = "loft-libs-graphics"
 description = "Chunk-local mesh-generation primitives for world-building algorithms."
 categories  = ["graphics", "world"]
 
-api_compatible_with  = "0.2.0"   # oldest own release this is a drop-in for
+api_compatible_with  = "0.3.0"   # DECLARED BREAK: `emit_segment` takes its colour as a `u32`
 data_compatible_with = "0.2.0"   # oldest own release whose stored data this reads
 width32 = true   # its tests pass in a 32-bit program (loft --width 32); the library CI runs them there
 [library]

@@ -109,12 +109,13 @@ pub fn seg_mesh_new() -> SegMesh {
            colors: [], cell_ix: [] }
 }
 
-// Append one segment owned by cell `owner`.  Callers pass `float` coords
-// and `integer` kind/colour; they are narrowed to the storage width here.
+// Append one segment owned by cell `owner`.  Callers pass `float` coords, an
+// `integer` kind and a `u32` colour, as every colour in the graphics packages is;
+// they are narrowed to the storage width here (the colour's low byte).
 pub fn emit_segment(m: SegMesh, kind: integer,
                     x0: float, y0: float, z0: float,
                     x1: float, y1: float, z1: float,
-                    color: integer, owner: integer) {
+                    color: u32, owner: integer) {
   m.kinds   += [(kind & 255) as u8];
   m.x0s += [x0 as single]; m.y0s += [y0 as single]; m.z0s += [z0 as single];
   m.x1s += [x1 as single]; m.y1s += [y1 as single]; m.z1s += [z1 as single];
