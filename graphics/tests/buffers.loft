@@ -94,8 +94,8 @@ AAAACgAAAAAAAAArAAQABgAAAAsAAAAAAIA/LAAHAAcAAAAMAAAACgAAAAsAAAAKAAAACwAAAB4A
 BAANAAAABgAAAAYAAAAgAAQADgAAAAIAAAANAAAAOwAEAA4AAAAPAAAAAgAAADYABQACAAAABAAA
 AAAAAAADAAAA+AACAAUAAAA+AAMACQAAAAwAAAD9AAEAOAABAA==`;
 
-const GREEN = 0xFF00FF00l;
-const BLACK = 0xFF000000l;
+const GREEN: u32 = 0xFF00FF00;
+const BLACK: u32 = 0xFF000000;
 
 fn points(xy: vector<float>) -> vector<single> {
   out: vector<single> = [];
@@ -103,8 +103,10 @@ fn points(xy: vector<float>) -> vector<single> {
   out
 }
 
-fn at(c: const Canvas, x: integer, y: integer) -> integer {
-  (c.data[y * 64 + x] ?? -1) | 0xFF000000l
+// The pixel at (x, y), its alpha made opaque; 0 (alpha 0, which no opaque colour equals) where
+// the capture has no such pixel.
+fn at(c: const Canvas, x: integer, y: integer) -> u32 {
+  (c.data[y * 64 + x] ?? return 0) | 0xFF000000
 }
 
 fn test_an_index_list_draws_what_it_names() {

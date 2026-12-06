@@ -60,9 +60,9 @@ AAArAAQADQAAAA4AAAABAAAAIAAEAA8AAAACAAAABwAAADYABQACAAAABAAAAAAAAAADAAAA+AAC
 AAUAAABBAAUADwAAABAAAAAMAAAADgAAAD0ABAAHAAAAEQAAABAAAAA+AAMACQAAABEAAAD9AAEA
 OAABAA==`;
 
-const BLUE = 0xFF0000FFl;
-const GREEN = 0xFF00FF00l;
-const RED = 0xFFFF0000l;
+const BLUE: u32 = 0xFF0000FF;
+const GREEN: u32 = 0xFF00FF00;
+const RED: u32 = 0xFFFF0000;
 
 // Two triangles over the whole window, counter-clockwise (front-facing) or clockwise.
 fn quad(clockwise: boolean) -> vector<single> {
@@ -77,9 +77,10 @@ fn quad(clockwise: boolean) -> vector<single> {
   out
 }
 
-fn pixel(w: Window, x: integer, y: integer) -> integer {
+fn pixel(w: Window, x: integer, y: integer) -> u32 {
   c = w.capture();
-  (c.data[y * 64 + x] ?? -1) | 0xFF000000l
+  // its alpha made opaque; 0 (alpha 0, which no opaque colour equals) where there is no such pixel
+  (c.data[y * 64 + x] ?? return 0) | 0xFF000000
 }
 
 fn test_blend() {

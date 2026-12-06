@@ -33,10 +33,10 @@ fn must_draw(can: boolean) -> boolean {
   can
 }
 
-const BLACK = 0xFF000000;
-const RED = 0xFFFF0000;
-const GREEN = 0xFF00FF00;
-const BLUE = 0xFF0000FF;
+const BLACK: u32 = 0xFF000000;
+const RED: u32 = 0xFFFF0000;
+const GREEN: u32 = 0xFF00FF00;
+const BLUE: u32 = 0xFF0000FF;
 
 // The largest gap between two pixels in any one channel.
 fn channel_gap(a: u32, b: u32) -> integer {
@@ -66,8 +66,8 @@ fn same(old: const vector<u32>, new: const vector<u32>, what: text, edges: integ
   for p in old {
     q = new[p#index] ?? 0;
     // a window of `gpu` reads back opaque; graphics' alpha, where its window has one, is not compared
-    if (p as integer) | 0xFF000000 != (q as integer) {
-      gap = channel_gap((((p as integer) | 0xFF000000) & 4294967295) as u32, q);
+    if (p | 0xFF000000) != q {
+      gap = channel_gap(p | 0xFF000000, q);
       if !other || gap > 1 {
         differ += 1;
         if first < 0 { first = p#index; }
@@ -95,7 +95,7 @@ fn sheet_pixels() -> vector<u32> {
   out: vector<u32> = [];
   for i in 0..8 {
     alpha = if i == 5 { 0 } else { 255 };
-    out += [(graphics::rgba(30 + 25 * i, 240 - 22 * i, 60 + 9 * (i % 3), alpha) & 4294967295) as u32];
+    out += [graphics::rgba(30 + 25 * i, 240 - 22 * i, 60 + 9 * (i % 3), alpha)];
   }
   out
 }

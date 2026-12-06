@@ -64,7 +64,7 @@ fn print_row(r: const Row) {
 
 /// The colour primitive `k` of repetition `r` is painted in: opaque, and different per
 /// repetition.
-fn ink(r: integer, k: integer) -> integer {
+fn ink(r: integer, k: integer) -> u32 {
   graphics::rgba((k * 7 + r) & 255, (k >> 3) & 255, (r * 5 + 11) & 255, 255)
 }
 

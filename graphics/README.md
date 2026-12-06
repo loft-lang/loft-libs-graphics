@@ -61,10 +61,10 @@ A guide: [docs/01-getting-started.loft](docs/01-getting-started.loft).
 
 ### Colours and the canvas
 
-A colour is one `integer` packed **0xAARRGGBB** — build it with `rgba` / `rgb` rather than a
-hex literal, which leaves the alpha byte at 0 (fully transparent).  `Canvas.data` is a flat,
-row-major `vector<u32>`, 4 bytes a pixel: the pixel at (x, y) is `data[y * width + x]`.  A
-colour handed to a canvas keeps its low 32 bits.  Every solid
+A colour is one `u32` packed **0xAARRGGBB**, the same 32 bits on a 64-bit build and under
+`--width 32` — build it with `rgba` / `rgb` rather than a hex literal, which leaves the alpha
+byte at 0 (fully transparent).  `Canvas.data` is a flat, row-major `vector<u32>`, 4 bytes a
+pixel: the pixel at (x, y) is `data[y * width + x]`.  Every solid
 primitive **stores** its colour; only `blend_pixel` composites.  Span ends are **exclusive**,
 and a reversed span draws nothing.
 
@@ -143,6 +143,22 @@ refused.
 
 The library's own shaders (the painter, sprite sheets) carry SPIR-V; none carries a Metal
 source yet, so on a Mac `painter()` and `sprites()` answer null under `open_window_native`.
+
+## Moving from 0.14
+
+0.15 is a declared break (`api_compatible_with = "0.15.0"`): every colour is a `u32`.  `rgba`,
+`rgb`, `get_pixel` and `blend` answer one; every call that takes a colour (`canvas`,
+`set_pixel`, `clear`, `blend_pixel`, the lines, rectangles, circles, ellipses, curves,
+triangles and polygons, `draw_text`, `Window.clear`, `text_texture`) takes one; `color_r`,
+`color_g`, `color_b` and `color_a` read one and answer the channel as an `integer`.  A colour
+held in an `integer` or an `i64` still passes, unchanged, when it lies in 0 ..= 0xFFFFFFFF;
+one outside reads 0 (loft's checked narrowing into a `u32`), where 0.14 kept its low 32 bits.
+A literal needs no `l` any more where a `u32` is expected:
+
+```loft
+sky: u32 = 0xFF336699;       // was: sky: i64 = 0xFF336699l;
+w.clear(0xFF000000);         // was: w.clear(0xFF000000l);
+```
 
 ## Moving from 0.13
 

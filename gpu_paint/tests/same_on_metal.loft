@@ -22,9 +22,9 @@ fn must_draw(can: boolean) -> boolean {
   can
 }
 
-const BLACK = 0xFF000000;
-const RED = 0xFFFF0000;
-const BLUE = 0xFF0000FF;
+const BLACK: u32 = 0xFF000000;
+const RED: u32 = 0xFFFF0000;
+const BLUE: u32 = 0xFF0000FF;
 
 // How far two channels of a pixel lie apart at most.
 fn apart(a: integer, b: integer) -> integer {

@@ -50,11 +50,11 @@ fn main() {
 //
 // ## The one that bites: a colour has a byte you did not write
 //
-// A colour is ONE `integer`, packed `0xAARRGGBB`. So `rgb(255, 0, 0)` is `0xFFFF0000` — and
+// A colour is ONE `u32`, packed `0xAARRGGBB`. So `rgb(255, 0, 0)` is `0xFFFF0000` — and
 // the hex literal that names the same three channels, `0xFF0000`, leaves the top byte zero.
 // That is a fully TRANSPARENT red.
 //
-// Nothing catches it. Both are `integer`, both report `color_r` 255, and `set_pixel` stores
+// Nothing catches it. Both are `u32`, both report `color_r` 255, and `set_pixel` stores
 // either one happily. But every compositing path reads the alpha, so the literal blends to
 // nothing — and `save_png` picks RGB or RGBA off the pixels, so one hand-written literal in
 // an otherwise opaque picture adds an alpha channel to the file and punches a transparent
