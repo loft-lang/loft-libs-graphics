@@ -39,7 +39,7 @@ fn main() {
   u = pipe.block();
   u.f4(0, 1.0, 0.5, 0.25, 1.0);
 
-  dev.begin_window(gpu::CLEAR, 0xFF102030l);
+  dev.begin_window(gpu::CLEAR, 0xFF102030);
   dev.bind(pipe);
   dev.uniforms(u);
   dev.vertices(verts);
@@ -60,7 +60,7 @@ fn main() {
   programs_textures_and_passes();
   the_pass_rule_and_refusals();
   reading_the_recorded_frame();
-  program_functions_and_i64_colours();
+  program_functions_and_u32_colours();
 }
 
 // That prints:
@@ -130,7 +130,7 @@ fn programs_textures_and_passes() {
   u.mat4(0, identity_mat4());
   u.f4(1, 1.0, 1.0, 1.0, 1.0);
 
-  dev.begin_window(gpu::CLEAR, 0xFF202020l);
+  dev.begin_window(gpu::CLEAR, 0xFF202020);
   dev.bind(pipe);
   dev.uniforms(u);
   dev.sample(0, atlas);
@@ -160,7 +160,7 @@ fn the_pass_rule_and_refusals() {
   u.f4(1, 1.0, 1.0, 1.0, 1.0);
 
   // Forget `dev.sample(0, ...)` even though `view()` declared `textures: 1`:
-  dev.begin_window(gpu::CLEAR, 0xFF000000l);
+  dev.begin_window(gpu::CLEAR, 0xFF000000);
   dev.bind(pipe);
   dev.uniforms(u);
   dev.vertices(mesh);
@@ -190,7 +190,7 @@ fn reading_the_recorded_frame() {
     verts = dev.buffer([0.0f, 0.0f, 0.0f]);
     u = pipe.block();
     u.f4(0, 0.25, 0.5, 0.75, 1.0);
-    dev.begin_window(gpu::KEEP, 0l);
+    dev.begin_window(gpu::KEEP, 0);
     dev.bind(pipe);
     dev.uniforms(u);
     dev.vertices(verts);
@@ -205,7 +205,7 @@ fn reading_the_recorded_frame() {
   println("record  : live handles drop to 0 at scope exit");
 }
 
-// ## The one that bites: `Program` is a function, and colours use `0xFF...l`
+// ## The one that bites: `Program` is a function, and a colour is a `u32`
 //
 // Two loft rules surface right away when writing `gpu` code:
 //
@@ -214,20 +214,20 @@ fn reading_the_recorded_frame() {
 //      containing vectors of field tags and `Source` records, so a program descriptor is
 //      written as a small helper function and handed to `dev.pipeline(view(), state)` once at
 //      setup.
-//   2. **Write packed `0xAARRGGBB` clear colours with the `l` suffix (`0xFF202020l`).** Both a
-//      backend's `table()` pointer and a clear colour are declared `i64` so `--width 32` builds
-//      (where plain `integer` is signed 32-bit, max `0x7FFFFFFF`) pass them whole without
-//      overflowing the high alpha byte. An `i64` literal `0xFF202020l` means the exact same
-//      64-bit integer on 64-bit and 32-bit targets alike.
+//   2. **A clear colour is a `u32`, packed `0xAARRGGBB`.** A `u32` holds all 32 bits on a
+//      64-bit build and under `--width 32` alike, where a plain `integer` is signed 32-bit (max
+//      `0x7FFFFFFF`) and has no room for an alpha byte of 128 or more.  Write the literal where
+//      a `u32` is expected (`sky: u32 = 0xFF336699`, or straight into `begin_window`); a bare
+//      `x = 0xFF336699` is an `integer`, which `--width 32` refuses as too wide.
 
-fn program_functions_and_i64_colours() {
+fn program_functions_and_u32_colours() {
   gpu_record::reset();
-  sky: i64 = 0xFF336699l;
-  dev = gpu::open(gpu_record::table(), 16, 16, "i64")!;
+  sky: u32 = 0xFF336699;
+  dev = gpu::open(gpu_record::table(), 16, 16, "u32")!;
   dev.begin_window(gpu::CLEAR, sky);
   dev.end();
   assert(gpu_record::log().contains("begin 0 clear ff336699\n"), "the full 0xAARRGGBB colour crossed whole");
-  println("surprise: fn view() -> gpu::Program, and 0xFF...l for i64 colours");
+  println("surprise: fn view() -> gpu::Program, and a colour is a u32");
 }
 
 // ## Where to go next

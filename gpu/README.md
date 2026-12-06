@@ -37,7 +37,7 @@ u     = pipe.block();
 while dev.poll() {
   u.mat4(0, mvp);
   u.f4(1, 1.0, 1.0, 1.0, 1.0);
-  dev.begin_window(gpu::CLEAR, 0xFF202020l);
+  dev.begin_window(gpu::CLEAR, 0xFF202020);
   dev.bind(pipe);  dev.uniforms(u);  dev.sample(0, atlas);  dev.vertices(mesh);
   dev.draw(0, 36);
   dev.end();
@@ -107,8 +107,8 @@ would be read differently on each.  `gpu::layout` gives each field's first float
 ## From a 32-bit program
 
 A program under loft's 32-bit regime (`#width 32`, as a small machine runs it) draws through
-`gpu` as any other.  Two things do not fit its 32-bit `integer` and are declared `i64` here, so
-they cross whole: a backend's table, and a colour (write it `0xFF202020l`).
+`gpu` as any other.  A backend's table does not fit its 32-bit `integer` and is declared `i64`
+here, so it crosses whole.  A colour is a `u32` (`0xFF202020`), all 32 bits at either width.
 
 ## Conventions
 

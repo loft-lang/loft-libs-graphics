@@ -1,6 +1,6 @@
 [package]
 name = "gpu_paint"
-version = "0.2.2"
+version = "0.2.3"
 loft = ">=2026.10.0"
 repository = "loft-libs-graphics"
 description = "Rectangles, images and sprites at pixel positions, drawn through gpu: a painter and sprite sheets for any backend"
@@ -11,7 +11,7 @@ api_compatible_with  = "0.2.1"
 data_compatible_with = "0.2.1"   # its records hold gpu's, which gpu 0.4.1 reshaped
 
 [dependencies]
-gpu = ">=0.4.1"
+gpu = ">=0.5.0"
 
 [library]
 entry = "src/gpu_paint.loft"

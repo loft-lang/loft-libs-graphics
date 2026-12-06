@@ -149,7 +149,7 @@ int64_t gp_pipeline(int64_t tab, int64_t dev, const loft_int *d, int64_t n, cons
 
 void gp_release(int64_t tab, int64_t handle) { if (gp_tab && handle) { gp_tab->release(handle); } }
 
-void gp_begin(int64_t tab, int64_t dev, int64_t target, int64_t load, int64_t colour) {
+void gp_begin(int64_t tab, int64_t dev, int64_t target, int64_t load, uint32_t colour) {
     if (gp_tab) { gp_tab->begin(dev, target, load, colour); }
 }
 void gp_bind(int64_t tab, int64_t dev, int64_t pipeline) { if (gp_tab) { gp_tab->use(dev, pipeline); } }

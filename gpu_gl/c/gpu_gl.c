@@ -732,7 +732,7 @@ static void gq_pass_over(int64_t dev, gq_dev *d) {
     gq_release(h);
 }
 
-static void gq_t_begin(int64_t dev, int64_t target, int64_t load, int64_t colour) {
+static void gq_t_begin(int64_t dev, int64_t target, int64_t load, uint32_t colour) {
     gq_dev *d = gq_dev_of(dev);
     gq_res *f;
     if (!d || !gq_use(d->w, "gpu begin")) return;
@@ -749,7 +749,7 @@ static void gq_t_begin(int64_t dev, int64_t target, int64_t load, int64_t colour
     d->w->api.glColorMask(1, 1, 1, 1);
     if (load == 0) {
         gq_depth_write(dev, 1); /* a clear writes only the depth a draw may write */
-        gq_clear(dev, f ? colour : colour | (int64_t) 0xFF000000u);
+        gq_clear(dev, f ? colour : colour | 0xFF000000u);
     }
     /* a window has no alpha: it is cleared opaque and no draw writes it */
     if (!f) {
@@ -933,7 +933,7 @@ static int64_t gq_c_target(int64_t d, int64_t c, int64_t z) {
 }
 GQ_R(pipeline, (int64_t d, const gpu_program *p, const gpu_state *s), gq_born(gq_t_pipeline(d, p, s), d, "pipeline"))
 GQ_VG(release, (int64_t h), gq_may_release(h), gq_t_release(h))
-GQ_VG(begin, (int64_t d, int64_t t, int64_t l, int64_t c), gq_live(t), gq_t_begin(d, t, l, c))
+GQ_VG(begin, (int64_t d, int64_t t, int64_t l, uint32_t c), gq_live(t), gq_t_begin(d, t, l, c))
 GQ_VG(bind, (int64_t d, int64_t p), gq_live(p), gq_t_use(d, p))
 GQ_V(uniforms, (int64_t d, const float *b, int64_t n), gq_t_uniforms(d, b, n))
 GQ_VG(sample, (int64_t d, int64_t sl, int64_t t), gq_live(t), gq_t_sample(d, sl, t))

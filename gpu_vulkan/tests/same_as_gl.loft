@@ -27,7 +27,7 @@ fn must_draw(can: boolean) -> boolean {
   can
 }
 
-const BLUE = 0xFF0000FF;
+const BLUE: u32 = 0xFF0000FF;
 
 // ── the shaders, each written once ──
 

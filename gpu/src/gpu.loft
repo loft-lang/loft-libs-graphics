@@ -88,8 +88,8 @@ fn gp_pipeline(tab: i64, dev: i64, desc: const vector<integer>, vertex: text, fr
 #c "gp_pipeline" "int64_t(int64_t, int64_t, const loft_int*, int64_t, const char*, const char*)"
 fn gp_release(tab: i64, handle: i64);
 #c "gp_release" "void(int64_t, int64_t)"
-fn gp_begin(tab: i64, dev: i64, target: i64, load: integer, colour: i64);
-#c "gp_begin" "void(int64_t, int64_t, int64_t, int64_t, int64_t)"
+fn gp_begin(tab: i64, dev: i64, target: i64, load: integer, colour: u32);
+#c "gp_begin" "void(int64_t, int64_t, int64_t, int64_t, uint32_t)"
 fn gp_bind(tab: i64, dev: i64, pipeline: i64);
 #c "gp_bind" "void(int64_t, int64_t, int64_t)"
 fn gp_uniforms(tab: i64, dev: i64, block: const vector<single>);
@@ -273,8 +273,8 @@ fn OpDrop(self: Device) {
   if self.handle != 0 { gp_close(self.table, self.handle); }
 }
 
-// A table and a colour are `i64`: a 32-bit program (`#width 32`) hands them on whole, where a
-// plain `integer` of its own holds 32 bits.
+// A table is an `i64`: a 32-bit program (`#width 32`) hands it on whole, where a plain `integer`
+// of its own holds 32 bits.  A colour is a `u32`, 0xAARRGGBB, the same 32 bits at either width.
 
 /// Open a window of `width` x `height` pixels through the backend whose table is `table` (a
 /// backend library's `table()`).  Null when the table is none — its stack is absent on this
@@ -704,16 +704,16 @@ pub fn floats(self: const Block) -> vector<single> {
 // --- A pass ---
 
 /// Start a pass that draws into the window, cleared to `colour` (0xAARRGGBB) or kept.
-pub fn begin_window(self: Device, load: integer, colour: i64) {
+pub fn begin_window(self: Device, load: integer, colour: u32) {
   self.start(0, INTO_WINDOW, load, colour);
 }
 
 /// Start a pass that draws into `target`.
-pub fn begin(self: Device, target: const Target, load: integer, colour: i64) {
+pub fn begin(self: Device, target: const Target, load: integer, colour: u32) {
   self.start(target.handle, target.into, load, colour);
 }
 
-fn start(self: Device, target: i64, into: integer, load: integer, colour: i64) {
+fn start(self: Device, target: i64, into: integer, load: integer, colour: u32) {
   if self.pass >= 0 {
     self.refuse("begin: the pass before it has not ended");
     return;
