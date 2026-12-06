@@ -1,19 +1,17 @@
 [package]
 name = "scene3d"
-version = "0.7.0"
-loft = ">=2026.10.0"
+version = "0.8.0"
+loft = ">=2026.12.0"
 repository = "loft-libs-graphics"
 description = "A 3D scene a game's view gives once — tiles of faces, the cells' light, actors — drawn through gpu"
 categories  = ["graphics", "game"]
 
-api_compatible_with  = "0.7.0"   # DECLARED BREAK: `Scene` gains `places`, `taken` and `first_free`
-                                 # (the atlas bookkeeping `add_image` needs), so a whole-record read
-                                 # of a scene — printing it, JSON, a reflection walk — carries them.
-                                 # Every 0.6 call still compiles and answers as before.
-data_compatible_with = "0.7.0"   # a scene keeps where each picture lies in its atlas
+api_compatible_with  = "0.8.0"   # DECLARED BREAK: the sky is a `u32` (`new_scene`), as every colour is.
+                                 # 0.7.0: `Scene` gained `places`, `taken` and `first_free`.
+data_compatible_with = "0.8.0"   # a scene keeps its sky as a `u32`
 
 [dependencies]
-gpu = ">=0.4.1"
+gpu = ">=0.5.0"
 
 [library]
 entry = "src/scene3d.loft"

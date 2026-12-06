@@ -40,6 +40,8 @@ const ATLAS = 1024;
 // The light map: cells each way on a layer, and the layers it holds, one above the other.
 const LIGHT_CELLS = 256;
 const LIGHT_LAYERS = 8;
+// The alpha byte of an opaque 0xAARRGGBB colour.
+const OPAQUE: u32 = 0xFF000000;
 // How many torches a scene draws, the cells a torch's reach is across at most, and the reach
 // atlas: a square of REACH + 1 texels a torch, ATLAS_ROW squares a row.
 const TORCHES = 64;
@@ -443,7 +445,7 @@ struct Slot {
 /// camera.
 pub struct Scene {
   into: integer,
-  sky: i64,
+  sky: u32,
   land: gpu::Pipeline,
   values: gpu::Block,
   atlas: gpu::Texture,
@@ -514,7 +516,7 @@ pub struct Scene {
 /// A scene for passes into `into` (`gpu::INTO_WINDOW`, `gpu::INTO_COLOUR_DEPTH` for a target
 /// with depth), `sky` (0xAARRGGBB) where nothing is, on a screen the size of the device's
 /// window.  Null on a device whose backend this library has no shader source for.
-pub fn new_scene(dev: const gpu::Device, into: integer, sky: i64) -> Scene? {
+pub fn new_scene(dev: const gpu::Device, into: integer, sky: u32) -> Scene? {
   land = dev.pipeline(land_program(), gpu::State { depth: gpu::DEPTH_TEST_WRITE, into: into }) ?? return null;
   over = dev.pipeline(over_program(), gpu::State { into: into }) ?? return null;
   atlas = dev.texture(ATLAS, ATLAS);
@@ -611,12 +613,12 @@ pub fn screen_point(self: const Scene, wide: integer, high: integer, x: integer,
 }
 
 // An RGB565 value as 0xAARRGGBB: each channel's high bits repeated in its low ones; NONE clear.
-fn wide(v: integer) -> i64 {
-  if v == NONE { return 0l; }
+fn wide(v: integer) -> u32 {
+  if v == NONE { return 0; }
   r = (v >> 11) & 31;
   g = (v >> 5) & 63;
   b = v & 31;
-  0xFF000000l | ((((r << 3) | (r >> 2)) << 16) as i64) | ((((g << 2) | (g >> 4)) << 8) as i64) | (((b << 3) | (b >> 2)) as i64)
+  OPAQUE | ((((r << 3) | (r >> 2)) << 16) as u32) | ((((g << 2) | (g >> 4)) << 8) as u32) | (((b << 3) | (b >> 2)) as u32)
 }
 
 /// A picture, 16 x 16 RGB565 texels row by row (NONE where it is clear): its number, for a
@@ -624,7 +626,7 @@ fn wide(v: integer) -> i64 {
 /// small machine's pictures ship in; `add_image` takes the picture as it was drawn.
 pub fn add_picture(self: Scene, texels: const vector<i32>) -> integer {
   if len(texels) < TS * TS { return -1; }
-  self.add_image([for t in texels[0..TS * TS] { (wide(t) & 4294967295) as u32 }], TS)
+  self.add_image([for t in texels[0..TS * TS] { wide(t) }], TS)
 }
 
 /// A picture of any size up to the atlas's 1024 each way, `width` texels a row, row by row as
@@ -914,7 +916,7 @@ fn light_texels(d: const vector<single>, first: integer, count: integer) -> vect
   for k in 0..count {
     l = (d[first + k] ?? 0.0f) as float;
     v = (if l < 0.0 { 0.0 } else if l > 1.0 { 1.0 } else { l } * 65535.0 + 0.5) as integer;
-    out += [((0xFF000000 | ((v >> 8) << 16) | ((v & 255) << 8)) & 4294967295) as u32];
+    out += [OPAQUE | ((((v >> 8) << 16) | ((v & 255) << 8)) as u32)];
   }
   out
 }
@@ -1005,7 +1007,7 @@ pub fn set_torch_reach(self: Scene, d: const vector<single>) -> boolean {
     for i in 0..side {
       l = if i < w && j < h { (d[6 + j * w + i] ?? 0.0f) as float } else { 0.0 };
       v = (if l < 0.0 { 0.0 } else if l > 1.0 { 1.0 } else { l } * 65535.0 + 0.5) as integer;
-      texels += [((0xFF000000 | ((v >> 8) << 16) | ((v & 255) << 8)) & 4294967295) as u32];
+      texels += [OPAQUE | ((((v >> 8) << 16) | ((v & 255) << 8)) as u32)];
     }
   }
   self.reach_atlas.put((sq % ATLAS_ROW) * side, (sq / ATLAS_ROW) * side, texels, side, side);
@@ -1299,7 +1301,7 @@ pub fn set_overlay(self: Scene, dev: const gpu::Device, px: const vector<i32>, w
     self.over_picture.nearest(true);
   }
   wide_px: vector<u32> = [];
-  for v in px[0..w * h] { wide_px += [(wide(v) & 4294967295) as u32]; }
+  for v in px[0..w * h] { wide_px += [wide(v)]; }
   self.over_picture.put(0, 0, wide_px, w, h);
   // the picture's rectangle from the screen's top-left, in clip space; its first row on top
   right = ((2.0 * (w * scale) as float / self.width as float) ?? 0.0) - 1.0;
@@ -1464,7 +1466,7 @@ pub fn draw(self: Scene, dev: gpu::Device) {
   }
   if !self.backdrop {
     one = dev.texture(1, 1);
-    one.put(0, 0, [(self.sky & 4294967295) as u32], 1, 1);
+    one.put(0, 0, [self.sky], 1, 1);
     self.backdrop = one;
     self.back_quad = dev.buffer([
       -1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, -1.0f, 1.0f, 1.0f,

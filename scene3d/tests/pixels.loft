@@ -34,11 +34,11 @@ fn must_draw(can: boolean) -> boolean {
   can
 }
 
-const SKY = 0xFF94BFE6;
-const GREEN = 0xFF00FF00;
-const RED = 0xFFFF0000;
-const BLUE = 0xFF0000FF;
-const BLACK = 0xFF000000;
+const SKY: u32 = 0xFF94BFE6;
+const GREEN: u32 = 0xFF00FF00;
+const RED: u32 = 0xFFFF0000;
+const BLUE: u32 = 0xFF0000FF;
+const BLACK: u32 = 0xFF000000;
 
 // The ground of cell (0, 0), lit from that cell; its corners' own light is full.
 fn ground() -> vector<float> {
@@ -46,7 +46,7 @@ fn ground() -> vector<float> {
    0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0]
 }
 
-fn at(c: const vector<u32>, x: integer, y: integer) -> integer {
+fn at(c: const vector<u32>, x: integer, y: integer) -> u32 {
   c[y * 64 + x] ?? 0
 }
 
@@ -311,8 +311,9 @@ fn ground_of(pic: integer, cx: float) -> vector<float> {
 
 // The 48 x 40 picture's texel (x, y): its red x times 5, its green y times 6, its blue 0x40 —
 // no two alike.
-fn texel_of(x: integer, y: integer) -> integer {
-  0xFF000000 + x * 5 * 0x10000 + y * 6 * 0x100 + 0x40
+fn texel_of(x: integer, y: integer) -> u32 {
+  blue: u32 = 0xFF000040;
+  blue | (((x * 5) << 16) as u32) | (((y * 6) << 8) as u32)
 }
 
 fn a_picture_of_any_size_shows_every_texel_on(table: i64) {
@@ -323,7 +324,10 @@ fn a_picture_of_any_size_shows_every_texel_on(table: i64) {
   // 48 x 40 texels: 3 x 3 slots, its last row of slots partly used; texel (5, 5) clear
   argb: vector<u32> = [];
   for y in 0..40 {
-    for x in 0..48 { argb += [(if x == 5 && y == 5 { 0x7FFFFFFF } else { texel_of(x, y) }) as u32]; }
+    for x in 0..48 {
+      clear: u32 = 0x7FFFFFFF;
+      argb += [if x == 5 && y == 5 { clear } else { texel_of(x, y) }];
+    }
   }
   big = scene.add_image(argb, 48);
   // and a 16 x 16 one after it, all blue: on the first slot the two before it left free
