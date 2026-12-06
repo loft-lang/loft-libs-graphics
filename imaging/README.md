@@ -26,8 +26,8 @@ loft install imaging
 - `img.save_png(path) -> boolean` — encode.  Writes RGB when every texel is
   opaque and RGBA otherwise.  `Image.name` is not used; the path argument
   decides where it lands.
-- `px.value() -> integer` — the pixel packed as `0xRRGGBB` (no alpha);
-  `px.rgba() -> integer` — `0xAARRGGBB`, the byte order `graphics::Canvas` uses;
+- `px.value() -> u32` — the pixel packed as `0xRRGGBB` (no alpha);
+  `px.rgba() -> u32` — `0xAARRGGBB`, the byte order `graphics::Canvas` uses;
   `px.opaque(cutoff = 128) -> boolean` — covered enough to count, for a
   collision proxy, a trim box or a colour key.
 
