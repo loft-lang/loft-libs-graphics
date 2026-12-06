@@ -1,17 +1,18 @@
 [package]
 name = "tiles"
-version = "0.7.2"
-loft = ">=2026.10.0"
+version = "0.8.0"
+loft = ">=2026.12.0"
 repository = "loft-libs-graphics"
 description = "Tile sheets, map layers and sprites drawn at a surface's own resolution through a camera"
 categories  = ["graphics", "game"]
 
-api_compatible_with  = "0.1.0"   # oldest own release this is a drop-in for
+api_compatible_with  = "0.8.0"   # DECLARED BREAK: an RGB565 colour is a `u32` (`rgb`, `clear`, `rect`,
+                                 # `frame`, `fill`), and `pixels` / `present` answer `vector<u32>`
 data_compatible_with = "0.1.0"   # oldest own release whose stored data this reads
 width32 = true   # its tests pass in a 32-bit program (loft --width 32); the library CI runs them there
 
 [dependencies]
-imaging = ">=0.4.0"   # `sheet_from_image` / `sheet_from_png`
+imaging = ">=0.6.0"   # `sheet_from_image` / `sheet_from_png`
 
 [library]
 entry = "src/tiles.loft"

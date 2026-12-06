@@ -202,14 +202,14 @@ static void tl_ground_at(tl_surf *d, const tl_set *s, int32_t tile, int64_t x, i
 /* A page: a display surface is drawn by the GPU, straight onto the canvas (§ The GPU). */
 #define TL_GL 1
 static void tl_gl_clear(tl_surf *d, uint16_t c);
-static void tl_gl_pixels(tl_surf *d, int32_t *out);
+static void tl_gl_pixels(tl_surf *d, uint32_t *out);
 #endif
 
 int64_t tl_surf_new(int32_t w, int32_t h);
 void tl_surf_free(int64_t surf);
-void tl_clear(int64_t surf, int32_t c565);
-void tl_rect(int64_t surf, int64_t x, int64_t y, int64_t w, int64_t h, int32_t c565);
-void tl_pixels(int64_t surf, int32_t *out);
+void tl_clear(int64_t surf, uint32_t c565);
+void tl_rect(int64_t surf, int64_t x, int64_t y, int64_t w, int64_t h, uint32_t c565);
+void tl_pixels(int64_t surf, uint32_t *out);
 
 int64_t tl_surf_new(int32_t w, int32_t h) {
     tl_surf *s;
@@ -243,7 +243,7 @@ void tl_surf_free(int64_t surf) {
     tl_surfs.items[surf - 1] = NULL;
 }
 
-void tl_clear(int64_t surf, int32_t c565) {
+void tl_clear(int64_t surf, uint32_t c565) {
     tl_surf *s = (tl_surf *) tl_get(&tl_surfs, surf);
     int64_t i, n;
     if (!s) return;
@@ -261,7 +261,7 @@ void tl_clear(int64_t surf, int32_t c565) {
  * surface; nothing when `w` or `h` is not positive.  The sizes are 64-bit so that a rectangle
  * reaching far past the surface is clipped, never wrapped: `x > s->w - w` is `x + w > s->w`
  * without the sum. */
-void tl_rect(int64_t surf, int64_t x, int64_t y, int64_t w, int64_t h, int32_t c565) {
+void tl_rect(int64_t surf, int64_t x, int64_t y, int64_t w, int64_t h, uint32_t c565) {
     tl_surf *s = (tl_surf *) tl_get(&tl_surfs, surf);
     int64_t x0, y0, x1, y1, u, v;
     if (!s || w <= 0 || h <= 0) return;
@@ -282,7 +282,7 @@ void tl_rect(int64_t surf, int64_t x, int64_t y, int64_t w, int64_t h, int32_t c
     }
 }
 
-void tl_pixels(int64_t surf, int32_t *out) {
+void tl_pixels(int64_t surf, uint32_t *out) {
     tl_surf *s = (tl_surf *) tl_get(&tl_surfs, surf);
     int64_t i, n;
     if (!s) return;
@@ -1021,7 +1021,7 @@ static void tl_gl_clear(tl_surf *d, uint16_t c) {
 
 /* The canvas read back, RGB565 as the CPU surface keeps it: a widened channel narrows back
  * exactly (ceil(v * 31 / 255) undoes floor(c * 255 / 31)). */
-static void tl_gl_pixels(tl_surf *d, int32_t *out) {
+static void tl_gl_pixels(tl_surf *d, uint32_t *out) {
     size_t n = (size_t) d->w * (size_t) d->h, k;
     int32_t y, x;
     uint8_t *rgba = (uint8_t *) malloc(n * 4);
@@ -1032,7 +1032,7 @@ static void tl_gl_pixels(tl_surf *d, int32_t *out) {
         for (x = 0; x < d->w; x++) {
             const uint8_t *p = rgba + ((size_t) (d->h - 1 - y) * (size_t) d->w + (size_t) x) * 4;
             k = (size_t) y * (size_t) d->w + (size_t) x;
-            out[k] = (int32_t) ((((p[0] * 31 + 254) / 255) << 11) | (((p[1] * 63 + 254) / 255) << 5) |
+            out[k] = (uint32_t) ((((p[0] * 31 + 254) / 255) << 11) | (((p[1] * 63 + 254) / 255) << 5) |
                                 ((p[2] * 31 + 254) / 255));
         }
     }
@@ -1274,7 +1274,7 @@ int64_t tl_on_display(int64_t surf) {
 void tl_camera(int64_t surf, int64_t zoom, int64_t cam_x, int64_t cam_y);
 void tl_sprite(int64_t surf, int64_t set, int32_t tile, int64_t x, int64_t y, int64_t turn, int64_t pivot_x,
                int64_t pivot_y, int64_t scale_x, int64_t scale_y, int32_t flags);
-void tl_fill(int64_t surf, int64_t x, int64_t y, int64_t w, int64_t h, int32_t c565);
+void tl_fill(int64_t surf, int64_t x, int64_t y, int64_t w, int64_t h, uint32_t c565);
 
 /* Set the camera: `zoom` pixels per unit (Q16, 1/256 .. 4096) with the point (cam_x, cam_y)
  * (units, Q8) at the surface's top-left. */
@@ -1299,7 +1299,7 @@ void tl_sprite(int64_t surf, int64_t set, int32_t tile, int64_t x, int64_t y, in
 }
 
 /* The rectangle (x, y, w, h), Q8 units, filled in one colour at the surface's resolution. */
-void tl_fill(int64_t surf, int64_t x, int64_t y, int64_t w, int64_t h, int32_t c565) {
+void tl_fill(int64_t surf, int64_t x, int64_t y, int64_t w, int64_t h, uint32_t c565) {
     tl_surf *d = (tl_surf *) tl_get(&tl_surfs, surf);
     if (!d || w <= 0 || h <= 0) return;
     if (w > ((int64_t) 1 << 40)) w = (int64_t) 1 << 40;
@@ -1403,7 +1403,7 @@ void tl_draw_map(int64_t surf, int64_t map, int64_t set, int32_t cam_x, int32_t 
 /* ── Present ── */
 
 void tl_present565(int64_t surf, uint16_t *fb, int32_t stride, int32_t scale, int32_t rotate);
-void tl_present(int64_t surf, int32_t *out, int64_t n, int32_t scale, int32_t rotate);
+void tl_present(int64_t surf, uint32_t *out, int64_t n, int32_t scale, int32_t rotate);
 
 /* `n` source pixels, `sstep` apart, each written `scale` times in a row from `q`.  The common
  * scales are their own loops — at 4x one source pixel is one 64-bit store — because a repeat
@@ -1471,7 +1471,7 @@ void tl_present565(int64_t surf, uint16_t *fb, int32_t stride, int32_t scale, in
 }
 
 /* The same into loft's `vector<i32>`, `n` = the output's pixel count, packed (stride = width). */
-void tl_present(int64_t surf, int32_t *out, int64_t n, int32_t scale, int32_t rotate) {
+void tl_present(int64_t surf, uint32_t *out, int64_t n, int32_t scale, int32_t rotate) {
     tl_surf *s = (tl_surf *) tl_get(&tl_surfs, surf);
     uint16_t *fb;
     int64_t i;
