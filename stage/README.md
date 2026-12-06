@@ -77,10 +77,11 @@ and would otherwise read an unwritten parent and answer *plausibly*.
 
 ## The draw list
 
-`UiRect` / `DrawRect` / `DrawText` copy their field names and types **exactly** from
-`lavition_ui`, which already produces `vector<DrawRect>` from `panel_draw_list`. Matching a
-proven command shape rather than minting a rival one is deliberate: a game's UI and an
-editor's UI have to reach the GPU by one path, or the batcher sees two.
+`UiRect` / `DrawRect` / `DrawText` copy their field names **exactly** from `lavition_ui`,
+which already produces `vector<DrawRect>` from `panel_draw_list`. Matching a proven command
+shape rather than minting a rival one is deliberate: a game's UI and an editor's UI have to
+reach the GPU by one path, or the batcher sees two.  The one type that differs is the colour:
+here, as everywhere in the graphics packages, it is a `u32` (0.22; 0.21 held an `integer`).
 
 ⚠ `DrawRect` carries **0xRRGGBB** while `graphics::Canvas` reads **0xAARRGGBB**, where a
 missing top byte means *fully transparent* — the `@GFX-001` trap. `render` adds the alpha at

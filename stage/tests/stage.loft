@@ -103,7 +103,7 @@ fn test_forward_parent_is_refused() {
     assert(st.node_count() == 0, "a refused add must not append");
 }
 
-fn read_place_refs(st: const stage::Stage, idx: integer) -> (integer, float, float) {
+fn read_place_refs(st: const stage::Stage, idx: integer) -> (u32, float, float) {
     (st.node_ref(idx).nd_colour, st.layer_ref(2).ly_parallax, st.view_ref(0).vw_cam_x)
 }
 

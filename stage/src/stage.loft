@@ -82,7 +82,7 @@ pub struct StageNode {
     nd_oy: float,
     nd_w: float,
     nd_h: float,
-    pub nd_colour: integer,
+    pub nd_colour: u32,
     nd_visible: boolean,
     nd_atlas: integer,
     nd_u0: float,
@@ -139,7 +139,7 @@ pub struct StageNode {
 // wrong, silently.  A layer's facts travel together.
 pub struct Layer {
     pub ly_parallax: float,      // 1.0 is the world plane; below lags, above leads
-    pub ly_fog: integer,         // packed 0xRRGGBB the layer fades toward
+    pub ly_fog: u32,             // packed 0xRRGGBB the layer fades toward
     pub ly_density: float,       // 0 is clear, 1 is entirely the fog colour
     pub ly_blur: integer,        // radius in pixels; 0 is sharp
 }
@@ -173,7 +173,7 @@ pub struct StageLight {
     pub lt_x: float,
     pub lt_y: float,
     pub lt_r: float,             // radius; the reach is 0 at exactly this distance
-    pub lt_colour: integer,      // packed 0xRRGGBB
+    pub lt_colour: u32,          // packed 0xRRGGBB
     pub lt_power: float,         // intensity multiplier; 1.0 is full at the centre
 }
 
@@ -190,7 +190,7 @@ pub struct Stage {
     st_cue_far: float,
     st_cue_scale: float,         // scale at the FAR end; 1.0 at the near end
     st_cue_haze: float,          // haze at the FAR end, 0..1
-    st_haze_colour: integer,     // what distance fades toward
+    st_haze_colour: u32,         // what distance fades toward
     st_lights: vector<StageLight>,    // L1: sampled per sprite, folded into the tint
     st_ambient: float,           // 1.0 is fully lit, which is the unlit default
     st_light_map: boolean,       // L2: light per PIXEL instead of per sprite
@@ -213,6 +213,9 @@ pub struct Stage {
     st_fields: vector<NodeField>,
     st_clip: text,
 }
+
+// The alpha byte of an opaque 0xAARRGGBB colour.
+const OPAQUE: u32 = 0xff000000;
 
 // LOOP wraps, ONCE stops on the last frame, PINGPONG reverses at both ends.
 pub const LOOP: integer = 0;
@@ -259,7 +262,7 @@ pub struct Mask {
 pub struct Place {
     pub pl_w: float = 0.0,       // size in the node's own units; 0 x 0 draws nothing
     pub pl_h: float = 0.0,
-    pub pl_colour: integer = 0,  // packed 0xRRGGBB, as `DrawRect` carries
+    pub pl_colour: u32 = 0,      // packed 0xRRGGBB, as `DrawRect` carries
     pub pl_visible: boolean = true,
     pub pl_atlas: integer = 0,   // which texture page; a run may only merge within one
     pub pl_u0: float = 0.0,      // the sprite's rect within that page
@@ -478,7 +481,7 @@ pub fn compose(self: Stage) {
 // even when neither overlaps the other.  Real blur belongs to the per-layer pass;
 // a haze toward the fog colour costs one lerp and carries most of the effect.
 pub fn depth_cue(self: Stage, near: float, far: float, far_scale: float,
-                 far_haze: float, haze_colour: integer) {
+                 far_haze: float, haze_colour: u32) {
     self.st_cue = true;
     self.st_cue_near = near;
     self.st_cue_far = far;
@@ -629,19 +632,19 @@ pub struct UiRect {
     pub r_h: integer,
 }
 
-// A packed 0xRRGGBB colour, as `lavition_ui` carries it.
+// A packed 0xRRGGBB colour in a `u32`, the type of every colour, as `lavition_ui` carries it.
 pub struct DrawRect {
     pub dr_rect: UiRect,
-    pub dr_colour: integer,
+    pub dr_colour: u32,
 }
 
 // One line of text to draw, in the command shape `lavition_ui` takes: the text, its left
-// edge and its TOP, and a packed 0xRRGGBB colour.
+// edge and its TOP, and a packed 0xRRGGBB colour in a `u32`.
 pub struct DrawText {
     dt_text: text,
     dt_x: integer,
     dt_y: integer,           // TOP of the line, which is what draw-a-texture wants
-    dt_colour: integer,
+    dt_colour: u32,
 }
 
 // Emit the scene as a flat command list, in index order.
@@ -678,7 +681,7 @@ pub fn draw_list(self: const Stage) -> vector<DrawRect> {
 // Paint a command list onto a software canvas.
 //
 // ⚠ THE ALPHA BYTE IS ADDED HERE, and it has to be.  A `DrawRect` carries
-// 0xRRGGBB — `lavition_ui` says so, and keeps it a plain integer so it needs no
+// 0xRRGGBB — `lavition_ui` says so, and keeps it a plain `u32` so it needs no
 // graphics dependency — while `graphics::Canvas` reads 0xAARRGGBB and treats a
 // missing top byte as FULLY TRANSPARENT.  That is graphics' own trap: the colour
 // looks right in the source and paints nothing.  One `| 0xff000000` at the
@@ -694,9 +697,9 @@ pub fn render(list: const vector<DrawRect>, cv: graphics::Canvas) {
 }
 
 // 0xRRGGBB -> 0xAARRGGBB, leaving an already-opaque colour alone.
-pub fn opaque(colour: i64) -> i64 {
-    if (colour & 0xff000000l) != 0 { return colour; }
-    colour | 0xff000000l
+pub fn opaque(colour: u32) -> u32 {
+    if (colour & 0xff000000) != 0 { return colour; }
+    colour | 0xff000000
 }
 
 
@@ -1900,7 +1903,7 @@ fn ly_density_of(self: const Stage, layer: integer) -> float {
     self.st_layers[layer].ly_density
 }
 
-fn ly_fog_of(self: const Stage, layer: integer) -> integer {
+fn ly_fog_of(self: const Stage, layer: integer) -> u32 {
     if layer < 0 or layer >= len(self.st_layers) { return 0; }
     self.st_layers[layer].ly_fog
 }
@@ -1987,10 +1990,10 @@ fn paint_band(self: const Stage, view: integer, cv: graphics::Canvas,
                 dr = ((d >> 16) & 255) as integer;
                 dg = ((d >> 8) & 255) as integer;
                 db = (d & 255) as integer;
-                cv.set_pixel(px, py, 0xff000000
-                    | (over(sr, dr, ia) << 16)
-                    | (over(sg, dg, ia) << 8)
-                    | over(sb, db, ia));
+                cv.set_pixel(px, py, OPAQUE
+                    | ((over(sr, dr, ia) << 16) as u32)
+                    | ((over(sg, dg, ia) << 8) as u32)
+                    | (over(sb, db, ia) as u32));
             }
         }
     }
@@ -2684,7 +2687,7 @@ pub fn hits_in(self: const Stage, view: integer, idx: integer, sx: float,
 // away, which is the 2.5-D wrong picture wearing a different hat.
 
 // Add a light.  Answers its index, for `move_light`.
-pub fn add_light(self: Stage, x: float, y: float, radius: float, colour: integer,
+pub fn add_light(self: Stage, x: float, y: float, radius: float, colour: u32,
                  power: float) -> integer {
     self.st_lights += [StageLight { lt_x: x, lt_y: y, lt_r: radius, lt_colour: colour,
                                lt_power: power }];
@@ -2748,7 +2751,7 @@ pub fn light_reach(l: const StageLight, px: float, py: float) -> float {
 // each folding the light in themselves — the shape P6 shipped a defect through,
 // where one fact derived per path was validated only where the derivations
 // happened to agree.
-pub fn lit_colour(self: const Stage, idx: integer) -> integer {
+pub fn lit_colour(self: const Stage, idx: integer) -> u32 {
     if idx < 0 or idx >= len(self.st_nodes) { return 0; }
     n = self.st_nodes[idx];
     // ⚠ ONE LIGHTING MODEL AT A TIME.  With the map on, the composite lights
@@ -2765,9 +2768,9 @@ pub fn lit_colour(self: const Stage, idx: integer) -> integer {
     // ⚠ CLAMPED PER CHANNEL.  Unclamped, standing between two torches multiplies
     // past 255 and the byte wraps, so the brightest place in the scene comes out
     // DARK — the classic and the one everybody finds by accident.
-    pack_channel(n.nd_colour >> 16, lr) << 16
-        | pack_channel(n.nd_colour >> 8, lg) << 8
-        | pack_channel(n.nd_colour, lb)
+    ((pack_channel(((n.nd_colour >> 16) & 255) as integer, lr) << 16)
+        | (pack_channel(((n.nd_colour >> 8) & 255) as integer, lg) << 8)
+        | pack_channel((n.nd_colour & 255) as integer, lb)) as u32
 }
 
 fn pack_channel(material: integer, level: float) -> integer {
@@ -2888,9 +2891,9 @@ pub fn composite_light(self: const Stage, view: integer, cv: graphics::Canvas) {
             lv = light_rgb_at(self, (px as float) - off.p_x, (py as float) - off.p_y);
             d = cv.get_pixel(px, py);
             cv.set_pixel(px, py, (d & 0xff000000)
-                | (scale_channel((d >> 16) & 255, lv.li_r) << 16)
-                | (scale_channel((d >> 8) & 255, lv.li_g) << 8)
-                | scale_channel(d & 255, lv.li_b));
+                | ((scale_channel(((d >> 16) & 255) as integer, lv.li_r) << 16) as u32)
+                | ((scale_channel(((d >> 8) & 255) as integer, lv.li_g) << 8) as u32)
+                | (scale_channel((d & 255) as integer, lv.li_b) as u32));
         }
     }
 }
@@ -2920,7 +2923,7 @@ pub fn composite_shader_source() -> text { FRAG_LIGHT }
 // why only one of them is worth thinking about per frame.
 
 // Fade this layer toward `colour`.  Density 0 is clear and changes nothing.
-pub fn set_layer_fog(self: Stage, layer: integer, colour: integer, density: float) {
+pub fn set_layer_fog(self: Stage, layer: integer, colour: u32, density: float) {
     grow_layers(self, layer);
     if layer < 0 { return; }
     self.st_layers[layer].ly_fog = colour;
@@ -2930,7 +2933,7 @@ pub fn set_layer_fog(self: Stage, layer: integer, colour: integer, density: floa
 
 // The colour this layer fades toward.  An unset layer reads the plain layer's,
 // so a scene that never asked for fog cannot be tinted by this existing.
-pub fn layer_fog_colour(self: const Stage, layer: integer) -> integer {
+pub fn layer_fog_colour(self: const Stage, layer: integer) -> u32 {
     if layer < 0 or layer >= len(self.st_layers) { return 0; }
     self.st_layers[layer].ly_fog
 }
@@ -2976,7 +2979,7 @@ pub fn blur_region(cv: graphics::Canvas, x0: integer, y0: integer, x1: integer,
     if w <= 0 or h <= 0 { return; }
     src: vector<u32> = [];
     for py in y0..y1 {
-        for px in x0..x1 { src += [cv.get_pixel(px, py) & 4294967295]; }
+        for px in x0..x1 { src += [cv.get_pixel(px, py)]; }
     }
     for py in 0..h {
         for px in 0..w {
@@ -2992,17 +2995,17 @@ pub fn blur_region(cv: graphics::Canvas, x0: integer, y0: integer, x1: integer,
                     jx = kx;
                     if jx < 0 { jx = 0; }
                     if jx >= w { jx = w - 1; }
-                    v: i64 = src[jy * w + jx] ?? 0;
+                    v: u32 = src[jy * w + jx] ?? 0;
                     sr = sr + (((v >> 16) & 255) as integer);
                     sg = sg + (((v >> 8) & 255) as integer);
                     sb = sb + ((v & 255) as integer);
                     n = n + 1;
                 }
             }
-            cv.set_pixel(x0 + px, y0 + py, 0xff000000
-                | (((sr + n / 2 ?? 0) / n ?? 0) << 16)
-                | (((sg + n / 2 ?? 0) / n ?? 0) << 8)
-                | ((sb + n / 2 ?? 0) / n ?? 0));
+            cv.set_pixel(x0 + px, y0 + py, OPAQUE
+                | ((((sr + n / 2 ?? 0) / n ?? 0) << 16) as u32)
+                | ((((sg + n / 2 ?? 0) / n ?? 0) << 8) as u32)
+                | (((sb + n / 2 ?? 0) / n ?? 0) as u32));
         }
     }
 }
