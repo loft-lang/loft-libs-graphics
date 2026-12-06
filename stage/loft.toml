@@ -16,7 +16,7 @@ version = "0.22.0"
 api_compatible_with  = "0.22.0"
 data_compatible_with = "0.22.0"   # its colour fields are `u32`, and its records hold graphics's
 width32 = true   # its tests pass in a 32-bit program (loft --width 32); the library CI runs them there
-loft = ">=2026.12.0"
+loft = ">=2026.12.20261207"
 repository = "loft-libs-graphics"
 description = "A retained 2-D scene for loft: a node tree you mutate, with transforms, clipping, batching, pointer routing and widget states"
 categories  = ["graphics", "game"]

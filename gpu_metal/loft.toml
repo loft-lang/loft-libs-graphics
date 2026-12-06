@@ -3,7 +3,7 @@ name = "gpu_metal"
 version = "0.2.4"
 # Its shim includes gpu's header by the dependency's name (`gpu/gpu_backend.h`), which loft
 # provides from the daily build that carries its decision C165 on.
-loft = ">=2026.11.20261116"
+loft = ">=2026.12.20261207"
 repository = "loft-libs-graphics"
 description = "The Metal backend of gpu: a Mac's GPU through Metal, in a window of its own"
 categories  = ["graphics", "game"]

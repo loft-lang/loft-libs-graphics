@@ -1,7 +1,7 @@
 [package]
 name = "tiles"
 version = "0.8.0"
-loft = ">=2026.12.0"
+loft = ">=2026.12.20261207"
 repository = "loft-libs-graphics"
 description = "Tile sheets, map layers and sprites drawn at a surface's own resolution through a camera"
 categories  = ["graphics", "game"]

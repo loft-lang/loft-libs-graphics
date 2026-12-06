@@ -1,7 +1,7 @@
 [package]
 name = "gpu_host"
 version = "0.1.2"
-loft = ">=2026.10.0"
+loft = ">=2026.12.20261207"
 repository = "loft-libs-graphics"
 description = "Opens a gpu device on the backend this machine has: Metal on a Mac, OpenGL elsewhere and where Metal is absent, Vulkan on Linux by name"
 categories  = ["graphics", "game"]

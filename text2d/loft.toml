@@ -9,7 +9,7 @@ api_compatible_with  = "0.5.0"   # DECLARED BREAK: a colour is a `u32` (`write_t
                                  # `blit_glyph`, `draw_quads`)
 data_compatible_with = "0.4.8"   # its surface names graphics' records, which graphics 0.14 reshaped
 width32 = true   # its tests pass in a 32-bit program (loft --width 32); the library CI runs them there
-loft    = ">=2026.12.0"
+loft    = ">=2026.12.20261207"
 repository = "loft-libs-graphics"
 description = "Text that always draws — a built-in face, a glyph atlas, measured metrics, wrapping and alignment, with no font file and no GL context"
 categories  = ["text", "graphics"]

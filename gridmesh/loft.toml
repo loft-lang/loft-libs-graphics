@@ -1,7 +1,7 @@
 [package]
 name        = "gridmesh"
 version     = "0.3.0"
-loft        = ">=2026.12.0"
+loft        = ">=2026.12.20261207"
 repository  = "loft-libs-graphics"
 description = "Chunk-local mesh-generation primitives for world-building algorithms."
 categories  = ["graphics", "world"]

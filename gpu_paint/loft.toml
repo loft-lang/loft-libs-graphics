@@ -1,7 +1,7 @@
 [package]
 name = "gpu_paint"
 version = "0.2.3"
-loft = ">=2026.10.0"
+loft = ">=2026.12.20261207"
 repository = "loft-libs-graphics"
 description = "Rectangles, images and sprites at pixel positions, drawn through gpu: a painter and sprite sheets for any backend"
 categories  = ["graphics", "game"]
