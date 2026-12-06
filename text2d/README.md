@@ -32,6 +32,9 @@ A face baked in as data needs none of the three.
 - `Metrics.wrap(s, px) -> vector<text>` · `Metrics.align_x(line, bx, bw, align)` ·
   `ALIGN_LEFT` / `ALIGN_CENTRE` / `ALIGN_RIGHT` · `take_chars(s, n)`
 
+A `colour` is a `u32` packed 0xAARRGGBB, as `graphics::rgba` packs it (since 0.5; 0.4 took an
+`i64`).
+
 ⚠ `write_text`, not `draw_text`: `graphics` has a `draw_text` **method** on `Canvas`, and a
 name has one body per receiver type, so a free `draw_text(canvas, …)` here would be refused
 as a redefinition of it.
