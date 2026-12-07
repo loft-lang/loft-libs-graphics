@@ -190,6 +190,7 @@ fn test_channels_do_not_clamp() {
   assert(under.g == 128, "and only the offending channel is affected");
 }
 
+// Guards the finding written up in doc/security/2026-11-imaging-png-pixel-budget.md.
 // @IMG-006 — a PNG states its own width and height, and a file of a few kilobytes can state
 // billions of pixels: `fixture-declares-8193x8192.png` is 8 KB and would decode to 256 MiB.
 // `png()` therefore reads the stated size first and answers null above a budget of pixels,
