@@ -84,7 +84,7 @@ fn fnv_fronds(fs: const vector<drawing::Frond>) -> integer {
 }
 
 /// How many pixels of the canvas carry `ink` — the work a fill actually did.
-fn count_ink(cv: const graphics::Canvas, ink: integer) -> integer {
+fn count_ink(cv: const graphics::Canvas, ink: u32) -> integer {
   ci_n = 0;
   for i in 0..(cv.width * cv.height) { if cv.data[i]? == ink { ci_n += 1; } }
   ci_n

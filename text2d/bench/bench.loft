@@ -104,7 +104,7 @@ const WT_SCALE = 2;
 const WT_W = 480;    // 40 columns of 6 px at scale 2
 const WT_H = 800;    // 50 rows of 16 px; line l lands on row l % 50
 
-fn write_all(cv: graphics::Canvas, lines: const vector<text>, colour: integer) -> integer {
+fn write_all(cv: graphics::Canvas, lines: const vector<text>, colour: u32) -> integer {
   wa_sum = 0;
   for l in 0..len(lines) {
     wa_sum += text2d::write_text(cv, lines[l]?, 0, (l % 50) * 16, colour, WT_SCALE);

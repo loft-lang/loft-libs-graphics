@@ -109,7 +109,7 @@ fn edge_x(exe: const Edge, exy: integer) -> single {
 /// It STORES the ink rather than compositing it — `ImageDraw` on an RGBA image
 /// replaces the pixel, alpha included, which is why a half-transparent mark does
 /// not show what was under it.
-fn pil_hline(cv: graphics::Canvas, hx0: integer, hy: integer, hx1: integer, ink: i64) {
+fn pil_hline(cv: graphics::Canvas, hx0: integer, hy: integer, hx1: integer, ink: u32) {
   if hy < 0 || hy >= cv.height { return }
   lo = hx0;
   hi = hx1;
@@ -118,9 +118,8 @@ fn pil_hline(cv: graphics::Canvas, hx0: integer, hy: integer, hx1: integer, ink:
   if lo > hi { return }
   d = &cv.data;
   base = hy * cv.width;
-  px_ink: u32 = ink & 4294967295l;
   for x in lo..=hi {
-    d[base + x] = px_ink;
+    d[base + x] = ink;
   }
 }
 
@@ -144,7 +143,7 @@ fn pil_hline(cv: graphics::Canvas, hx0: integer, hy: integer, hx1: integer, ink:
 /// do is put the two side by side.  Splitting it would make the correspondence
 /// unverifiable and would buy nothing — there is no second caller and no variation
 /// to factor out.
-fn polygon_generic(cv: graphics::Canvas, edges: const vector<Edge>, ink: i64) {
+fn polygon_generic(cv: graphics::Canvas, edges: const vector<Edge>, ink: u32) {
   if len(edges) <= 0 { return }
   table: vector<Edge> = [];
   ymin = cv.height - 1;
@@ -238,7 +237,7 @@ fn polygon_generic(cv: graphics::Canvas, edges: const vector<Edge>, ink: i64) {
 /// The outline closes itself only when the last point is not already the first —
 /// a circle handed in with its start repeated gets no extra edge, which is how
 /// `draw.py` passes one.
-pub fn fill_poly(cv: graphics::Canvas, pts: const vector<Pt>, ink: i64) {
+pub fn fill_poly(cv: graphics::Canvas, pts: const vector<Pt>, ink: u32) {
   count = len(pts);
   if count <= 0 { return }
   xs: vector<integer> = [];
@@ -293,7 +292,7 @@ pub fn fill_poly(cv: graphics::Canvas, pts: const vector<Pt>, ink: i64) {
 /// polyline is therefore a series of independent quads with no joins, and the
 /// overlap at a bend is what rounds the corner.
 pub fn wide_line(cv: graphics::Canvas, wx0: float, wy0: float, wx1: float, wy1: float,
-                 ink: i64, wwidth: integer) {
+                 ink: u32, wwidth: integer) {
   x0 = wx0 as integer;
   y0 = wy0 as integer;
   x1 = wx1 as integer;
@@ -328,7 +327,7 @@ pub fn wide_line(cv: graphics::Canvas, wx0: float, wy0: float, wx1: float, wy1: 
 /// `draw_lines` puts that missing pixel back after the last segment, which is
 /// why this is a polyline call rather than a segment one: split it into
 /// segments and each one grows a pixel Pillow never drew.
-pub fn thin_line(cv: graphics::Canvas, pts: const vector<Pt>, ink: i64) {
+pub fn thin_line(cv: graphics::Canvas, pts: const vector<Pt>, ink: u32) {
   n = len(pts);
   if n < 2 { return }
   lx = 0;
@@ -345,7 +344,7 @@ pub fn thin_line(cv: graphics::Canvas, pts: const vector<Pt>, ink: i64) {
 
 /// The Bresenham walk itself, end-exclusive.
 fn bresenham(cv: graphics::Canvas, bx0: integer, by0: integer, bx1: integer, by1: integer,
-             ink: i64) {
+             ink: u32) {
   x = bx0;
   y = by0;
   dx = bx1 - bx0;

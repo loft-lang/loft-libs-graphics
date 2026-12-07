@@ -149,7 +149,7 @@ static void rec_release(int64_t h) {
     rec_line("release %lld", (long long) h);
 }
 
-static void rec_begin(int64_t dev, int64_t target, int64_t load, int64_t colour) {
+static void rec_begin(int64_t dev, int64_t target, int64_t load, uint32_t colour) {
     (void) dev;
     if (load) { rec_line("begin %lld keep", (long long) target); }
     else { rec_line("begin %lld clear %08x", (long long) target, (unsigned) colour); }

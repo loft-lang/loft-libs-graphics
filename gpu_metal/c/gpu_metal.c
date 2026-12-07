@@ -1672,9 +1672,9 @@ static void gm_set_slot(gm_window *w, int slot) {
 
 /* Start recording into what the pass draws into — a target's textures or the window's picture —
  * cleared to `colour` or kept.  A window is cleared opaque. */
-static int gm_record(gm_window *w, int64_t load, int64_t colour) {
+static int gm_record(gm_window *w, int64_t load, uint32_t colour) {
     gm_id pass, attachment, cb, enc, colour_texture, depth_texture;
-    uint32_t c = (uint32_t) colour;
+    uint32_t c = colour;
     if (w->pass_window) {
         colour_texture = w->image;
         depth_texture = w->depth;
@@ -1756,7 +1756,7 @@ static void gm_resume(gm_window *w) {
     gm_set_scissor(w);
 }
 
-static void gm_begin(int64_t dev, int64_t target, int64_t load, int64_t colour) {
+static void gm_begin(int64_t dev, int64_t target, int64_t load, uint32_t colour) {
     gm_window *w = gm_of(dev);
     gm_res *t = gm_res_of(target, GM_TARGET);
     void *pool;
@@ -2108,7 +2108,7 @@ static int64_t gm_c_target(int64_t d, int64_t c, int64_t z) {
 }
 GM_B(pipeline, (int64_t d, const gpu_program *p, const gpu_state *s), gm_pipeline(d, p, s), d, "pipeline")
 GM_G(release, (int64_t h), gpu_register_may_release(h), gm_release(h))
-GM_G(begin, (int64_t d, int64_t t, int64_t l, int64_t c), gpu_register_live(t), gm_begin(d, t, l, c))
+GM_G(begin, (int64_t d, int64_t t, int64_t l, uint32_t c), gpu_register_live(t), gm_begin(d, t, l, c))
 GM_G(bind, (int64_t d, int64_t p), gpu_register_live(p), gm_bind(d, p))
 GM_G(sample, (int64_t d, int64_t sl, int64_t t), gpu_register_live(t), gm_sample(d, sl, t))
 GM_G(vertices, (int64_t d, int64_t b), gpu_register_live(b), gm_vertices(d, b))

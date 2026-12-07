@@ -9,7 +9,7 @@
 // assertion suite in `canvas.loft`.
 //
 // They cover the SOFTWARE canvas half of the library — the half CI can run.  A
-// colour is a bare `integer` and a canvas is a flat `vector<integer>`, so the
+// colour is a bare `u32` and a canvas is a flat `vector<u32>`, so the
 // compiler sees nothing: which byte holds alpha, whether a call composites or
 // overwrites, whether an answer of 0 means "transparent" or "not on the canvas",
 // and where a span ends are all conventions a caller can only get from a call
@@ -32,10 +32,10 @@ fn png_colour_type(path: text) -> integer {
   pct
 }
 
-// @GFX-001 — a colour is one `integer` packed 0xAARRGGBB, and the alpha byte is
+// @GFX-001 — a colour is one `u32` packed 0xAARRGGBB, and the alpha byte is
 // the one a reader forgets.  `rgb(255, 0, 0)` is 0xFFFF0000, NOT 0xFF0000: the
 // hex literal that names the same three channels leaves the top byte zero, which
-// is a fully TRANSPARENT red.  Nothing catches that — both are `integer`, both
+// is a fully TRANSPARENT red.  Nothing catches that — both are `u32`, both
 // report `color_r` 255, and `set_pixel` stores either one happily — but every
 // compositing path reads the alpha, so a hand-written literal blends to nothing
 // and (see @GFX-005) turns a saved file into RGBA.  `rgba` masks each argument to
@@ -43,7 +43,7 @@ fn png_colour_type(path: text) -> integer {
 // instead of saturating.
 fn test_a_colour_carries_an_alpha_byte() {
   red = graphics::rgb(255, 0, 0);
-  assert(red == 0xFFFF0000l, "rgb() fills the alpha byte: the layout is 0xAARRGGBB");
+  assert(red == 0xFFFF0000, "rgb() fills the alpha byte: the layout is 0xAARRGGBB");
   assert(graphics::color_a(red) == 255, "so a constructed colour is opaque");
 
   // The literal names the same three channels...

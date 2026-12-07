@@ -72,8 +72,8 @@ fn picture() -> vector<u32> {
 
 // Pixel 9 of the picture (column 1, row 2) covers x 8..15 and the rows 12..23 from the top of
 // a 32 x 48 rectangle; opaque, as a window shows it.
-const NINTH = 0xFF948562;
-const PATCH = 0xFF00FF00;
+const NINTH: u32 = 0xFF948562;
+const PATCH: u32 = 0xFF00FF00;
 
 fn test_a_texture_put_and_refiltered_between_two_draws_of_a_pass() {
   if !display() { return; }
@@ -119,7 +119,8 @@ fn test_a_window_has_no_alpha_and_reads_back_the_frame_it_shows() {
   t = dev.texture_from(picture(), 4, 4);
   t.nearest(true);
   for round in 0..3 {
-    dev.begin_window(gpu::CLEAR, 0x40203040l + 0x200000l * (round as i64));
+    sky: u32 = 0x40203040 + 0x200000 * round;
+    dev.begin_window(gpu::CLEAR, sky);
     dev.bind(pipe);
     dev.sample(0, t);
     dev.vertices(left);

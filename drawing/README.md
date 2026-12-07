@@ -160,6 +160,10 @@ typo'd mark has to read as a syntax problem, not as a geometry one.
   oracle needs it.  It lives in the package's `raster` module and the entry passes it on, so
   it is `drawing::fill_poly` after `use drawing;`, or bare after `use drawing::*;`.
 
+Every colour is a `u32` packed 0xAARRGGBB, as `graphics::rgba` packs it: `Op.color`,
+`Op.color2`, `Paint.c1` / `c2`, `LockStyle.dark` / `base` / `lit`, what `grey` answers and the
+`ink` the rasteriser takes (0.6; 0.5 held them as `i64`).
+
 ⚠ The parsed scene is a `Sketch`, not a `Scene`: `mesh3d::Scene` owns that name and
 `graphics` depends on mesh3d, so the collision is a hard error — the same trap
 `graphics::Coord` hit with `Point`.

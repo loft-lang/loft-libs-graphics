@@ -35,12 +35,12 @@ fn tl_surf_new(width: integer, height: integer) -> integer;
 #c "tl_surf_new" "int64_t(int32_t, int32_t)"
 fn tl_surf_free(surf: integer);
 #c "tl_surf_free" "void(int64_t)"
-fn tl_clear(surf: integer, colour: integer);
-#c "tl_clear" "void(int64_t, int32_t)"
-fn tl_rect(surf: integer, x: integer, y: integer, w: integer, h: integer, colour: integer);
-#c "tl_rect" "void(int64_t, int64_t, int64_t, int64_t, int64_t, int32_t)"
-fn tl_pixels(surf: integer, out: vector<i32>);
-#c "tl_pixels" "void(int64_t, int32_t*)"
+fn tl_clear(surf: integer, colour: u32);
+#c "tl_clear" "void(int64_t, uint32_t)"
+fn tl_rect(surf: integer, x: integer, y: integer, w: integer, h: integer, colour: u32);
+#c "tl_rect" "void(int64_t, int64_t, int64_t, int64_t, int64_t, uint32_t)"
+fn tl_pixels(surf: integer, out: vector<u32>);
+#c "tl_pixels" "void(int64_t, uint32_t*)"
 fn tl_draw(surf: integer, set: integer, tile: integer, x: integer, y: integer, flags: integer);
 #c "tl_draw" "void(int64_t, int64_t, int32_t, int32_t, int32_t, int32_t)"
 fn tl_draw_ground(surf: integer, set: integer, tile: integer, x: integer, y: integer,
@@ -59,8 +59,8 @@ fn tl_camera(surf: integer, zoom: integer, cam_x: integer, cam_y: integer);
 fn tl_sprite(surf: integer, set: integer, tile: integer, x: integer, y: integer, turn: integer,
              pivot_x: integer, pivot_y: integer, scale_x: integer, scale_y: integer, flags: integer);
 #c "tl_sprite" "void(int64_t, int64_t, int32_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int32_t)"
-fn tl_fill(surf: integer, x: integer, y: integer, w: integer, h: integer, colour: integer);
-#c "tl_fill" "void(int64_t, int64_t, int64_t, int64_t, int64_t, int32_t)"
+fn tl_fill(surf: integer, x: integer, y: integer, w: integer, h: integer, colour: u32);
+#c "tl_fill" "void(int64_t, int64_t, int64_t, int64_t, int64_t, uint32_t)"
 fn tl_map_new(cells: const vector<i32>, cols: integer, rows: integer) -> integer;
 #c "tl_map_new" "int64_t(const int32_t*, int64_t, int32_t, int32_t)"
 fn tl_map_free(map: integer);
@@ -71,8 +71,8 @@ fn tl_map_get(map: integer, x: integer, y: integer) -> integer;
 #c "tl_map_get" "int64_t(int64_t, int32_t, int32_t)"
 fn tl_draw_map(surf: integer, map: integer, set: integer, cam_x: integer, cam_y: integer);
 #c "tl_draw_map" "void(int64_t, int64_t, int64_t, int32_t, int32_t)"
-fn tl_present(surf: integer, out: vector<i32>, scale: integer, rotate: integer);
-#c "tl_present" "void(int64_t, int32_t*, int64_t, int32_t, int32_t)"
+fn tl_present(surf: integer, out: vector<u32>, scale: integer, rotate: integer);
+#c "tl_present" "void(int64_t, uint32_t*, int64_t, int32_t, int32_t)"
 
 fn handle(h: integer) -> integer? {
   if h <= 0 { return null; }
@@ -83,9 +83,10 @@ fn flags(flip_h: boolean, flip_v: boolean, flip_d: boolean) -> integer {
   (if flip_h { 1 } else { 0 }) + (if flip_v { 2 } else { 0 }) + (if flip_d { 4 } else { 0 })
 }
 
-/// An RGB565 colour from 8-bit channels: 5 bits of red, 6 of green, 5 of blue.
-pub fn rgb(r: integer, g: integer, b: integer) -> integer {
-  ((r & 255) / 8) * 2048 + ((g & 255) / 4) * 32 + (b & 255) / 8
+/// An RGB565 colour from 8-bit channels: 5 bits of red, 6 of green, 5 of blue, in a `u32` (the
+/// type of every colour in the graphics packages; the value is below 65536).
+pub fn rgb(r: integer, g: integer, b: integer) -> u32 {
+  ((((r & 255) / 8) << 11) | (((g & 255) / 4) << 5) | ((b & 255) / 8)) as u32
 }
 
 // --- Sheets ---
@@ -145,19 +146,19 @@ pub fn free_surface(surface: integer) {
 }
 
 /// Fill a surface with one RGB565 colour.
-pub fn clear(surface: integer, colour: integer) {
+pub fn clear(surface: integer, colour: u32) {
   tl_clear(surface, colour);
 }
 
 /// Fill the `w * h` rectangle with its top-left at (x, y) with one RGB565 colour.  What falls
 /// off the surface is skipped, and a rectangle with no width or height draws nothing.
-pub fn rect(surface: integer, x: integer, y: integer, w: integer, h: integer, colour: integer) {
+pub fn rect(surface: integer, x: integer, y: integer, w: integer, h: integer, colour: u32) {
   tl_rect(surface, x, y, w, h, colour);
 }
 
 /// The one-pixel outline of that rectangle, inside it: a cursor, a selection, the frame round
 /// a palette.  Clipped like `rect`.
-pub fn frame(surface: integer, x: integer, y: integer, w: integer, h: integer, colour: integer) {
+pub fn frame(surface: integer, x: integer, y: integer, w: integer, h: integer, colour: u32) {
   if w <= 0 || h <= 0 { return; }
   rect(surface, x, y, w, 1, colour);
   rect(surface, x, y + h - 1, w, 1, colour);
@@ -235,7 +236,7 @@ pub fn sprite(surface: integer, sheet: integer, tile: integer, x: float, y: floa
 
 /// Fill the rectangle with its top-left at (x, y) and `w` x `h` units in one RGB565 colour, at
 /// the surface's resolution: the pixels whose centres lie inside it.
-pub fn fill(surface: integer, x: float, y: float, w: float, h: float, colour: integer) {
+pub fn fill(surface: integer, x: float, y: float, w: float, h: float, colour: u32) {
   tl_fill(surface, q8(x), q8(y), q8(w), q8(h), colour);
 }
 
@@ -284,8 +285,8 @@ pub fn draw_ground(surface: integer, sheet: integer, tile: integer, x: integer, 
 }
 
 /// The surface's pixels, row by row, each an RGB565 value.
-pub fn pixels(surface: integer, width: integer, height: integer) -> vector<i32> {
-  out: vector<i32> = [0 as i32; width * height];
+pub fn pixels(surface: integer, width: integer, height: integer) -> vector<u32> {
+  out: vector<u32> = [0 as u32; width * height];
   tl_pixels(surface, out);
   out
 }
@@ -295,8 +296,8 @@ pub fn pixels(surface: integer, width: integer, height: integer) -> vector<i32> 
 /// for a portrait panel, (height * scale) x (width * scale), the surface's top-left at the
 /// top-right.
 pub fn present(surface: integer, width: integer, height: integer, scale: integer,
-               rotate: boolean = false) -> vector<i32> {
-  out: vector<i32> = [0 as i32; width * height * scale * scale];
+               rotate: boolean = false) -> vector<u32> {
+  out: vector<u32> = [0 as u32; width * height * scale * scale];
   tl_present(surface, out, scale, if rotate { 1 } else { 0 });
   out
 }

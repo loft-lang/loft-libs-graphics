@@ -16,7 +16,7 @@ fn near(a: single, b: float) -> boolean {
   d < EPS and -d < EPS
 }
 
-fn sized(atlas: integer, x: float, colour: integer) -> stage::Place {
+fn sized(atlas: integer, x: float, colour: u32) -> stage::Place {
   stage::Place { pl_x: x, pl_w: 4.0, pl_h: 4.0, pl_atlas: atlas, pl_colour: colour }
 }
 

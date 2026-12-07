@@ -108,7 +108,7 @@ fn channels() {
   assert(first.a == 255, "a PNG without alpha arrives opaque, not invisible");
   assert(first.value() == first.r * 0x10000 + first.g * 0x100 + first.b,
          "value() packs RGB and nothing else");
-  assert(first.rgba() == first.a * 0x1000000 + first.value(), "rgba() adds alpha on top");
+  assert(first.rgba() == (((first.a as u32) << 24) | first.value()), "rgba() adds alpha on top");
 
   // `opaque()` asks the question a collision proxy, a trim box and a colour key
   // all want: is this texel covered? It takes a THRESHOLD rather than testing

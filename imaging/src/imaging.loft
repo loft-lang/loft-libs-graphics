@@ -25,21 +25,21 @@ pub struct Pixel {
   pub const a: integer limit(0, 255) = 255
 }
 
-// Returns the pixel colour as a packed 24-bit integer (0xRRGGBB).
+// Returns the pixel colour packed as 0xRRGGBB in a `u32`, the type of every colour.
 // Use for fast colour comparison or storage.  Alpha is NOT in it — this is the
 // pre-alpha contract and stays 24-bit, so a comparison written against it keeps
 // answering what it answered.  For opacity read `p.a`, or `rgba()` for the packed
 // 32-bit form.
-pub fn value(self: Pixel) -> integer {
-  self.r * 0x10000 + self.g * 0x100 + self.b
+pub fn value(self: Pixel) -> u32 {
+  ((self.r as u32) << 16) | ((self.g as u32) << 8) | (self.b as u32)
 }
 
-// Returns the pixel as a packed 32-bit integer (0xAARRGGBB) — the byte order
+// Returns the pixel packed as 0xAARRGGBB in a `u32` — the byte order
 // `graphics::Canvas` uses, so a decoded image can be handed to a canvas without a
 // per-channel loop at the call site.
-pub fn rgba(self: Pixel) -> i64 {
-  // the alpha byte is placed as an `i64`: 32 signed bits have no room for an alpha of 128 or more
-  (self.a as i64) * 0x1000000 + self.r * 0x10000 + self.g * 0x100 + self.b
+pub fn rgba(self: Pixel) -> u32 {
+  // the alpha byte is shifted as a `u32`: 32 signed bits have no room for an alpha of 128 or more
+  ((self.a as u32) << 24) | ((self.r as u32) << 16) | ((self.g as u32) << 8) | (self.b as u32)
 }
 
 // Is this texel opaque enough to count as covered?

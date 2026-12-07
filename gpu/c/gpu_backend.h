@@ -91,8 +91,8 @@ typedef struct {
     int64_t (*target)(int64_t dev, int64_t colour, int64_t depth);
     int64_t (*pipeline)(int64_t dev, const gpu_program *program, const gpu_state *state);
     void (*release)(int64_t handle);
-    /* a frame */
-    void (*begin)(int64_t dev, int64_t target, int64_t load, int64_t colour);
+    /* a frame; `colour` is the clear colour, 0xAARRGGBB */
+    void (*begin)(int64_t dev, int64_t target, int64_t load, uint32_t colour);
     void (*use)(int64_t dev, int64_t pipeline);
     void (*uniforms)(int64_t dev, const float *block, int64_t n);
     void (*sample)(int64_t dev, int64_t slot, int64_t tex);

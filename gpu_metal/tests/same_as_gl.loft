@@ -144,7 +144,7 @@ fn test_one_triangle() {
 
 // ── M2: one capability a scene ──
 
-const BLUE = 0xFF0000FF;
+const BLUE: u32 = 0xFF0000FF;
 
 // One colour, placed by a depth: the block is a vector and a float.
 const FLAT_V_GL: text = `
@@ -1067,7 +1067,8 @@ fn shown(table: i64, present: boolean) -> vector<u32> {
     -0.1f, 0.8f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f
   ]);
   for frame in 0..3 {
-    dev.begin_window(gpu::CLEAR, 0xFF202020l + 0x300000l * (frame as i64));
+    base: u32 = 0xFF202020;
+    dev.begin_window(gpu::CLEAR, base + 0x300000 * frame);
     dev.bind(pipe);
     dev.vertices(corners);
     dev.draw(0, 3);

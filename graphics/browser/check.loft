@@ -54,14 +54,16 @@ out vec4 frag;
 void main() {{ frag = texture(image, v_uv); }}
 `;
 
-const RED = 0xFFFF0000;
-const GREEN = 0xFF00FF00;
-const BLUE = 0xFF0000FF;
-const WHITE = 0xFFFFFFFF;
-const BLACK = 0xFF000000;
+const RED: u32 = 0xFFFF0000;
+const GREEN: u32 = 0xFF00FF00;
+const BLUE: u32 = 0xFF0000FF;
+const WHITE: u32 = 0xFFFFFFFF;
+const BLACK: u32 = 0xFF000000;
 
-fn at(c: const Canvas, x: integer, y: integer) -> integer {
-  (c.data[y * c.width + x] ?? -1) | 0xFF000000
+// The pixel at (x, y), its alpha made opaque; 0 (alpha 0, which no opaque colour equals) where
+// the canvas has no such pixel.
+fn at(c: const Canvas, x: integer, y: integer) -> u32 {
+  (c.data[y * c.width + x] ?? return 0) | 0xFF000000
 }
 
 fn report(name: text, ok: boolean, detail: text) {

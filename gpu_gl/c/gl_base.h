@@ -42,7 +42,7 @@
 int64_t gq_open(int64_t width, int64_t height, const char *title, int64_t fullscreen);
 int64_t gq_poll(int64_t h);
 void gq_swap(int64_t h);
-void gq_clear(int64_t h, int64_t color);
+void gq_clear(int64_t h, uint32_t color);
 void gq_close(int64_t h);
 int64_t gq_width(int64_t h);
 int64_t gq_height(int64_t h);
@@ -2186,9 +2186,9 @@ void gq_swap(int64_t h) {
 }
 
 /* `color` is packed 0xAARRGGBB, as `rgba()` packs it. */
-void gq_clear(int64_t h, int64_t color) {
+void gq_clear(int64_t h, uint32_t color) {
     gq_window *w = gq_of(h);
-    uint32_t c = (uint32_t) color;
+    uint32_t c = color;
     if (!gq_use(w, "Window.clear")) return;
     w->api.glClearColor((float) ((c >> 16) & 0xFF) / 255.0f, (float) ((c >> 8) & 0xFF) / 255.0f,
                         (float) (c & 0xFF) / 255.0f, (float) ((c >> 24) & 0xFF) / 255.0f);
@@ -2909,7 +2909,7 @@ int64_t gq_poll(int64_t h) {
 void gq_swap(int64_t h) {
     (void) h;
 }
-void gq_clear(int64_t h, int64_t color) {
+void gq_clear(int64_t h, uint32_t color) {
     (void) h;
     (void) color;
 }

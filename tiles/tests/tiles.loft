@@ -10,10 +10,12 @@
 // `[top-left, top-right, bottom-left, bottom-right]`.
 use tiles;
 
-const R = 63488;
-const G = 2016;
-const B = 31;
-const W = 65535;
+const R: u32 = 63488;
+const G: u32 = 2016;
+const B: u32 = 31;
+const W: u32 = 65535;
+// What a pixel read off the end would show: no RGB565 value reaches it.
+const OUTSIDE: u32 = 0xFFFFFFFF;
 
 fn px(r: integer, g: integer, b: integer, a: integer) -> vector<u8> {
   [(r & 255) as u8, (g & 255) as u8, (b & 255) as u8, (a & 255) as u8]
@@ -33,7 +35,7 @@ fn fixture() -> integer {
   tiles::sheet(bytes, 4, 2, 2, 2) ?? 0
 }
 
-fn show(v: const vector<i32>) -> text {
+fn show(v: const vector<u32>) -> text {
   t = "";
   for p in v { t += "{p},"; }
   t
@@ -256,7 +258,7 @@ fn rows_fixture() -> integer {
 // Shade 1 (x 208 / 256 per channel, rounded down) as lower case: r = 25 << 11, g = 51 << 5,
 // b = 25, w = all three; shade 2 (x 168 / 256) as digits: 1 = 20 << 11, 2 = 41 << 5, 3 = 20,
 // 4 = all three.
-fn letter(p: integer) -> text {
+fn letter(p: u32) -> text {
   if p == R { "R" } else if p == G { "G" } else if p == B { "B" } else if p == W { "W" }
   else if p == 51200 { "r" } else if p == 1632 { "g" } else if p == 25 { "b" } else if p == 52857 { "w" }
   else if p == 40960 { "1" } else if p == 1312 { "2" } else if p == 20 { "3" } else if p == 42292 { "4" }
@@ -266,7 +268,7 @@ fn letter(p: integer) -> text {
 fn column(s: integer, x: integer, w: integer, h: integer) -> text {
   v = tiles::pixels(s, w, h);
   t = "";
-  for y in 0..h { t += letter(v[y * w + x] ?? -1); }
+  for y in 0..h { t += letter(v[y * w + x] ?? OUTSIDE); }
   t
 }
 
@@ -480,7 +482,7 @@ fn test_forty_five_degrees() {
 fn column_row(s: integer, y: integer, w: integer) -> text {
   v = tiles::pixels(s, w, 6);
   t = "";
-  for x in 0..w { t += letter(v[y * w + x] ?? -1); }
+  for x in 0..w { t += letter(v[y * w + x] ?? OUTSIDE); }
   t
 }
 

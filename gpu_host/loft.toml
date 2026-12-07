@@ -1,7 +1,7 @@
 [package]
 name = "gpu_host"
-version = "0.1.1"
-loft = ">=2026.10.0"
+version = "0.1.2"
+loft = ">=2026.12.20261207"
 repository = "loft-libs-graphics"
 description = "Opens a gpu device on the backend this machine has: Metal on a Mac, OpenGL elsewhere and where Metal is absent, Vulkan on Linux by name"
 categories  = ["graphics", "game"]
@@ -12,10 +12,10 @@ data_compatible_with = "0.1.1"   # its records hold gpu's, which gpu 0.4.1 resha
 
 # The one package that names backends: a game depends on this and on `gpu`, never on a backend.
 [dependencies]
-gpu = ">=0.4.1"
-gpu_gl = ">=0.2.0"
-gpu_metal = ">=0.1.0"
-gpu_vulkan = ">=0.1.0"
+gpu = ">=0.5.0"
+gpu_gl = ">=0.3.7"
+gpu_metal = ">=0.2.4"
+gpu_vulkan = ">=0.2.5"
 
 [library]
 entry = "src/gpu_host.loft"

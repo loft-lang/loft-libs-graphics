@@ -1,12 +1,13 @@
 [package]
 name = "gpu"
-version = "0.4.3"
-loft = ">=2026.10.0"
+version = "0.5.0"
+loft = ">=2026.12.20261207"
 repository = "loft-libs-graphics"
 description = "Drawing on a GPU through pipelines, passes and uniform blocks, with no graphics stack named: a backend library beneath it draws"
 categories  = ["graphics", "game"]
 
-api_compatible_with  = "0.4.1"   # oldest own release this is a drop-in for: 0.4.1 put the backend's table in every object
+api_compatible_with  = "0.5.0"   # DECLARED BREAK: a clear colour is a `u32` (`begin`, `begin_window`), and a
+                                 # backend's `begin` takes it as a `uint32_t` (c/gpu_backend.h)
 data_compatible_with = "0.4.1"   # oldest own release whose stored data this reads
 
 [library]

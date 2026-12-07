@@ -70,6 +70,33 @@ fn test_blend_semi() {
   assert(graphics::color_g(result) == 0, "semi-blend g");
 }
 
+// Alpha 128 is the top bit of a colour: the case a signed 32-bit integer cannot hold, so it is
+// worked out by hand here, every channel.  `blend` computes each channel as
+// (src * sa + dst * (255 - sa)) / 255, truncated, and the alpha as sa + dst_a * (255 - sa) / 255.
+fn test_blend_half_alpha_by_hand() {
+  // Half-transparent red over opaque blue, sa = 128, 255 - sa = 127:
+  //   r = (255 * 128 + 0 * 127) / 255 = 32640 / 255 = 128
+  //   g = 0
+  //   b = (0 * 128 + 255 * 127) / 255 = 32385 / 255 = 127
+  //   a = 128 + 255 * 127 / 255 = 128 + 127 = 255
+  src: u32 = 0x80FF0000;
+  assert(src == graphics::rgba(255, 0, 0, 128), "the literal is rgba(255, 0, 0, 128): {src:x}");
+  over_blue = graphics::blend(0xFF0000FF, src);
+  assert(over_blue == 0xFF80007F, "half red over blue: {over_blue:x}");
+  // Both half-transparent: 0x80102040 over 0x80C86432.
+  //   r = (16 * 128 + 200 * 127) / 255 = 27448 / 255 = 107 (0x6B)
+  //   g = (32 * 128 + 100 * 127) / 255 = 16796 / 255 = 65 (0x41)
+  //   b = (64 * 128 + 50 * 127) / 255 = 14542 / 255 = 57 (0x39)
+  //   a = 128 + 128 * 127 / 255 = 128 + 16256 / 255 = 128 + 63 = 191 (0xBF)
+  both = graphics::blend(0x80C86432, 0x80102040);
+  assert(both == 0xBF6B4139, "half over half: {both:x}");
+  // The same through a canvas: what `blend_pixel` stores is what `blend` answers.
+  cv = graphics::canvas(2, 1, 0xFF0000FF);
+  cv.blend_pixel(1, 0, src);
+  assert(cv.get_pixel(1, 0) == 0xFF80007F, "blend_pixel stores it: {cv.get_pixel(1, 0):x}");
+  assert(cv.get_pixel(0, 0) == 0xFF0000FF, "the pixel beside it is untouched: {cv.get_pixel(0, 0):x}");
+}
+
 fn test_fill_rect() {
   cv = graphics::canvas(10, 10, 0);
   blue = graphics::rgb(0, 0, 255);
