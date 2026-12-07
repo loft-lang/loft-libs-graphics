@@ -1,5 +1,6 @@
 /* Copyright (c) 2026 Jurjen Stellingwerff
  * SPDX-License-Identifier: LGPL-3.0-or-later */
+// Guards the finding written up in doc/security/2026-11-x11-input-method-text-overread.md.
 /* The X11 key handler's typed text, checked on its C (the same handler as gpu_gl's, checked
  * there by its tests/x11_key_text.c): what an input method commits reaches the queue whole, at
  * any length, as one Text event after the KeyDown.  The loft tests cannot reach this — it needs
