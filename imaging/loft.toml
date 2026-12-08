@@ -1,6 +1,6 @@
 [package]
 name = "imaging"
-version = "0.6.0"
+version = "0.6.1"
 description = "PNG load/save and pixel manipulation for loft: one C source on every target, no Rust crate"
 loft = ">=2026.12.20261207"
 api_compatible_with  = "0.6.0"   # DECLARED BREAK: `Pixel.rgba()` and `Pixel.value()` answer a
@@ -33,12 +33,12 @@ shim = "c/imaging_png.c"
 kind       = "vendored"
 path       = "c/vendor/lodepng"
 upstream   = "https://github.com/lvandeve/lodepng"
-commit     = "7b2893e35891c0c85bee5595caafaf3c2044b409"
-digest     = "sha256:8f78280e8de673c515b55135bf208baec5edaf602b34d32b6a5cd8f22bf57e71"
+commit     = "18105343a86deef4c9f0a2d4892a4573257f11eb"
+digest     = "sha256:9cc166f4ccf0cb313f6c18f9c0ac4237600ac3a22f76617a7d7f28ae7e6e59b9"
 renames    = { "lodepng.c" = "lodepng.cpp" }
 advisories = ["nvd:lodepng", "osv:commit"]
 
 [thirdparty.lodepng.reviewed]
-CVE-2019-17178 = "fixed: HuffmanTree_makeFromFrequencies allocates with lodepng_malloc and has no realloc; our pin is 2026-11-02"
+CVE-2019-17178 = "fixed: HuffmanTree_makeFromFrequencies allocates with lodepng_malloc and has no realloc; our pin is 2026-12-07"
 CVE-2022-44081 = "not-reached: the crash is in pngdetail, a separate example program; only lodepng.c and lodepng.h are vendored"
 CVE-2026-112020 = "not-reached: getFilterTypesInterlaced is in lodepng_util.cpp, which is not vendored and has no counterpart in lodepng.c"
