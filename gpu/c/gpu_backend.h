@@ -24,6 +24,10 @@
  * without a test).  The table is laid out as version 2's; `gpu` asks a version 2 backend for no
  * such pipeline. */
 #define GPU_BACKEND_WRITES_DEPTH 3
+/* The version a backend states when it also takes a depth bias (`gpu_state.bias`): version 3's
+ * table, and a state it reads to its end.  `gpu` asks an older backend for no pipeline with a
+ * bias, and an older backend reads no further than `into`. */
+#define GPU_BACKEND_BIAS 4
 #define GPU_MAX_INPUTS 16
 #define GPU_MAX_FIELDS 32
 
@@ -56,10 +60,13 @@ typedef struct {
     int64_t blend;      /* 0 off, else 1 + 8 * source factor + destination factor */
     int64_t cull;       /* 0 none, 1 back, 2 front; counter-clockwise is the front */
     int64_t into;       /* 0 the window, 1 colour, 2 colour and depth, 3 depth */
+    int64_t bias;       /* the depth moved towards the eye before the test: `bias` of the depth
+                         * buffer's smallest steps plus `bias` times the face's depth slope;
+                         * 0 none (read from GPU_BACKEND_BIAS on) */
 } gpu_state;
 
 typedef struct {
-    int64_t version;    /* GPU_BACKEND_VERSION, or GPU_BACKEND_WRITES_DEPTH */
+    int64_t version;    /* GPU_BACKEND_VERSION, GPU_BACKEND_WRITES_DEPTH or GPU_BACKEND_BIAS */
     const char *name;   /* for a diagnostic, never for a branch */
     const char *shading; /* the source tag this backend takes */
     /* the host part */

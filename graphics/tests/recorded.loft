@@ -107,3 +107,24 @@ fn test_a_pass_bound_again_ends_the_one_before() {
   got = w.refusals();
   assert(got == ["draw: this pass has ended — a later pass began"], "the ended pass's draw is refused, nothing else: {got}");
 }
+
+// A decal's material asks `gpu` for a pipeline that tests depth, writes none, blends and moves
+// its depth by the bias; the same material without a bias is another pipeline.
+fn test_a_decal_material_asks_for_a_bias() {
+  gpu_record::reset();
+  w = graphics::open_window_on(gpu_record::table(), 64, 48, "recorded") ?? return assert(false, "the recorder opens");
+  s = w.shader(V, F) ?? return assert(false, "a shader");
+  mesh = w.upload([-1.0f, -1.0f, 0.0f, 1.0f, -1.0f, 0.0f, 0.0f, 1.0f, 0.0f], 3);
+  image = w.texture_from(graphics::canvas(4, 4, 0xFFFFFFFF));
+  decal = s.material();
+  decal.texture("uTex", image);
+  decal.depth = graphics::Depth.Test;
+  decal.blend = graphics::Blend.Alpha;
+  decal.bias = 2;
+  before = gpu_record::log();
+  { p = w.pass(0xFF000000); p.draw(mesh, decal); decal.bias = 0; p.draw(mesh, decal); }
+  frame = gpu_record::log()[before.size()..];
+  assert(frame.find("state shape 0 depth 1 blend 20 cull 0 into 0 bias 2\n") != null, "the decal's pipeline:\n{frame}");
+  assert(frame.find("state shape 0 depth 1 blend 20 cull 0 into 0\n") != null, "and the same without a bias, a pipeline of its own:\n{frame}");
+  assert(len(w.refusals()) == 0, "nothing refused: {w.refusals()}");
+}

@@ -139,8 +139,15 @@ static int64_t rec_pipeline(int64_t dev, const gpu_program *p, const gpu_state *
                        (long long) p->block[i].count, (long long) p->block[i].offset);
     }
     rec_line("%s size %lld textures %lld", line, (long long) p->block_floats, (long long) p->textures);
-    rec_line("  state shape %lld depth %lld blend %lld cull %lld into %lld", (long long) s->shape,
-             (long long) s->depth, (long long) s->blend, (long long) s->cull, (long long) s->into);
+    /* a bias is named where there is one, so the log of a program with none reads as before */
+    if (s->bias) {
+        rec_line("  state shape %lld depth %lld blend %lld cull %lld into %lld bias %lld", (long long) s->shape,
+                 (long long) s->depth, (long long) s->blend, (long long) s->cull, (long long) s->into,
+                 (long long) s->bias);
+    } else {
+        rec_line("  state shape %lld depth %lld blend %lld cull %lld into %lld", (long long) s->shape,
+                 (long long) s->depth, (long long) s->blend, (long long) s->cull, (long long) s->into);
+    }
     return h;
 }
 static void rec_release(int64_t h) {
@@ -197,7 +204,7 @@ static void rec_capture(int64_t dev, int64_t target, uint32_t *out, int64_t n) {
 }
 
 static const gpu_backend rec_tab = {
-    GPU_BACKEND_WRITES_DEPTH, "gpu_record", "record",
+    GPU_BACKEND_BIAS, "gpu_record", "record",
     rec_open, rec_poll, rec_event_count, rec_events, rec_size, rec_close,
     rec_key_down, rec_pointer, rec_text_size, rec_text_copy,
     rec_buffer, rec_index_buffer, rec_buffer_update, rec_texture, rec_texture_put,

@@ -211,6 +211,12 @@ pub struct State {
   pub blend: integer = 0,
   pub cull: integer = 0,
   pub into: integer = 0,
+  /// How far towards the eye a draw's depth moves before it is tested, for a decal that lies
+  /// on a surface: 0 none; `n` moves it by `n` of the depth buffer's smallest steps plus `n`
+  /// times its slope, so a face at a grazing angle moves as far as it needs.  Each backend
+  /// says it its own way (OpenGL's polygon offset, Vulkan's depth bias, Metal's
+  /// `setDepthBias`); one that cannot makes no pipeline with a bias.
+  pub bias: integer = 0,
 }
 
 // How many floats a block field holds.
@@ -624,7 +630,7 @@ pub fn pipeline(self: const Device, program: const Program, state: const State) 
     many = if kind > 1000 { kind - 1000 } else { 1 };
     desc += [one, many, starts[kind#index] ?? 0];
   }
-  desc += [starts[-1], program.textures, state.shape, state.depth, state.blend, state.cull, state.into];
+  desc += [starts[-1], program.textures, state.shape, state.depth, state.blend, state.cull, state.into, state.bias];
   h = gp_pipeline(self.table, self.handle, desc, vertex, fragment);
   if h == 0 { return null; }
   Pipeline {

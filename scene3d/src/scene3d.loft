@@ -7,6 +7,7 @@
 //   gable = scene.add_image(argb, width);                 // any size, 0xAARRGGBB (a PNG's)
 //   stone = scene.add_picture(texels);                    // 16 x 16 RGB565, NONE where clear
 //   scene.set_tile(key, faces);                           // a square of cells, whole
+//   scene.set_decals(dev, key, faces);                    // a sign on a wall, lying on it
 //   scene.set_light([layer, x0, y0, w, h, …lights]);      // the cells' light, as data
 //   …each frame…
 //   scene.set_actors(actors, hero);
@@ -441,6 +442,13 @@ struct Slot {
   at: integer,
 }
 
+// Where a tile's decals are: a record type of their own, for a second hash of `Slot` in the
+// scene would be a second route to the tiles' slots, not a collection of its own.
+struct DecalSlot {
+  const key: integer,
+  at: integer,
+}
+
 /// A scene on a device: its pictures, its tiles, the cells' light, this frame's actors and the
 /// camera.
 pub struct Scene {
@@ -490,6 +498,13 @@ pub struct Scene {
   keep: integer,
   cards: gpu::Buffer,
   card_count: integer,
+  // The decals: faces that lie on faces of the land, by key as tiles are, drawn over them with
+  // a pipeline of their own, made when the first one is given.
+  decal: gpu::Pipeline?,
+  decal_slots: hash<DecalSlot[key]>,
+  decal_faces: vector<vector<single>>,
+  decal_buffers: vector<gpu::Buffer>,
+  decal_counts: vector<integer>,
   over: gpu::Pipeline,
   over_quad: gpu::Buffer,
   over_picture: gpu::Texture,
@@ -560,6 +575,11 @@ pub fn new_scene(dev: const gpu::Device, into: integer, sky: u32) -> Scene? {
     keep: -1,
     cards: dev.buffer([0.0f]),
     card_count: 0,
+    decal: null,
+    decal_slots: [],
+    decal_faces: [],
+    decal_buffers: [],
+    decal_counts: [],
     over: over,
     over_quad: dev.buffer([0.0f]),
     over_picture: dev.texture(1, 1),
@@ -862,6 +882,43 @@ pub fn drop_tile(self: Scene, key: integer) {
   self.solids[old.at] = [];
   self.bounds[old.at] = [];
   self.counts[old.at] = 0;
+}
+
+/// Tile `key`'s decals, in place of the ones it had: faces in `set_tile`'s form that lie on faces
+/// of the land — a sign on a wall, a stain or a crack — drawn over them after every tile, blended
+/// where their picture is half clear, and moved towards the eye by the backend's depth bias, so
+/// the face beneath never shows through them however far it slants.  They are tested against the
+/// depth and write none: a nearer face hides them, and they hide nothing.  A decal in a group is
+/// cut away with it.  False, and nothing kept, on a backend that cannot move a depth (`gpu_gl` in a
+/// browser page).
+pub fn set_decals(self: Scene, dev: const gpu::Device, key: integer, d: const vector<single>) -> boolean {
+  if !self.decal {
+    state = gpu::State { depth: gpu::DEPTH_TEST, blend: gpu::blend(gpu::SRC_ALPHA, gpu::ONE_MINUS_SRC_ALPHA), bias: 1, into: self.into };
+    self.decal = dev.pipeline(land_program(), state);
+    if !self.decal { return false; }
+  }
+  verts = self.vertices(d);
+  old = self.decal_slots[key];
+  if old != null {
+    self.decal_faces[old.at] = d;
+    self.decal_counts[old.at] = len(verts) / VERTEX;
+    b = &self.decal_buffers[old.at]; // `at` names a buffer: slots and buffers grow together
+    if b == null { return true; }
+    b.update(verts);
+    return true;
+  }
+  self.decal_slots += [DecalSlot { key: key, at: len(self.decal_buffers) }];
+  self.decal_faces += [d];
+  self.decal_counts += [len(verts) / VERTEX];
+  self.decal_buffers += [dev.buffer(verts)];
+  true
+}
+
+/// Tile `key`'s decals gone.
+pub fn drop_decals(self: Scene, key: integer) {
+  old = self.decal_slots[key] ?? return;
+  self.decal_faces[old.at] = [];
+  self.decal_counts[old.at] = 0;
 }
 
 /// How many tiles hold faces now.
@@ -1281,6 +1338,15 @@ fn hide(self: Scene, want: const vector<integer>) {
       again.update(verts);
     }
   }
+  // the decals of every tile, as few as they are: one on a wall cut away goes with it
+  for f in self.decal_faces {
+    if len(f) == 0 { continue; }
+    verts = self.vertices(f);
+    self.decal_counts[f#index] = len(verts) / VERTEX;
+    again = &self.decal_buffers[f#index];
+    if again == null { continue; }
+    again.update(verts);
+  }
 }
 
 /// The groups hidden now: the walls cut away between the camera and the actor never hidden.
@@ -1419,6 +1485,16 @@ fn fixed_matrix(self: const Scene) -> vector<float> {
   ]
 }
 
+// Bind `pipe`, one of the land program's, with the scene's values and textures.
+fn feed(self: const Scene, dev: gpu::Device, pipe: const gpu::Pipeline) {
+  dev.bind(pipe);
+  dev.uniforms(self.values);
+  dev.sample(0, self.atlas);
+  dev.sample(1, self.lights);
+  dev.sample(2, self.torch_map);
+  dev.sample(3, self.reach_atlas);
+}
+
 // Draw the scene inside the pass in progress.
 fn draw_in(self: Scene, dev: gpu::Device) {
   self.values.mat4(0, if self.free { self.view } else { self.fixed_matrix() });
@@ -1426,18 +1502,29 @@ fn draw_in(self: Scene, dev: gpu::Device) {
     self.values.f4_at(1, sq, self.glows[4 * sq] ?? 0.0, self.glows[4 * sq + 1] ?? 0.0, self.glows[4 * sq + 2] ?? 0.0, self.glows[4 * sq + 3] ?? 0.0);
     self.values.f4_at(2, sq, self.colours[4 * sq] ?? 0.0, self.colours[4 * sq + 1] ?? 0.0, self.colours[4 * sq + 2] ?? 0.0, 0.0);
   }
-  dev.bind(self.land);
-  dev.uniforms(self.values);
-  dev.sample(0, self.atlas);
-  dev.sample(1, self.lights);
-  dev.sample(2, self.torch_map);
-  dev.sample(3, self.reach_atlas);
+  self.feed(dev, self.land);
   for b in self.buffers {
     n = self.counts[b#index] ?? 0;
     if n > 0 {
       dev.vertices(b);
       dev.draw(0, n);
     }
+  }
+  // the decals over the land they lie on, before the actors, who stand over both
+  any = false;
+  for n in self.decal_counts { if n > 0 { any = true; } }
+  if any {
+    if self.decal {
+      self.feed(dev, self.decal!);
+      for b in self.decal_buffers {
+        n = self.decal_counts[b#index] ?? 0;
+        if n > 0 {
+          dev.vertices(b);
+          dev.draw(0, n);
+        }
+      }
+    }
+    self.feed(dev, self.land);
   }
   if self.card_count > 0 {
     dev.vertices(self.cards);

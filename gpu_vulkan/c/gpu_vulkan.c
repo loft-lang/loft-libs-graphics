@@ -1521,6 +1521,11 @@ static int64_t gv_t_pipeline(int64_t dev, const gpu_program *p, const gpu_state 
      * clockwise (see the top of this file) */
     rs.frontFace = VK_FRONT_FACE_CLOCKWISE;
     rs.lineWidth = 1.0f;
+    /* the bias towards the eye, constant and slope alike: negative passes VK_COMPARE_OP_LESS
+     * against the surface beneath */
+    rs.depthBiasEnable = s->bias != 0;
+    rs.depthBiasConstantFactor = (float) -s->bias;
+    rs.depthBiasSlopeFactor = (float) -s->bias;
 
     memset(&ms, 0, sizeof ms);
     ms.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
@@ -2038,7 +2043,7 @@ static void gv_t_capture(int64_t dev, int64_t target, uint32_t *out, int64_t n) 
 }
 
 static const gpu_backend gv_tab = {
-    GPU_BACKEND_WRITES_DEPTH, "gpu_vulkan", "spirv",
+    GPU_BACKEND_BIAS, "gpu_vulkan", "spirv",
     gv_t_open, gv_t_poll, gv_t_event_count, gv_t_events, gv_t_size, gv_t_close,
     gv_t_key_down, gv_t_pointer, gv_t_text_size, gv_t_text_copy,
     gv_t_buffer, gv_t_index_buffer, gv_t_buffer_update, gv_t_texture, gv_t_texture_put,
@@ -2161,7 +2166,7 @@ int64_t gv_check_self(void) {
 }
 
 static const gpu_backend gv_tab_checked = {
-    GPU_BACKEND_WRITES_DEPTH, "gpu_vulkan", "spirv",
+    GPU_BACKEND_BIAS, "gpu_vulkan", "spirv",
     gv_c_open, gv_t_poll, gv_t_event_count, gv_t_events, gv_t_size, gv_c_close,
     gv_t_key_down, gv_t_pointer, gv_t_text_size, gv_t_text_copy,
     gv_c_buffer, gv_c_index_buffer, gv_c_buffer_update, gv_c_texture, gv_c_texture_put,

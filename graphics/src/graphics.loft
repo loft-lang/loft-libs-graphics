@@ -698,6 +698,10 @@ pub struct Material {
   pub blend: Blend,
   pub cull: Cull,
   pub primitive: Primitive,
+  // How far towards the eye its depth moves before the test, for a decal on a surface: 0 none,
+  // 1 or 2 for a decal drawn with `Depth::Test` and a blend over the face it lies on
+  // (`gpu::State.bias`).
+  pub bias: integer,
 }
 
 // A texture a material samples, at the slot of the sampler that names it.
@@ -717,6 +721,7 @@ pub fn material(self: Shader) -> Material {
     blend: Blend::Off,
     cull: Cull::Off,
     primitive: Primitive::Triangles,
+    bias: 0,
   }
 }
 
@@ -779,6 +784,7 @@ fn state_for(self: const Material, into: integer) -> gpu::State {
     },
     cull: match self.cull { Back => gpu::CULL_BACK, Front => gpu::CULL_FRONT, _ => gpu::CULL_NONE },
     into: into,
+    bias: self.bias,
   }
 }
 

@@ -140,7 +140,8 @@ fn put_int(block: gpu::Block, unis: const vector<Uniform>, name: text, v: intege
 
 // ── a pipeline's state as one number ──
 
-// One number a state: two states are one pipeline exactly when their numbers are equal.
+// One number a state: two states are one pipeline exactly when their numbers are equal.  A blend
+// is at most 1 + 8 * 7 + 7, so the rest stays below 2^15 and the bias counts above it.
 fn key_of(state: const gpu::State) -> integer {
-  state.shape + 4 * state.depth + 16 * state.cull + 64 * state.into + 256 * state.blend
+  state.shape + 4 * state.depth + 16 * state.cull + 64 * state.into + 256 * state.blend + 32768 * state.bias
 }

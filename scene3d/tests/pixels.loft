@@ -396,3 +396,57 @@ fn test_a_screen_is_drawn_as_large_as_fits_in_the_window() {
   if !display() { return; }
   for table in backends() { a_screen_is_drawn_as_large_as_fits_in_the_window_on(table); }
 }
+
+// A decal lies on a wall seen at a grazing angle, where the wall's depth changes fast from one
+// pixel to the next: every pixel the decal's face covers is the decal's, none of the wall
+// beneath shows through it, and the wall shows round it.  Which pixels the face covers is drawn
+// first, the same face as a tile of its own with nothing under it: the same corners and camera
+// cover the same pixels.  Without the bias the wall shows through in part of them.
+fn a_decal_lies_on_a_wall_on(table: i64) {
+  dev = gpu::open(table, 64, 48, "scene-decal") ?? return assert(false, "no device");
+  scene = scene3d::new_scene(dev, gpu::INTO_WINDOW, SKY) ?? return assert(false, "no scene");
+  _ = scene.add_picture([for _ in 0..256 { 2016 as i32 }]);
+  // 63488 is five bits of red: full red
+  _ = scene.add_picture([for _ in 0..256 { 63488 as i32 }]);
+  // the south side of a block on cell (0, 0), and a sign on it
+  wall = [0.0, -1.0, 4.0, 0.0, 0.0, 0.0, 1.0,
+          0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0];
+  sign = [1.0, -1.0, 4.0, 0.0, 0.0, 0.0, 1.0,
+          0.2, 0.8, 1.0, 0.0, 0.0, 1.0, 0.8, 0.8, 1.0, 1.0, 0.0, 1.0, 0.8, 0.2, 1.0, 1.0, 1.0, 1.0, 0.2, 0.2, 1.0, 0.0, 1.0, 1.0];
+  scene.free_camera((2.2, 0.5, 1.25), (0.4, 0.5, 1.0), 40.0);
+  scene.set_tile(dev, 2, s(sign));
+  scene.draw(dev);
+  covered = [for p in dev.capture() { p == RED }];
+  scene.drop_tile(2);
+  scene.set_tile(dev, 1, s(wall));
+  assert(scene.set_decals(dev, 1, s(sign)), "a decal on {gpu::backend_name()}");
+  scene.draw(dev);
+  c = dev.capture();
+  inside = 0;
+  through = 0;
+  round = 0;
+  for p in c {
+    if covered[p#index] ?? false {
+      inside += 1;
+      if p != RED { through += 1; }
+    } else if p == GREEN {
+      round += 1;
+    }
+  }
+  assert(inside >= 30, "the decal covers {inside} pixels from here: too few to tell [{gpu::backend_name()}]");
+  assert(through == 0, "the wall shows through the decal in {through} of its {inside} pixels [{gpu::backend_name()}]");
+  assert(round > 0, "the wall shows round the decal [{gpu::backend_name()}]");
+  // gone again: the wall alone
+  scene.drop_decals(1);
+  scene.draw(dev);
+  c = dev.capture();
+  reds = 0;
+  for p in c { if p == RED { reds += 1; } }
+  assert(reds == 0, "a dropped decal is drawn no more: {reds} red pixels [{gpu::backend_name()}]");
+  assert(len(dev.refusals()) == 0, "nothing refused: {dev.refusals()}");
+}
+
+fn test_a_decal_lies_on_a_wall() {
+  if !display() { return; }
+  for table in backends() { a_decal_lies_on_a_wall_on(table); }
+}

@@ -60,6 +60,39 @@ AAArAAQADQAAAA4AAAABAAAAIAAEAA8AAAACAAAABwAAADYABQACAAAABAAAAAAAAAADAAAA+AAC
 AAUAAABBAAUADwAAABAAAAAMAAAADgAAAD0ABAAHAAAAEQAAABAAAAA+AAMACQAAABEAAAD9AAEA
 OAABAA==`;
 
+// A face whose depth each vertex gives: one that recedes from the eye.
+const SLOPED: text = `
+#version 330 core
+layout(location = 0) in vec3 pos;
+void main() {{ gl_Position = vec4(pos, 1.0); }}
+`;
+
+// SPIR-V of SLOPED with FRAGMENT (vertex), as graphics hands them on, written by gpu_vulkan/spirv.py: do not edit.
+const SLOPED_SPV: text = `AwIjBwADAQALAAgAHgAAAAAAAAARAAIAAQAAAAsABgABAAAAR0xTTC5zdGQuNDUwAAAAAA4AAwAA
+AAAAAQAAAA8ABwAAAAAABAAAAG1haW4AAAAADQAAABIAAABHAAMACwAAAAIAAABIAAUACwAAAAAA
+AAALAAAAAAAAAEgABQALAAAAAQAAAAsAAAABAAAASAAFAAsAAAACAAAACwAAAAMAAABIAAUACwAA
+AAMAAAALAAAABAAAAEcABAASAAAAHgAAAAAAAABHAAMAGwAAAAIAAABIAAUAGwAAAAAAAAAjAAAA
+AAAAAEcABAAdAAAAIQAAAAAAAABHAAQAHQAAACIAAAAAAAAAEwACAAIAAAAhAAMAAwAAAAIAAAAW
+AAMABgAAACAAAAAXAAQABwAAAAYAAAAEAAAAFQAEAAgAAAAgAAAAAAAAACsABAAIAAAACQAAAAEA
+AAAcAAQACgAAAAYAAAAJAAAAHgAGAAsAAAAHAAAABgAAAAoAAAAKAAAAIAAEAAwAAAADAAAACwAA
+ADsABAAMAAAADQAAAAMAAAAVAAQADgAAACAAAAABAAAAKwAEAA4AAAAPAAAAAAAAABcABAAQAAAA
+BgAAAAMAAAAgAAQAEQAAAAEAAAAQAAAAOwAEABEAAAASAAAAAQAAACsABAAGAAAAFAAAAAAAgD8g
+AAQAGQAAAAMAAAAHAAAAHgADABsAAAAHAAAAIAAEABwAAAACAAAAGwAAADsABAAcAAAAHQAAAAIA
+AAA2AAUAAgAAAAQAAAAAAAAAAwAAAPgAAgAFAAAAPQAEABAAAAATAAAAEgAAAFEABQAGAAAAFQAA
+ABMAAAAAAAAAUQAFAAYAAAAWAAAAEwAAAAEAAABRAAUABgAAABcAAAATAAAAAgAAAFAABwAHAAAA
+GAAAABUAAAAWAAAAFwAAABQAAABBAAUAGQAAABoAAAANAAAADwAAAD4AAwAaAAAAGAAAAP0AAQA4
+AAEA`;
+
+// SPIR-V of SLOPED with FRAGMENT (fragment), as graphics hands them on, written by gpu_vulkan/spirv.py: do not edit.
+const SLOPED_FRAGMENT_SPV: text = `AwIjBwADAQALAAgAEgAAAAAAAAARAAIAAQAAAAsABgABAAAAR0xTTC5zdGQuNDUwAAAAAA4AAwAA
+AAAAAQAAAA8ABgAEAAAABAAAAG1haW4AAAAACQAAABAAAwAEAAAABwAAAEcABAAJAAAAHgAAAAAA
+AABHAAMACgAAAAIAAABIAAUACgAAAAAAAAAjAAAAAAAAAEcABAAMAAAAIQAAAAAAAABHAAQADAAA
+ACIAAAAAAAAAEwACAAIAAAAhAAMAAwAAAAIAAAAWAAMABgAAACAAAAAXAAQABwAAAAYAAAAEAAAA
+IAAEAAgAAAADAAAABwAAADsABAAIAAAACQAAAAMAAAAeAAMACgAAAAcAAAAgAAQACwAAAAIAAAAK
+AAAAOwAEAAsAAAAMAAAAAgAAABUABAANAAAAIAAAAAEAAAArAAQADQAAAA4AAAAAAAAAIAAEAA8A
+AAACAAAABwAAADYABQACAAAABAAAAAAAAAADAAAA+AACAAUAAABBAAUADwAAABAAAAAMAAAADgAA
+AD0ABAAHAAAAEQAAABAAAAA+AAMACQAAABEAAAD9AAEAOAABAA==`;
+
 const BLUE: u32 = 0xFF0000FF;
 const GREEN: u32 = 0xFF00FF00;
 const RED: u32 = 0xFFFF0000;
@@ -169,4 +202,56 @@ fn test_depth_write() {
   far.depth = Depth::TestWrite;
   { p = w.pass(BLUE); p.draw(q, near); p.draw(q, far); }
   assert(pixel(w, 16, 24) == GREEN, "with depth writes the near quad wins");
+}
+
+// The rectangle (x0, y0)-(x1, y1) on a wall whose depth runs from -0.8 at the left edge of the
+// window to 0.8 at its right: steep, as a wall seen at a grazing angle.
+fn on_the_wall(x0: float, y0: float, x1: float, y1: float) -> vector<single> {
+  out: vector<single> = [];
+  for c in [(x0, y0), (x1, y0), (x1, y1), (x0, y0), (x1, y1), (x0, y1)] {
+    out += [c.0 as single, c.1 as single, (-0.8 + 0.8 * (c.0 + 1.0)) as single];
+  }
+  out
+}
+
+// How many pixels of rows `r0` to `r1` and columns `c0` to `c1` are not `colour`.
+fn not_of(w: Window, colour: u32, r0: integer, r1: integer, c0: integer, c1: integer) -> integer {
+  c = w.capture();
+  n = 0;
+  for y in r0..r1 + 1 { for x in c0..c1 + 1 { if ((c.data[y * 64 + x] ?? 0) | 0xFF000000) != colour { n += 1; } } }
+  n
+}
+
+// A decal is a material that tests depth without writing it, blends, and moves its depth
+// towards the eye (`bias`): on a wall at a grazing angle no pixel of the wall shows through it,
+// and it shows through no nearer wall.  Without the bias the two fight over one depth and the
+// wall shows through.  Columns 23 to 49 of rows 13 to 34 are the decal's alone, 14 to 20 under
+// the nearer wall.
+fn test_a_decal_lies_on_its_wall() {
+  wo = open_window(64, 48, "decal");
+  if !display() { return; }
+  w = wo ?? return assert(false, "no window");
+  s = w.shader_of(SLOPED, FRAGMENT, [gpu::source("spirv", SLOPED_SPV, SLOPED_FRAGMENT_SPV)]) ?? return assert(false, "shader");
+  wall = w.upload(on_the_wall(-1.0, -1.0, 1.0, 1.0), 3);
+  near_xy = [-1.0, -1.0, -0.3, -1.0, -0.3, 1.0, -1.0, -1.0, -0.3, 1.0, -1.0, 1.0];
+  near_v: vector<single> = [];
+  for i in 0..6 { near_v += [near_xy[2 * i] as single, near_xy[2 * i + 1] as single, -0.95f]; }
+  nearer = w.upload(near_v, 3);
+  sticker = w.upload(on_the_wall(-0.6, -0.5, 0.6, 0.5), 3);
+  blue = s.material();
+  blue.set_vec4("color", 0.0, 0.0, 1.0, 1.0);
+  green = s.material();
+  green.set_vec4("color", 0.0, 1.0, 0.0, 1.0);
+  decal = s.material();
+  decal.set_vec4("color", 1.0, 0.0, 0.0, 1.0);
+  decal.depth = Depth::Test;
+  decal.blend = Blend::Alpha;
+  decal.bias = 1;
+  { p = w.pass(0xFF000000); p.draw(wall, blue); p.draw(nearer, green); p.draw(sticker, decal); }
+  assert(not_of(w, RED, 13, 34, 23, 49) == 0, "the wall shows through the decal in {not_of(w, RED, 13, 34, 23, 49)} pixels");
+  assert(not_of(w, GREEN, 13, 34, 14, 20) == 0, "the decal shows through the nearer wall in {not_of(w, GREEN, 13, 34, 14, 20)} pixels");
+  decal.bias = 0;
+  { p = w.pass(0xFF000000); p.draw(wall, blue); p.draw(nearer, green); p.draw(sticker, decal); }
+  assert(not_of(w, RED, 13, 34, 23, 49) > 0, "without a bias the decal hid the wall all the same: the test sees nothing");
+  assert(len(w.refusals()) == 0, "nothing refused: {w.refusals()}");
 }

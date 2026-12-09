@@ -133,7 +133,7 @@ fn test_a_name_or_a_size_that_is_not_the_uniforms_changes_nothing() {
 // ── a pipeline's state as one number ──
 
 fn said(s: const gpu::State) -> text {
-  "shape {s.shape} depth {s.depth} blend {s.blend} cull {s.cull} into {s.into}"
+  "shape {s.shape} depth {s.depth} blend {s.blend} cull {s.cull} into {s.into} bias {s.bias}"
 }
 
 // Every state a material can ask for: equal states share a key, and no two different ones do.
@@ -146,20 +146,22 @@ fn test_a_key_names_one_state() {
       for blend in blends {
         for cull in 0..3 {
           for into in 0..4 {
-            s = gpu::State { shape: shape, depth: depth, blend: blend, cull: cull, into: into };
-            key = key_of(s);
-            found = -1;
-            for was in seen { if was == key { found = was#index; } }
-            if found < 0 {
-              seen += [key];
-              told += [said(s)];
-            } else {
-              assert(told[found] == said(s), "one key for two states: {told[found]} and {said(s)}");
+            for bias in [0, 1, 2, -1] {
+              s = gpu::State { shape: shape, depth: depth, blend: blend, cull: cull, into: into, bias: bias };
+              key = key_of(s);
+              found = -1;
+              for was in seen { if was == key { found = was#index; } }
+              if found < 0 {
+                seen += [key];
+                told += [said(s)];
+              } else {
+                assert(told[found] == said(s), "one key for two states: {told[found]} and {said(s)}");
+              }
             }
           }
         }
       }
     }
   }
-  assert(len(seen) == 3 * 4 * 4 * 3 * 4, "a key for each state: {len(seen)}");
+  assert(len(seen) == 3 * 4 * 4 * 3 * 4 * 4, "a key for each state: {len(seen)}");
 }

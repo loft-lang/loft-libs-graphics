@@ -35,6 +35,8 @@ typedef struct {
     void (*glGetActiveUniformsiv)(unsigned, int, const unsigned *, unsigned, int *);
     /* What a draw's depth is compared by; NULL in a page, which gives this library none. */
     void (*glDepthFunc)(unsigned);
+    /* How far a draw's depth moves before its test (a decal's bias); NULL in a page. */
+    void (*glPolygonOffset)(float, float);
 #if defined(GPU_GL_CHECKED)
     /* For the checked build: the error a call left, and the driver's own messages where it has
      * them (KHR_debug: Mesa, not Apple's OpenGL).  NULL in a page. */
@@ -108,6 +110,7 @@ static int gq_bind_block_api(gq_dev *d) {
 #endif
 #if !defined(GQ_BROWSER)
     (void) GQ_MORE(glDepthFunc);
+    (void) GQ_MORE(glPolygonOffset);
 #if defined(GPU_GL_CHECKED)
     (void) GQ_MORE(glGetError);
     (void) GQ_MORE(glDebugMessageCallback);
@@ -623,6 +626,10 @@ static int64_t gq_t_pipeline(int64_t dev, const gpu_program *p, const gpu_state 
         fprintf(stderr, "gpu_gl: this OpenGL cannot write a depth without testing it\n");
         return 0;
     }
+    if (s->bias && !d->more.glPolygonOffset) {
+        fprintf(stderr, "gpu_gl: this OpenGL cannot move a draw's depth (a bias)\n");
+        return 0;
+    }
     sh = gq_shader(dev, p->vertex_source, p->fragment_source);
     if (!sh) return 0;
     shader = gq_res_of(sh);
@@ -767,6 +774,15 @@ static void gq_t_use(int64_t dev, int64_t pipeline) {
     gq_capability(dev, 1, p->state.depth != 0);
     if (d->more.glDepthFunc) d->more.glDepthFunc(p->state.depth == 3 ? 0x0207 /* GL_ALWAYS */ : 0x0201 /* GL_LESS */);
     gq_depth_write(dev, p->state.depth >= 2);
+    /* the bias towards the eye: a negative offset passes GL_LESS against the surface beneath */
+    if (d->more.glPolygonOffset) {
+        if (p->state.bias) {
+            d->w->api.glEnable(0x8037 /* GL_POLYGON_OFFSET_FILL */);
+            d->more.glPolygonOffset((float) -p->state.bias, (float) -p->state.bias);
+        } else {
+            d->w->api.glDisable(0x8037);
+        }
+    }
     gq_capability(dev, 2, p->state.blend != 0);
     if (p->state.blend) gq_blend(dev, (p->state.blend - 1) / 8, (p->state.blend - 1) % 8);
     gq_capability(dev, 3, p->state.cull != 0);
@@ -874,7 +890,7 @@ static const gpu_backend gq_tab = {
 #if defined(GQ_BROWSER)
     GPU_BACKEND_VERSION, "gpu_gl", "glsl-330",
 #else
-    GPU_BACKEND_WRITES_DEPTH, "gpu_gl", "glsl-330",
+    GPU_BACKEND_BIAS, "gpu_gl", "glsl-330",
 #endif
     gq_t_open, gq_poll, gq_event_count, gq_t_events, gq_t_size, gq_t_close,
     gq_key_down, gq_mouse, gq_text_size, gq_text_copy,
@@ -966,7 +982,7 @@ static const gpu_backend gq_tab_checked = {
 #if defined(GQ_BROWSER)
     GPU_BACKEND_VERSION, "gpu_gl", "glsl-330",
 #else
-    GPU_BACKEND_WRITES_DEPTH, "gpu_gl", "glsl-330",
+    GPU_BACKEND_BIAS, "gpu_gl", "glsl-330",
 #endif
     gq_c_open, gq_poll, gq_event_count, gq_t_events, gq_t_size, gq_c_close,
     gq_key_down, gq_mouse, gq_text_size, gq_text_copy,

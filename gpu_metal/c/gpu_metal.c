@@ -1623,6 +1623,10 @@ static void gm_set_pipe(gm_window *w) {
     /* a target is drawn upside down (gm_prelude_target), which turns every face over */
     gm_v_l(w->enc, "setFrontFacingWinding:", w->pass_window ? GM_COUNTER : GM_CLOCKWISE);
     gm_v_l(w->enc, "setCullMode:", p->state.cull == 1 ? GM_CULL_BACK : p->state.cull == 2 ? GM_CULL_FRONT : 0);
+    /* the bias towards the eye, constant and slope alike: negative passes MTLCompareFunctionLess
+     * against the surface beneath */
+    ((void (*)(gm_id, gm_sel, float, float, float)) gm.msg)(w->enc, gm_s("setDepthBias:slopeScale:clamp:"),
+                                                          (float) -p->state.bias, (float) -p->state.bias, 0.0f);
 }
 
 /* The block's bytes to both stages: copied into the frame, or a buffer of their own past the
@@ -2010,7 +2014,7 @@ static void gm_capture(int64_t dev, int64_t target, uint32_t *out, int64_t n) {
 }
 
 static const gpu_backend gm_tab = {
-    GPU_BACKEND_WRITES_DEPTH, "gpu_metal", "msl",
+    GPU_BACKEND_BIAS, "gpu_metal", "msl",
     gm_open, gm_poll, gm_event_count, gm_events, gm_size_of, gm_close,
     gm_key_down, gm_pointer, gm_text_size, gm_text_copy,
     gm_buffer, gm_index_buffer, gm_buffer_update, gm_texture, gm_texture_put, gm_texture_put565,
@@ -2131,7 +2135,7 @@ int64_t gm_check_self(void) {
 }
 
 static const gpu_backend gm_tab_checked = {
-    GPU_BACKEND_WRITES_DEPTH, "gpu_metal", "msl",
+    GPU_BACKEND_BIAS, "gpu_metal", "msl",
     gm_c_open, gm_poll, gm_event_count, gm_events, gm_size_of, gm_c_close,
     gm_key_down, gm_pointer, gm_text_size, gm_text_copy,
     gm_c_buffer, gm_c_index_buffer, gm_c_buffer_update, gm_c_texture, gm_c_texture_put,

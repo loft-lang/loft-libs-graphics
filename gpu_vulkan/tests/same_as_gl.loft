@@ -981,3 +981,113 @@ fn test_a_shader_that_does_not_fit_builds_no_pipeline() {
   assert(dev.pipeline(program(PLAIN_F_SPV, [], 0), gpu::State {}) == null, "a fragment stage given as the vertex one");
   assert(dev.pipeline(program(SHORT_V_SPV, [gpu::F4], 0), gpu::State {}) != null, "and a program the shader fits builds");
 }
+
+// ── a decal: a depth bias ──
+
+// The flat colour at the depth each vertex gives: a face that recedes from the eye.
+const SLOPE_V: text = `
+#version 330 core
+layout(location = 0) in vec3 pos;
+layout(std140) uniform Block {{ vec4 color; float z; }};
+void main() {{ gl_Position = vec4(pos, 1.0); }}
+`;
+
+// SPIR-V of SLOPE_V (vertex), written by gpu_vulkan/spirv.py: do not edit.
+const SLOPE_V_SPV: text = `AwIjBwADAQALAAgAHgAAAAAAAAARAAIAAQAAAAsABgABAAAAR0xTTC5zdGQuNDUwAAAAAA4AAwAA
+AAAAAQAAAA8ABwAAAAAABAAAAG1haW4AAAAADQAAABIAAABHAAMACwAAAAIAAABIAAUACwAAAAAA
+AAALAAAAAAAAAEgABQALAAAAAQAAAAsAAAABAAAASAAFAAsAAAACAAAACwAAAAMAAABIAAUACwAA
+AAMAAAALAAAABAAAAEcABAASAAAAHgAAAAAAAABHAAMAGwAAAAIAAABIAAUAGwAAAAAAAAAjAAAA
+AAAAAEgABQAbAAAAAQAAACMAAAAQAAAARwAEAB0AAAAhAAAAAAAAAEcABAAdAAAAIgAAAAAAAAAT
+AAIAAgAAACEAAwADAAAAAgAAABYAAwAGAAAAIAAAABcABAAHAAAABgAAAAQAAAAVAAQACAAAACAA
+AAAAAAAAKwAEAAgAAAAJAAAAAQAAABwABAAKAAAABgAAAAkAAAAeAAYACwAAAAcAAAAGAAAACgAA
+AAoAAAAgAAQADAAAAAMAAAALAAAAOwAEAAwAAAANAAAAAwAAABUABAAOAAAAIAAAAAEAAAArAAQA
+DgAAAA8AAAAAAAAAFwAEABAAAAAGAAAAAwAAACAABAARAAAAAQAAABAAAAA7AAQAEQAAABIAAAAB
+AAAAKwAEAAYAAAAUAAAAAACAPyAABAAZAAAAAwAAAAcAAAAeAAQAGwAAAAcAAAAGAAAAIAAEABwA
+AAACAAAAGwAAADsABAAcAAAAHQAAAAIAAAA2AAUAAgAAAAQAAAAAAAAAAwAAAPgAAgAFAAAAPQAE
+ABAAAAATAAAAEgAAAFEABQAGAAAAFQAAABMAAAAAAAAAUQAFAAYAAAAWAAAAEwAAAAEAAABRAAUA
+BgAAABcAAAATAAAAAgAAAFAABwAHAAAAGAAAABUAAAAWAAAAFwAAABQAAABBAAUAGQAAABoAAAAN
+AAAADwAAAD4AAwAaAAAAGAAAAP0AAQA4AAEA`;
+
+fn sloped() -> gpu::Program {
+  gpu::Program {
+    vertex: [gpu::F3],
+    instance: [],
+    block: [gpu::F4, gpu::F1],
+    textures: 0,
+    sources: [gpu::source("glsl-330", SLOPE_V, FLAT_F), gpu::source("spirv", SLOPE_V_SPV, FLAT_F_SPV)],
+  }
+}
+
+// The rectangle (x0, y0)-(x1, y1) on the wall's plane, whose depth runs from -0.8 at the left
+// edge of the window to 0.8 at its right: steep, as a wall seen at a grazing angle.
+fn on_the_wall(x0: float, y0: float, x1: float, y1: float) -> vector<single> {
+  out: vector<single> = [];
+  for c in [(x0, y0), (x1, y0), (x1, y1), (x0, y0), (x1, y1), (x0, y1)] {
+    out += [c.0 as single, c.1 as single, (-0.8 + 0.8 * (c.0 + 1.0)) as single];
+  }
+  out
+}
+
+// How many pixels of rows `r0` to `r1` and columns `c0` to `c1` are not `colour`.
+fn not_of(c: const vector<u32>, colour: u32, r0: integer, r1: integer, c0: integer, c1: integer) -> integer {
+  n = 0;
+  for y in r0..r1 + 1 { for x in c0..c1 + 1 { if (c[y * 64 + x] ?? 0) != colour { n += 1; } } }
+  n
+}
+
+// The blue wall, a green wall nearer the eye over the left of it (x up to -0.3: columns 0 to
+// 21), and a red decal on the blue wall (x from -0.6 to 0.6, y from -0.5 to 0.5: columns 13 to
+// 50, rows 12 to 35), tested and not written, blended, moved towards the eye by `bias`.
+fn decal_on_a_wall(dev: gpu::Device, bias: integer) -> vector<u32> {
+  solid = dev.pipeline(sloped(), gpu::State { depth: gpu::DEPTH_TEST_WRITE }) ?? return [];
+  decal = dev.pipeline(sloped(), gpu::State { depth: gpu::DEPTH_TEST, blend: gpu::blend(gpu::SRC_ALPHA, gpu::ONE_MINUS_SRC_ALPHA), bias: bias }) ?? return [];
+  wall = dev.buffer(on_the_wall(-1.0, -1.0, 1.0, 1.0));
+  near: vector<single> = [];
+  for c in [(-1.0, -1.0), (-0.3, -1.0), (-0.3, 1.0), (-1.0, -1.0), (-0.3, 1.0), (-1.0, 1.0)] {
+    near += [c.0 as single, c.1 as single, -0.95f];
+  }
+  nearer = dev.buffer(near);
+  sticker = dev.buffer(on_the_wall(-0.6, -0.5, 0.6, 0.5));
+  u = solid.block();
+  dev.begin_window(gpu::CLEAR, 0xFF000000);
+  dev.bind(solid);
+  u.f4(0, 0.0, 0.0, 1.0, 1.0);
+  dev.uniforms(u);
+  dev.vertices(wall);
+  dev.draw(0, 6);
+  u.f4(0, 0.0, 1.0, 0.0, 1.0);
+  dev.uniforms(u);
+  dev.vertices(nearer);
+  dev.draw(0, 6);
+  dev.bind(decal);
+  u.f4(0, 1.0, 0.0, 0.0, 1.0);
+  dev.uniforms(u);
+  dev.vertices(sticker);
+  dev.draw(0, 6);
+  dev.end();
+  c = dev.capture();
+  // with a bias, no pixel of the wall shows through the decal and none of the decal through the
+  // nearer wall; with none, the two fight over the same depth and the wall shows through
+  if bias != 0 {
+    assert(not_of(c, 0xFFFF0000, 13, 34, 23, 49) == 0, "{gpu::backend_name()}: the wall shows through the decal in {not_of(c, 0xFFFF0000, 13, 34, 23, 49)} pixels");
+    assert(not_of(c, 0xFF00FF00, 13, 34, 14, 20) == 0, "{gpu::backend_name()}: the decal shows through the nearer wall in {not_of(c, 0xFF00FF00, 13, 34, 14, 20)} pixels");
+  } else {
+    assert(not_of(c, 0xFFFF0000, 13, 34, 23, 49) > 0, "{gpu::backend_name()}: without a bias the decal hid the wall all the same; the test sees nothing");
+  }
+  c
+}
+
+fn decal_with_a_bias(dev: gpu::Device) -> vector<u32> {
+  decal_on_a_wall(dev, 1)
+}
+
+fn decal_without_one(dev: gpu::Device) -> vector<u32> {
+  decal_on_a_wall(dev, 0)
+}
+
+fn test_a_decal_with_a_bias_lies_on_its_wall() {
+  both("decal", decal_with_a_bias, exact());
+  if !display() { return; }
+  _ = on(gpu_gl::table(), "gl-no-bias", decal_without_one);
+  _ = on(gpu_vulkan::table(), "vk-no-bias", decal_without_one);
+}
