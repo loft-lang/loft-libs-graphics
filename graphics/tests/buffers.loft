@@ -195,3 +195,67 @@ fn test_lines_and_points() {
   assert(at(c, 40, 24) == GREEN && at(c, 42, 26) == GREEN, "the point covers 5 x 5 around it");
   assert(at(c, 43, 24) == BLACK && at(c, 37, 24) == BLACK, "and stops there");
 }
+
+// ── The same pixels drawn on a pass with a material (@PLN223 B1) ──
+
+fn test_an_index_list_draws_what_it_names_on_a_pass() {
+  wo = open_window(64, 48, "b1-indices");
+  if !display() { return; }
+  w = wo ?? return assert(false, "a display is set and no window opened");
+  s = w.shader_of(V_PLAIN, F, [gpu::source("spirv", V_PLAIN_SPV, F_SPV)]) ?? return assert(false, "shader");
+  m = w.upload(points([-1.0, -1.0, 0.0, -1.0, 0.0, 1.0, -1.0, 1.0]), 3);
+  mat = s.material();
+  m.indices(w, [0, 1, 2]);
+  { p = w.pass(BLACK); p.draw_indexed(m, mat); }
+  c = w.capture();
+  assert(at(c, 28, 40) == GREEN, "the triangle 0-1-2 holds the bottom right of the half");
+  assert(at(c, 4, 4) == BLACK, "and not its top left");
+  m.indices(w, [0, 1, 2, 0, 2, 3]);
+  { p = w.pass(BLACK); p.draw_indexed(m, mat); }
+  c = w.capture();
+  assert(at(c, 4, 4) == GREEN, "the second list covers the top left too");
+  assert(at(c, 40, 24) == BLACK, "and nothing right of the middle");
+}
+
+fn test_instances_advance_once_per_copy_on_a_pass() {
+  wo = open_window(64, 48, "b1-instances");
+  if !display() { return; }
+  w = wo ?? return assert(false, "no window");
+  s = w.shader_of(V, F, [gpu::source("spirv", V_SPV, F_SPV)]) ?? return assert(false, "shader");
+  strip = w.upload(points([-1.0, -1.0, -0.5, -1.0, -0.5, 1.0, -1.0, -1.0, -0.5, 1.0, -1.0, 1.0]), 3);
+  ib = w.instances([0.0 as single, 1.0 as single]);
+  strip.instance_attrib(5, 1, 0);
+  mat = s.material();
+  mat.set_float("shifted", 1.0);
+  { p = w.pass(BLACK); p.draw_instanced(strip, mat, ib, 2); }
+  c = w.capture();
+  got = [at(c, 8, 24), at(c, 24, 24), at(c, 40, 24), at(c, 56, 24)];
+  assert(got == [GREEN, BLACK, GREEN, BLACK], "copies at dx 0 and 1: {got}");
+  ib.update([0.5 as single, 1.5 as single]);
+  { p = w.pass(BLACK); p.draw_instanced(strip, mat, ib, 2); }
+  c = w.capture();
+  got = [at(c, 8, 24), at(c, 24, 24), at(c, 40, 24), at(c, 56, 24)];
+  assert(got == [BLACK, GREEN, BLACK, GREEN], "copies at dx 0.5 and 1.5: {got}");
+}
+
+fn test_lines_and_points_on_a_pass() {
+  wo = open_window(64, 48, "b1-modes");
+  if !display() { return; }
+  w = wo ?? return assert(false, "no window");
+  s = w.shader_of(V_PLAIN, F, [gpu::source("spirv", V_PLAIN_SPV, F_SPV)]) ?? return assert(false, "shader");
+  line = w.upload(points([-0.484375, -1.0, -0.484375, 1.0]), 3);
+  lines = s.material();
+  lines.primitive = Primitive::Lines;
+  { p = w.pass(BLACK); p.draw(line, lines); }
+  c = w.capture();
+  assert(at(c, 16, 24) == GREEN, "the line lies in column 16");
+  assert(at(c, 14, 24) == BLACK && at(c, 18, 24) == BLACK, "and only there");
+  dot = w.upload(points([0.265625, -0.0208333333]), 3);
+  dots = s.material();
+  dots.primitive = Primitive::Points;
+  dots.set_float("point", 5.0);
+  { p = w.pass(BLACK); p.draw(dot, dots); }
+  c = w.capture();
+  assert(at(c, 40, 24) == GREEN && at(c, 42, 26) == GREEN, "the point covers 5 x 5 around it");
+  assert(at(c, 43, 24) == BLACK && at(c, 37, 24) == BLACK, "and stops there");
+}

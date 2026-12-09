@@ -185,3 +185,95 @@ fn test_enabled_answers_the_switches() {
   w.close();
   assert(!w.enabled(GL_BLEND), "a closed window answers false");
 }
+
+// ── The same pixels drawn on a pass with a material (@PLN223 B1) ──
+//
+// Each test above, its render state in the material instead of the window's switches.
+
+fn test_blend_on_a_pass() {
+  wo = open_window(64, 48, "b1-blend");
+  if !display() { return; }
+  w = wo ?? return assert(false, "a display is set and no window opened");
+  s = w.shader_of(VERTEX, FRAGMENT, [gpu::source("spirv", VERTEX_SPV, FRAGMENT_SPV)]) ?? return assert(false, "shader");
+  q = w.upload(quad(false), 3);
+  over = s.material();
+  over.blend = Blend::Alpha;
+  over.set_vec4("color", 1.0, 0.0, 0.0, 0.6);
+  { p = w.pass(BLUE); p.draw(q, over); }
+  got = pixel(w, 16, 24);
+  assert(got == rgba(153, 0, 102, 255), "blended {got:x}");
+  plain = s.material();
+  plain.set_vec4("color", 1.0, 0.0, 0.0, 0.6);
+  { p = w.pass(BLUE); p.draw(q, plain); }
+  got = pixel(w, 16, 24);
+  assert(got == RED, "unblended {got:x}");
+}
+
+fn test_scissor_and_viewport_on_a_pass() {
+  wo = open_window(64, 48, "b1-rects");
+  if !display() { return; }
+  w = wo ?? return assert(false, "no window");
+  s = w.shader_of(VERTEX, FRAGMENT, [gpu::source("spirv", VERTEX_SPV, FRAGMENT_SPV)]) ?? return assert(false, "shader");
+  q = w.upload(quad(false), 3);
+  m = s.material();
+  m.set_vec4("color", 0.0, 1.0, 0.0, 1.0);
+  {
+    p = w.pass(BLUE);
+    p.scissor(0, 0, 32, 48);
+    p.draw(q, m);
+  }
+  assert(pixel(w, 31, 24) == GREEN, "scissored: column 31 drawn");
+  assert(pixel(w, 32, 24) == BLUE, "scissored: column 32 not");
+  {
+    p = w.pass(BLUE);
+    p.viewport(32, 0, 32, 48);
+    p.draw(q, m);
+  }
+  assert(pixel(w, 31, 24) == BLUE, "viewport: column 31 not drawn");
+  assert(pixel(w, 32, 24) == GREEN, "viewport: column 32 drawn");
+  // a clear inside a scissor clears only there
+  {
+    p = w.pass(BLUE);
+    p.scissor(0, 0, 32, 48);
+    p.clear(GREEN);
+  }
+  assert(pixel(w, 31, 24) == GREEN && pixel(w, 32, 24) == BLUE, "a scissored clear: {pixel(w, 31, 24):x} {pixel(w, 32, 24):x}");
+}
+
+fn test_cull_on_a_pass() {
+  wo = open_window(64, 48, "b1-cull");
+  if !display() { return; }
+  w = wo ?? return assert(false, "no window");
+  s = w.shader_of(VERTEX, FRAGMENT, [gpu::source("spirv", VERTEX_SPV, FRAGMENT_SPV)]) ?? return assert(false, "shader");
+  back = w.upload(quad(true), 3);
+  m = s.material();
+  m.set_vec4("color", 0.0, 1.0, 0.0, 1.0);
+  m.cull = Cull::Back;
+  { p = w.pass(BLUE); p.draw(back, m); }
+  assert(pixel(w, 16, 24) == BLUE, "a clockwise quad is culled with the back faces");
+  m.cull = Cull::Front;
+  { p = w.pass_keep(); p.draw(back, m); }
+  assert(pixel(w, 16, 24) == GREEN, "and drawn when the front faces are culled");
+}
+
+fn test_depth_write_on_a_pass() {
+  wo = open_window(64, 48, "b1-depth");
+  if !display() { return; }
+  w = wo ?? return assert(false, "no window");
+  s = w.shader_of(VERTEX, FRAGMENT, [gpu::source("spirv", VERTEX_SPV, FRAGMENT_SPV)]) ?? return assert(false, "shader");
+  q = w.upload(quad(false), 3);
+  near = s.material();
+  near.set_float("z", 0.0);
+  near.set_vec4("color", 0.0, 1.0, 0.0, 1.0);
+  far = s.material();
+  far.set_float("z", 0.5);
+  far.set_vec4("color", 1.0, 0.0, 0.0, 1.0);
+  near.depth = Depth::Test;
+  far.depth = Depth::Test;
+  { p = w.pass(BLUE); p.draw(q, near); p.draw(q, far); }
+  assert(pixel(w, 16, 24) == RED, "the near quad wrote no depth: the far one shows");
+  near.depth = Depth::TestWrite;
+  far.depth = Depth::TestWrite;
+  { p = w.pass(BLUE); p.draw(q, near); p.draw(q, far); }
+  assert(pixel(w, 16, 24) == GREEN, "with depth writes the near quad wins");
+}

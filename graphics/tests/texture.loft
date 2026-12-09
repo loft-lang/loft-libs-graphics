@@ -239,3 +239,66 @@ fn test_a_png_becomes_a_texture() {
   assert(at(c, 48, 16) == 0xFF0000FF, "the transparent texel is not drawn: {at(c, 48, 16):x}");
   assert(!w.load_texture("no-such.png"), "a missing file is null");
 }
+
+// ── The same pixels drawn on a pass with a material (@PLN223 B1) ──
+
+fn test_a_canvas_becomes_a_texture_on_a_pass() {
+  wo = open_window(64, 48, "b1-texture");
+  if !display() { return; }
+  w = wo ?? return assert(false, "a display is set and no window opened");
+  show = w.shader_of(SHOW_V, SHOW_F, [gpu::source("spirv", SHOW_V_SPV, SHOW_F_SPV)]) ?? return assert(false, "shader");
+  img = canvas(2, 2, 0);
+  img.set_pixel(0, 0, RED);
+  img.set_pixel(1, 0, GREEN);
+  img.set_pixel(0, 1, BLUE);
+  img.set_pixel(1, 1, WHITE);
+  t = w.texture_from(img);
+  t.filter(true);
+  m = show.material();
+  m.texture("image", t);
+  q = w.quad();
+  { p = w.pass(0xFF000000); p.draw(q, m); }
+  c = w.capture();
+  assert(at(c, 16, 36) == RED, "canvas (0, 0) is the bottom left: {at(c, 16, 36):x}");
+  assert(at(c, 48, 36) == GREEN, "canvas (1, 0) the bottom right: {at(c, 48, 36):x}");
+  assert(at(c, 16, 12) == BLUE, "canvas (0, 1) the top left: {at(c, 16, 12):x}");
+  assert(at(c, 48, 12) == WHITE, "canvas (1, 1) the top right: {at(c, 48, 12):x}");
+}
+
+fn test_draws_into_a_framebuffer_on_a_pass() {
+  wo = open_window(64, 48, "b1-framebuffer");
+  if !display() { return; }
+  w = wo ?? return assert(false, "no window");
+  show = w.shader_of(SHOW_V, SHOW_F, [gpu::source("spirv", SHOW_V_SPV, SHOW_F_SPV)]) ?? return assert(false, "show shader");
+  flat = w.shader_of(FLAT_V, FLAT_F, [gpu::source("spirv", FLAT_V_SPV, FLAT_F_SPV)]) ?? return assert(false, "flat shader");
+  half = w.upload(left_half(), 3);
+  colour = w.texture(32, 32);
+  depth = w.depth_texture(32, 32);
+  target = w.framebuffer_with_depth(colour, depth);
+  green = flat.material();
+  green.set_vec4("color", 0.0, 1.0, 0.0, 1.0);
+  { p = w.pass_into(target, RED); p.draw(half, green); }
+  colour.filter(true);
+  shown = show.material();
+  shown.texture("image", colour);
+  q = w.quad();
+  { p = w.pass(BLUE); p.draw(q, shown); }
+  c = w.capture();
+  assert(at(c, 31, 24) == GREEN, "the left half was drawn green: {at(c, 31, 24):x}");
+  assert(at(c, 32, 24) == RED, "the right half kept the target's clear: {at(c, 32, 24):x}");
+}
+
+// A pass into a depth-only framebuffer leaves the window as it was; the next pass draws into it.
+fn test_the_window_is_the_target_again_on_a_pass() {
+  wo = open_window(64, 48, "b1-target");
+  if !display() { return; }
+  w = wo ?? return assert(false, "no window");
+  {
+    depth = w.depth_texture(16, 16);
+    only_depth = w.depth_framebuffer(depth);
+    { p = w.pass_into(only_depth, RED); }
+  }
+  { p = w.pass(GREEN); }
+  c = w.capture();
+  assert(at(c, 32, 24) == GREEN, "the window is drawn into again: {at(c, 32, 24):x}");
+}

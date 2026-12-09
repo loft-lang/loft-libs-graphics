@@ -130,3 +130,33 @@ fn test_resources_outliving_their_window() {
     w.close();
   }
 }
+
+// The same square drawn on a pass with a material (@PLN223 B1): the values are the material's,
+// and a second material of the shader keeps its own.
+fn test_a_square_takes_its_uniforms_on_a_pass() {
+  wo = open_window(64, 48, "b1-shader");
+  if !display() { return; }
+  w = wo ?? return assert(false, "a display is set and no window opened");
+  s = w.shader_of(VERTEX, FRAGMENT, [gpu::source("spirv", VERTEX_SPV, FRAGMENT_SPV)]) ?? return assert(false, "the shader compiles");
+  m = w.upload(square(), 6);
+  mat = s.material();
+  mat.set_mat4("model", shift_left());
+  mat.set_vec3("color", 0.4, 0.8, 1.2);
+  mat.set_float("k", 0.5);
+  mat.set_int("mode", 2);
+  mat.set_float("unused", 9.0);
+  other = s.material();
+  other.set_mat4("model", shift_left());
+  { p = w.pass(rgba(10, 20, 30, 255)); p.draw(m, mat); }
+  c = w.capture();
+  assert((c.data[24 * 64 + 16] ?? -1) == rgba(51, 102, 153, 255), "inside {(c.data[24 * 64 + 16] ?? -1):x}");
+  assert((c.data[24 * 64 + 48] ?? -1) == rgba(10, 20, 30, 255), "right");
+  assert((c.data[24 * 64 + 31] ?? -1) == rgba(51, 102, 153, 255), "column 31");
+  assert((c.data[24 * 64 + 32] ?? -1) == rgba(10, 20, 30, 255), "column 32");
+  assert((c.data[12 * 64 + 16] ?? -1) == rgba(51, 102, 153, 255), "row 12");
+  assert((c.data[11 * 64 + 16] ?? -1) == rgba(10, 20, 30, 255), "row 11");
+  // `other` set no `mode`: its square is the shader's red
+  { p = w.pass(rgba(10, 20, 30, 255)); p.draw(m, other); }
+  c = w.capture();
+  assert((c.data[24 * 64 + 16] ?? -1) == rgba(255, 0, 0, 255), "a second material keeps its own values: {(c.data[24 * 64 + 16] ?? -1):x}");
+}

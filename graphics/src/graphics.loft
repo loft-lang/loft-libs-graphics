@@ -33,7 +33,7 @@
 // `gpu`'s pipelines and passes, and `stage` is the retained scene that drives
 // either half.
 
-use mesh3d::*;
+use mesh3d;
 use glb::*;
 use imaging;
 use gpu;
@@ -1232,17 +1232,28 @@ pub fn clear(self: Window, color: u32) {
   // target that writes its colour and the far depth without a test, which is what a clear
   // does there.
   self.ready();
+  wipe_into(self, self.into, self.into_w, self.into_h, color);
+  if self.kept.framed {
+    self.dev.viewport(self.kept.frame_x, self.kept.frame_y, self.kept.frame_w, self.kept.frame_h);
+  } else {
+    self.dev.viewport(0, 0, self.dev.width(), self.dev.height());
+  }
+}
+
+// A clear inside a pass: a quad over the whole target (`width` x `height`, of kind `into`) that
+// writes `color` and the far depth without a test.  It leaves the viewport on the whole target.
+fn wipe_into(self: Window, into: integer, width: integer, height: integer, color: u32) {
   if len(self.wipe_quad) == 0 {
     self.wipe_quad += [self.dev.buffer([-1.0f, -1.0f, 0.0f, 1.0f, -1.0f, 0.0f, 1.0f, 1.0f, 0.0f, -1.0f, -1.0f, 0.0f, 1.0f, 1.0f, 0.0f, -1.0f, 1.0f, 0.0f])];
   }
   found = -1;
-  for wipe in self.wipes { if wipe.into == self.into { found = wipe#index; } }
+  for wipe in self.wipes { if wipe.into == into { found = wipe#index; } }
   if found < 0 {
     prog = gpu::Program { vertex: [gpu::F3], instance: [], block: [gpu::F4], textures: 0, sources: [gpu::source("glsl-330", WIPE_VERT, WIPE_FRAG), gpu::source("spirv", WIPE_VERT_SPV, WIPE_FRAG_SPV), gpu::source("record", "", "")] };
-    depth = if self.into == gpu::INTO_COLOUR { gpu::DEPTH_OFF } else { gpu::DEPTH_WRITE };
-    made = self.dev.pipeline(prog, gpu::State { depth: depth, into: self.into }) ?? return;
+    depth = if into == gpu::INTO_COLOUR { gpu::DEPTH_OFF } else { gpu::DEPTH_WRITE };
+    made = self.dev.pipeline(prog, gpu::State { depth: depth, into: into }) ?? return;
     found = len(self.wipes);
-    self.wipes += [Wipe { into: self.into, pipe: made }];
+    self.wipes += [Wipe { into: into, pipe: made }];
   }
   wipe = &self.wipes[found];
   quad = &self.wipe_quad[0];
@@ -1250,16 +1261,11 @@ pub fn clear(self: Window, color: u32) {
   u = wipe.pipe.block();
   u.f4(0, color_r(color) as float / 255.0, color_g(color) as float / 255.0, color_b(color) as float / 255.0, ((color >> 24) & 255) as float / 255.0);
   // a clear covers the target whatever the viewport says
-  self.dev.viewport(0, 0, self.into_w, self.into_h);
+  self.dev.viewport(0, 0, width, height);
   self.dev.bind(wipe.pipe);
   self.dev.uniforms(u);
   self.dev.vertices(quad);
   self.dev.draw(0, 6);
-  if self.kept.framed {
-    self.dev.viewport(self.kept.frame_x, self.kept.frame_y, self.kept.frame_w, self.kept.frame_h);
-  } else {
-    self.dev.viewport(0, 0, self.dev.width(), self.dev.height());
-  }
 }
 
 // Show the frame drawn.
@@ -1370,8 +1376,13 @@ pub struct Shader {
   made: vector<Made>,
 }
 
+// A pipeline and what it was made for, in numbers: the render state (`key_of`), the mesh's
+// layout and its per-copy inputs (`GpuMesh.layout`, `GpuMesh.copies`).  Finding one compares
+// three numbers; nothing is built per draw.
 struct Made {
-  key: text,
+  state: integer,
+  layout: i64,
+  copies: i64,
   pipe: gpu::Pipeline,
 }
 
@@ -1411,7 +1422,7 @@ pub fn shader_of(self: Window, vertex: text, fragment: text, sources: const vect
   first = self.dev.pipeline(prog, state) ?? return null;
   Shader {
     block: first.block(),
-    made: [Made { key: "seed", pipe: first }],
+    made: [Made { state: -1, layout: 0, copies: 0, pipe: first }],
     vertex: r.vertex,
     fragment: r.fragment,
     uniforms: r.uniforms,
@@ -1482,6 +1493,16 @@ pub struct GpuMesh {
   vertices: integer,
   // What `instance_attrib` declared: location, components and offset, three numbers each.
   per_copy: vector<integer>,
+  // The vertex inputs and the per-copy inputs as numbers, for finding a pipeline (`Made`).
+  layout: i64,
+  copies: i64,
+}
+
+// The inputs of a vertex as one number: three bits an input (a program takes at most 16).
+fn layout_of(inputs: const vector<integer>) -> i64 {
+  key: i64 = 0;
+  for n in inputs { key = key * 8 + n as i64; }
+  key
 }
 
 // Upload `data` as a mesh of `len(data) / stride` vertices.
@@ -1492,6 +1513,8 @@ pub fn upload(self: Window, data: const vector<single>, stride: integer) -> GpuM
     inputs: inputs_of(stride),
     vertices: if stride > 0 { (len(data) / stride) ?? 0 } else { 0 },
     per_copy: [],
+    layout: layout_of(inputs_of(stride)),
+    copies: 0,
   }
 }
 
@@ -1504,6 +1527,8 @@ pub fn quad(self: Window) -> GpuMesh {
     inputs: [gpu::F2, gpu::F2],
     vertices: 6,
     per_copy: [],
+    layout: layout_of([gpu::F2, gpu::F2]),
+    copies: 0,
   }
 }
 
@@ -1524,7 +1549,17 @@ pub fn indices(self: GpuMesh, w: Window, list: const vector<integer>) {
 // `location` takes `components` floats, `offset` floats into the record.  Declare every input of
 // the record, then draw with `draw_instanced`.
 pub fn instance_attrib(self: GpuMesh, location: integer, components: integer, offset: integer) {
+  if len(self.per_copy) >= 3 * 8 {
+    eprintln("graphics: a mesh takes at most 8 per-copy inputs; the one at location {location} is ignored");
+    return;
+  }
   self.per_copy += [location, components, offset];
+  // seven bits an input, in the order of the offsets: a location under 16 and 1 to 4 floats
+  kinds: vector<integer> = [];
+  moves: vector<integer> = [];
+  copies_of(self, kinds, moves);
+  self.copies = 0;
+  for k in kinds { self.copies = self.copies * 128 + ((moves[2 * k#index] ?? 0) * 8 + k) as i64; }
 }
 
 // Floats read once per drawn copy.
@@ -1609,41 +1644,288 @@ fn drawn(
   t1: const Texture?
 ) {
   state = state_of(w.kept, mode, w.into, over);
-  kinds: vector<integer> = [];
-  moves: vector<integer> = [];
-  if records != null { copies_of(mesh, kinds, moves); }
-  key = "{key_of(state)}/{mesh.inputs}/{kinds}{moves}";
-  found = -1;
-  for m in shader.made { if m.key == key { found = m#index; } }
-  if found < 0 {
-    prog = gpu::Program {
-      vertex: mesh.inputs,
-      instance: kinds,
-      block: block_of(shader.uniforms),
-      textures: samplers_of(shader.uniforms),
-      sources: sources_of(with_locations(shader.vertex, moves), shader.fragment, shader.others),
-    };
-    pipe = w.dev.pipeline(prog, state) ?? return;
-    found = len(shader.made);
-    shader.made += [Made { key: key, pipe: pipe }];
-  }
-  made = shader.made[found] ?? return;
+  found = pipe_of(mesh, w.dev, shader, state, records != null);
+  if found < 0 { return; }
   w.ready();
-  w.dev.bind(made.pipe);
-  if len(block_of(shader.uniforms)) > 0 { w.dev.uniforms(shader.block); }
+  bind_with(w.dev, shader, found, shader.block);
   if t0 != null { w.dev.sample(0, t0.t); }
   if t1 != null { w.dev.sample(1, t1.t); }
-  w.dev.vertices(mesh.buffer);
-  if records != null { w.dev.instances(records.buffer, first); }
+  run_mesh(w.dev, mesh, indexed, records, first, copies);
+}
+
+// The pipeline of `shader` for `state`, this mesh's layout and, with `per_copy`, the inputs
+// `instance_attrib` declared: its place in `shader.made`, made the first time it is needed; -1
+// when the backend makes none.  Both ways of drawing come here (`drawn`, `Pass.draw`).
+fn pipe_of(mesh: const GpuMesh, dev: gpu::Device, shader: Shader, state: const gpu::State, per_copy: boolean) -> integer {
+  state_key = key_of(state);
+  copies: i64 = if per_copy { mesh.copies } else { 0 };
+  for m in shader.made {
+    if m.state == state_key && m.layout == mesh.layout && m.copies == copies { return m#index; }
+  }
+  kinds: vector<integer> = [];
+  moves: vector<integer> = [];
+  if per_copy { copies_of(mesh, kinds, moves); }
+  prog = gpu::Program {
+    vertex: mesh.inputs,
+    instance: kinds,
+    block: block_of(shader.uniforms),
+    textures: samplers_of(shader.uniforms),
+    sources: sources_of(with_locations(shader.vertex, moves), shader.fragment, shader.others),
+  };
+  pipe = dev.pipeline(prog, state) ?? return -1;
+  shader.made += [Made { state: state_key, layout: mesh.layout, copies: copies, pipe: pipe }];
+  len(shader.made) - 1
+}
+
+// Bind pipeline `found` of `shader` in the open pass, with the uniform values of `block`.
+fn bind_with(dev: gpu::Device, shader: const Shader, found: integer, block: const gpu::Block) {
+  made = shader.made[found] ?? return;
+  dev.bind(made.pipe);
+  if len(block_of(shader.uniforms)) > 0 { dev.uniforms(block); }
+}
+
+// The mesh's vertices, its per-copy records and its order, and the draw itself.
+fn run_mesh(dev: gpu::Device, mesh: const GpuMesh, indexed: boolean, records: const InstanceBuffer?, first: integer, copies: integer) {
+  dev.vertices(mesh.buffer);
+  if records != null { dev.instances(records.buffer, first); }
   if indexed {
     order = mesh.order[0] ?? return;
-    w.dev.indices(order);
-    w.dev.draw_indexed(order.count());
+    dev.indices(order);
+    dev.draw_indexed(order.count());
   } else if records != null {
-    w.dev.draw_copies(mesh.vertices, copies);
+    dev.draw_copies(mesh.vertices, copies);
   } else {
-    w.dev.draw(0, mesh.vertices);
+    dev.draw(0, mesh.vertices);
   }
+}
+
+// --- Materials and passes: a draw is `pass.draw(mesh, material)` ---
+//
+//   world = shader.material();                 // its own values, depth and blend
+//   world.texture("uAtlas", atlas);
+//   world.set_mat4("uMVP", mvp);
+//   { scene = w.pass(SKY); scene.draw(mesh, world); }    // the pass ends with its block
+//   { hud = w.pass_keep(); hud.draw(quad, overlay); }
+//   w.present();
+//
+// Everything a draw depends on is in the pass it is drawn in and its two arguments: a material
+// holds its shader, the values of the shader's uniforms, its textures by sampler name, and how it
+// tests and writes depth, blends, culls and which shape its vertices make.  The window's own
+// switches (`enable`, `blend`, `cull`, `depth_write`) are not read by these draws.
+
+// How a material's draws test and write the depth: not at all, test only, test and write (a
+// window's start), or write without a test.
+pub enum Depth { Off, Test, TestWrite, Write }
+
+// How a material's draws combine with the frame: replace it, over it by the source's alpha, or by
+// two `BLEND_*` factors.
+pub enum Blend {
+  Off,
+  Alpha,
+  Factors { source: integer, destination: integer },
+}
+
+// Which faces a material's draws drop: none, the back (counter-clockwise is the front), the front.
+pub enum Cull { Off, Back, Front }
+
+// What a material's vertices make: triangles, lines or points.
+pub enum Primitive { Triangles, Lines, Points }
+
+// A shader with its own values for its uniforms, its textures by sampler name, and its render
+// state.  Two materials of one shader share its pipelines and nothing else.
+pub struct Material {
+  shader: reference<Shader>,
+  block: gpu::Block,
+  textures: vector<Bound>,
+  pub depth: Depth,
+  pub blend: Blend,
+  pub cull: Cull,
+  pub primitive: Primitive,
+}
+
+// A texture a material samples, at the slot of the sampler that names it.
+struct Bound {
+  at: integer,
+  t: reference<Texture>,
+}
+
+// A material of this shader: no uniform set, no texture, depth tested and written, no blending,
+// no culling, triangles.
+pub fn material(self: Shader) -> Material {
+  Material {
+    shader: self,
+    block: self.block,
+    textures: [],
+    depth: Depth::TestWrite,
+    blend: Blend::Off,
+    cull: Cull::Off,
+    primitive: Primitive::Triangles,
+  }
+}
+
+/// Set a `float` uniform of this material; a name its shader does not declare is ignored.
+pub fn set_float(self: Material, name: text, v: float) {
+  put_floats(self.block, self.shader.uniforms, name, [v]);
+}
+
+/// Set a `vec2` uniform of this material.
+pub fn set_vec2(self: Material, name: text, x: float, y: float) {
+  put_floats(self.block, self.shader.uniforms, name, [x, y]);
+}
+
+/// Set a `vec3` uniform of this material.
+pub fn set_vec3(self: Material, name: text, x: float, y: float, z: float) {
+  put_floats(self.block, self.shader.uniforms, name, [x, y, z]);
+}
+
+/// Set a `vec4` uniform of this material.
+pub fn set_vec4(self: Material, name: text, x: float, y: float, z: float, w: float) {
+  put_floats(self.block, self.shader.uniforms, name, [x, y, z, w]);
+}
+
+/// Set a column-major `mat4` uniform of this material from the first 16 floats of `m`.
+pub fn set_mat4(self: Material, name: text, m: const vector<float>) {
+  if len(m) >= 16 { put_floats(self.block, self.shader.uniforms, name, m[0..16]); }
+}
+
+/// Set an `int` uniform of this material (a sampler takes a texture instead: `texture`).
+pub fn set_int(self: Material, name: text, v: integer) {
+  units: vector<integer> = [];
+  put_int(self.block, self.shader.uniforms, units, name, v);
+}
+
+// The texture the sampler `sampler` of the shader reads.  A name the shader declares as no
+// sampler is ignored.  The texture must last as long as the material.
+pub fn texture(self: Material, sampler: text, t: Texture) {
+  for u in self.shader.uniforms {
+    if u.name == sampler && u.floats == 0 {
+      for b in self.textures {
+        if b.at == u.at {
+          b.t = t;
+          return;
+        }
+      }
+      self.textures += [Bound { at: u.at, t: t }];
+      return;
+    }
+  }
+}
+
+// The pipeline state of a material's draws into a target of kind `into`.
+fn state_for(self: const Material, into: integer) -> gpu::State {
+  gpu::State {
+    shape: match self.primitive { Lines => gpu::LINES, Points => gpu::POINTS, _ => gpu::TRIANGLES },
+    depth: match self.depth { Depth::Off => gpu::DEPTH_OFF, Test => gpu::DEPTH_TEST, TestWrite => gpu::DEPTH_TEST_WRITE, Write => gpu::DEPTH_WRITE },
+    blend: match self.blend {
+      Alpha => gpu::blend(BLEND_SRC_ALPHA, BLEND_ONE_MINUS_SRC_ALPHA),
+      Factors { source, destination } => gpu::blend(source, destination),
+      _ => gpu::BLEND_OFF
+    },
+    cull: match self.cull { Back => gpu::CULL_BACK, Front => gpu::CULL_FRONT, _ => gpu::CULL_NONE },
+    into: into,
+  }
+}
+
+// Drawing into the window or a framebuffer, from `w.pass(colour)`, `w.pass_keep()` or
+// `w.pass_into(target, colour)` until the value ends: the pass ends with it.  A second pass, a
+// `present` or one of the window's own draws while it lasts is refused, as `refusals` says.
+pub struct Pass {
+  win: reference<Window>,
+  into: integer,
+  width: integer,
+  height: integer,
+}
+
+fn OpDrop(self: Pass) {
+  self.win.dev.end();
+}
+
+// A pass into the window, cleared to `colour` (0xAARRGGBB) and the far depth.
+pub fn pass(self: Window, colour: u32) -> Pass {
+  self.passing(null, gpu::INTO_WINDOW, self.dev.width(), self.dev.height(), gpu::CLEAR, colour)
+}
+
+// A pass into the window that keeps what it holds.
+pub fn pass_keep(self: Window) -> Pass {
+  self.passing(null, gpu::INTO_WINDOW, self.dev.width(), self.dev.height(), gpu::KEEP, 0)
+}
+
+// A pass into `target`, cleared to `colour` and the far depth.
+pub fn pass_into(self: Window, target: const Framebuffer, colour: u32) -> Pass {
+  self.passing(target.target, target.into, target.w, target.h, gpu::CLEAR, colour)
+}
+
+// A pass into `target` that keeps what it holds.
+pub fn pass_into_keep(self: Window, target: const Framebuffer) -> Pass {
+  self.passing(target.target, target.into, target.w, target.h, gpu::KEEP, 0)
+}
+
+// What the window drew its own way is finished first; then the pass begins, on the whole
+// target.
+fn passing(self: Window, target: const gpu::Target?, into: integer, width: integer, height: integer, load: integer, colour: u32) -> Pass {
+  self.settled();
+  if target == null {
+    self.dev.begin_window(load, colour);
+  } else {
+    self.dev.begin(target, load, colour);
+  }
+  Pass { win: self, into: into, width: width, height: height }
+}
+
+// Draw every vertex of `mesh` with `m`.
+pub fn draw(self: Pass, mesh: const GpuMesh, m: Material) {
+  self.drawn_with(mesh, m, false, null, 0, 0);
+}
+
+// Draw through the list `indices` gave.
+pub fn draw_indexed(self: Pass, mesh: const GpuMesh, m: Material) {
+  self.drawn_with(mesh, m, true, null, 0, 0);
+}
+
+// Draw `mesh` `copies` times, each copy reading its record of `records` from float `first` on,
+// by the inputs `instance_attrib` declared.
+pub fn draw_instanced(self: Pass, mesh: const GpuMesh, m: Material, records: const InstanceBuffer, copies: integer, first: integer = 0) {
+  self.drawn_with(mesh, m, false, records, first, copies);
+}
+
+// Draw every group of `set` with `m`.
+pub fn draw_all(self: Pass, set: const GroupMeshes, m: Material) {
+  for g in set.meshes { self.drawn_with(g, m, false, null, 0, 0); }
+}
+
+fn drawn_with(self: Pass, mesh: const GpuMesh, m: Material, indexed: boolean, records: const InstanceBuffer?, first: integer, copies: integer) {
+  dev = self.win.dev;
+  found = pipe_of(mesh, dev, m.shader, m.state_for(self.into), records != null);
+  if found < 0 { return; }
+  bind_with(dev, m.shader, found, m.block);
+  for b in m.textures { dev.sample(b.at, b.t.t); }
+  run_mesh(dev, mesh, indexed, records, first, copies);
+}
+
+// The rectangle draws map onto, origin bottom-left, until the pass ends.
+pub fn viewport(self: Pass, x: integer, y: integer, width: integer, height: integer) {
+  self.win.dev.viewport(x, y, width, height);
+}
+
+// Clip draws to a rectangle, origin bottom-left, until `no_scissor` or the pass ends.
+pub fn scissor(self: Pass, x: integer, y: integer, width: integer, height: integer) {
+  self.win.dev.scissor(x, y, width, height);
+}
+
+// Draw on the whole target again.
+pub fn no_scissor(self: Pass) {
+  self.win.dev.no_scissor();
+}
+
+// Clear the pass's target to `colour` and the far depth — inside the scissor while one is set.
+// The viewport is the whole target after it.
+pub fn clear(self: Pass, colour: u32) {
+  wipe_into(self.win, self.into, self.width, self.height, colour);
+}
+
+// Show the frame drawn: no pass may be open.
+pub fn present(self: Window) {
+  self.swap();
 }
 
 // --- Textures and framebuffers: images on the GPU, and drawing into them ---
