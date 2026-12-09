@@ -22,7 +22,7 @@
 // backend can drop the work as unused.
 use brush::*;
 use drawing::*;
-use graphics::*;
+use canvas::*;
 use noise::*;
 use raster::*;
 
@@ -84,7 +84,7 @@ fn fnv_fronds(fs: const vector<drawing::Frond>) -> integer {
 }
 
 /// How many pixels of the canvas carry `ink` — the work a fill actually did.
-fn count_ink(cv: const graphics::Canvas, ink: u32) -> integer {
+fn count_ink(cv: const canvas::Canvas, ink: u32) -> integer {
   ci_n = 0;
   for i in 0..(cv.width * cv.height) { if cv.data[i]? == ink { ci_n += 1; } }
   ci_n
@@ -182,9 +182,9 @@ fn hair() -> brush::Brush {
 fn lock_style(w: float, tips: integer, seed: integer) -> brush::LockStyle {
   brush::LockStyle { w0: 6.0, w: w, swell: 0.3, body: 0.8, tips: tips, tipvar: 0.35,
                      spread: 8.0, seed: seed, period: 144.0,
-                     dark: graphics::rgba(60, 40, 20, 255),
-                     base: graphics::rgba(120, 80, 40, 255),
-                     lit: graphics::rgba(167, 141, 115, 255),
+                     dark: canvas::rgba(60, 40, 20, 255),
+                     base: canvas::rgba(120, 80, 40, 255),
+                     lit: canvas::rgba(167, 141, 115, 255),
                      lx: -0.5, ly: -0.8, lz: 0.6, alpha: 1.0, flip: false }
 }
 
@@ -237,7 +237,7 @@ fn bench_composite(n: integer) -> Row {
   cm_xs: vector<float> = [18.0, 342.0];
   cm_ys: vector<float> = [90.0, 90.0];
   cm_lay = brush::lock_layer(cm_xs, cm_ys, 360, 180, cm_br, cm_st);
-  cm_cv = graphics::canvas(360, 180, graphics::rgba(128, 128, 128, 255));
+  cm_cv = canvas::canvas(360, 180, canvas::rgba(128, 128, 128, 255));
   cm_t0 = ticks();
   cm_sink = 0;
   for _r in 0..n {
@@ -245,7 +245,7 @@ fn bench_composite(n: integer) -> Row {
     cm_sink += cm_cv.get_pixel(100, 90) & 255;
   }
   cm_us = ticks() - cm_t0;
-  cm_one = graphics::canvas(360, 180, graphics::rgba(128, 128, 128, 255));
+  cm_one = canvas::canvas(360, 180, canvas::rgba(128, 128, 128, 255));
   brush::composite_layer(cm_one, cm_lay);
   Row { name: "composite", iters: n, us: cm_us, px: cm_lay.lw * cm_lay.lh,
         hash: fnv32(FNV_OFFSET, cm_one.data), sink: cm_sink }
@@ -274,8 +274,8 @@ fn pentagram_px() -> vector<raster::Pt> {
 }
 
 fn bench_fill(n: integer, name: text, pts: const vector<raster::Pt>) -> Row {
-  bp_ink = graphics::rgba(200, 40, 40, 255);
-  bp_cv = graphics::canvas(256, 256, 0);
+  bp_ink = canvas::rgba(200, 40, 40, 255);
+  bp_cv = canvas::canvas(256, 256, 0);
   bp_t0 = ticks();
   bp_sink = 0;
   for _r in 0..n {
@@ -288,8 +288,8 @@ fn bench_fill(n: integer, name: text, pts: const vector<raster::Pt>) -> Row {
 }
 
 fn bench_wide_line(n: integer) -> Row {
-  wl_ink = graphics::rgba(200, 40, 40, 255);
-  wl_cv = graphics::canvas(256, 256, 0);
+  wl_ink = canvas::rgba(200, 40, 40, 255);
+  wl_cv = canvas::canvas(256, 256, 0);
   wl_t0 = ticks();
   wl_sink = 0;
   for _r in 0..n {
@@ -362,10 +362,10 @@ fn bench_render(n: integer, name: text, src: text) -> Row {
 }
 
 fn bench_resize(n: integer) -> Row {
-  rz_cv = graphics::canvas(768, 768, 0);
+  rz_cv = canvas::canvas(768, 768, 0);
   for y in 0..768 {
     for x in 0..768 {
-      rz_cv.set_pixel(x, y, graphics::rgba(x & 255, y & 255, (x ^ y) & 255, 255));
+      rz_cv.set_pixel(x, y, canvas::rgba(x & 255, y & 255, (x ^ y) & 255, 255));
     }
   }
   rz_t0 = ticks();

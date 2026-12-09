@@ -1,6 +1,6 @@
 [package]
 name = "text2d"
-version = "0.5.0"
+version = "0.5.1"
 
 # ⚠ FIRST published release, so both floors are this release itself — there is no
 # earlier one it could be a drop-in for.  The 0.x numbers below it were used
@@ -15,7 +15,7 @@ description = "Text that always draws — a built-in face, a glyph atlas, measur
 categories  = ["text", "graphics"]
 
 [dependencies]
-graphics = ">=0.15.0"
+canvas = ">=0.1.0"
 
 [library]
 entry = "src/text2d.loft"

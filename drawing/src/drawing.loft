@@ -25,12 +25,12 @@
 //
 // Three things follow from that, and each of them cost a probe to learn:
 //
-//  1. **The rasteriser is Pillow's, not `graphics`'.**  `graphics::fill_polygon`
+//  1. **The rasteriser is Pillow's, not `canvas`'.**  `canvas::fill_polygon`
 //     is a fine polygon filler that obeys a different rule, and the two agree on
 //     4 of 400 random polygons.  See [raster.loft](raster.loft).
 //  2. **The picture is drawn at 3x and resampled with Lanczos.**  The
 //     supersample factor and the filter are part of the contract a scene signs,
-//     not an implementation choice — `graphics::resize_lanczos` is byte-identical
+//     not an implementation choice — `canvas::resize_lanczos` is byte-identical
 //     to `Image.resize(…, LANCZOS)` for exactly this reason.
 //  3. **Absence is reported, never guessed.**  A line no command accepts is
 //     collected and named rather than dropped, because a typo'd mark has to read
@@ -45,7 +45,7 @@
 // it as a lock of hair ([brush.loft](brush.loft)).  `Petals` parses and is listed
 // in `Sketch.deferred` — recognised, and a caller can see it was not drawn.
 use brush::*;
-use graphics::*;
+use canvas::*;
 use noise::*;
 pub use raster::*;
 pub use scan::*;
@@ -157,9 +157,9 @@ pub struct Landmark {
 /// A parsed scene: the paper, the ordered draw program, and everything the
 /// parser could measure or could not accept.
 ///
-/// ⚠ NOT called `Scene`: `mesh3d::Scene` owns that name and `graphics` depends on
-/// mesh3d, so the collision is a hard error — the same trap `graphics::Coord`
-/// hit with `Point`.  Reach for `Sketch` in `.draw` code and the 3-D names stay
+/// ⚠ NOT called `Scene`: `mesh3d::Scene` owns that name, and a program that draws a sketch
+/// beside `graphics` has mesh3d in it, so the collision is a hard error there — the same trap
+/// `canvas::Coord` hit with `Point`.  Reach for `Sketch` in `.draw` code and the 3-D names stay
 /// where they belong.
 // Example: @DRW-002
 pub struct Sketch {
@@ -192,9 +192,9 @@ pub struct Sketch {
 /// byte diff would.
 pub fn grey(gl: float) -> u32 {
   gy = round_half_even(gl * 255.0) as integer;
-  if gy < 0 { return graphics::rgba(0, 0, 0, 255) }
-  if gy > 255 { return graphics::rgba(255, 255, 255, 255) }
-  graphics::rgba(gy, gy, gy, 255)
+  if gy < 0 { return canvas::rgba(0, 0, 0, 255) }
+  if gy > 255 { return canvas::rgba(255, 255, 255, 255) }
+  canvas::rgba(gy, gy, gy, 255)
 }
 
 fn round_half_even(rv: float) -> float {
@@ -206,7 +206,7 @@ fn round_half_even(rv: float) -> float {
 }
 
 fn default_ink() -> u32 {
-  graphics::rgba(DEFAULT_INK_R, DEFAULT_INK_G, DEFAULT_INK_B, 255)
+  canvas::rgba(DEFAULT_INK_R, DEFAULT_INK_G, DEFAULT_INK_B, 255)
 }
 
 // ── Option readers ──────────────────────────────────────────────────
@@ -239,7 +239,7 @@ fn read_rgb_at(s: text, i: integer) -> Scan3 {
   pos = b.at;
   if scan::at(s, pos) == 41 { pos += 1; }
   Scan3 { ok: true, at: pos,
-          color: graphics::rgba(r.value as integer, g.value as integer,
+          color: canvas::rgba(r.value as integer, g.value as integer,
                                 b.value as integer, 255) }
 }
 
@@ -267,15 +267,15 @@ fn read_colour_opt(s: text, key: text, fallback: u32) -> u32 {
 
 /// `draw.py`'s default shadow for a `Lock`: each channel halved.
 fn half_colour(c: u32) -> u32 {
-  graphics::rgba(graphics::color_r(c) / 2, graphics::color_g(c) / 2, graphics::color_b(c) / 2, 255)
+  canvas::rgba(canvas::color_r(c) / 2, canvas::color_g(c) / 2, canvas::color_b(c) / 2, 255)
 }
 
 /// `draw.py`'s default highlight: each channel lifted 35 % of the way to white.
 fn lifted_colour(c: u32) -> u32 {
-  r = graphics::color_r(c);
-  g = graphics::color_g(c);
-  b = graphics::color_b(c);
-  graphics::rgba(r + (255 - r) * 35 / 100, g + (255 - g) * 35 / 100,
+  r = canvas::color_r(c);
+  g = canvas::color_g(c);
+  b = canvas::color_b(c);
+  canvas::rgba(r + (255 - r) * 35 / 100, g + (255 - g) * 35 / 100,
                  b + (255 - b) * 35 / 100, 255)
 }
 
@@ -803,7 +803,7 @@ fn parse_lock(sc: Sketch, s: text) -> Mark {
     }
   }
   pts_line = smooth_pts(raw.pts, raw.smooth, false);
-  base = read_colour_opt(s, "rgb", graphics::rgba(120, 80, 40, 255));
+  base = read_colour_opt(s, "rgb", canvas::rgba(120, 80, 40, 255));
   light = read_spec(s, "light", 3);
   lx = -0.5;
   ly = -0.8;
@@ -1318,17 +1318,17 @@ fn to_pixels(pts: const vector<raster::Pt>, bw: integer, bh: integer) -> vector<
 /// The vertical background ramp, one Bresenham row at a time — which is what
 /// `draw.py` does, and the row-by-row truncation of the interpolated colour is
 /// visible in the result.
-fn draw_sky(cv: graphics::Canvas, top: u32, bot: u32, bw: integer, bh: integer) {
+fn draw_sky(cv: canvas::Canvas, top: u32, bot: u32, bw: integer, bh: integer) {
   den = if bh - 1 < 1 { 1 } else { bh - 1 };
-  tr = graphics::color_r(top);
-  tg = graphics::color_g(top);
-  tb = graphics::color_b(top);
-  dr = graphics::color_r(bot) - tr;
-  dg = graphics::color_g(bot) - tg;
-  db = graphics::color_b(bot) - tb;
+  tr = canvas::color_r(top);
+  tg = canvas::color_g(top);
+  tb = canvas::color_b(top);
+  dr = canvas::color_r(bot) - tr;
+  dg = canvas::color_g(bot) - tg;
+  db = canvas::color_b(bot) - tb;
   for y in 0..bh {
     t = ((y as float) / (den as float)) ?? 0.0;
-    c = graphics::rgba(((tr as float) + (dr as float) * t) as integer,
+    c = canvas::rgba(((tr as float) + (dr as float) * t) as integer,
                        ((tg as float) + (dg as float) * t) as integer,
                        ((tb as float) + (db as float) * t) as integer, 255);
     row: vector<raster::Pt> = [raster::pt(0.0, y as float), raster::pt(bw as float, y as float)];
@@ -1336,7 +1336,7 @@ fn draw_sky(cv: graphics::Canvas, top: u32, bot: u32, bw: integer, bh: integer) 
   }
 }
 
-fn draw_fill(cv: graphics::Canvas, op: const Op, bw: integer, bh: integer) {
+fn draw_fill(cv: canvas::Canvas, op: const Op, bw: integer, bh: integer) {
   if op.paint.pk == Stroked { return }
   px = to_pixels(op.pts, bw, bh);
   if op.paint.pk == Solid {
@@ -1364,7 +1364,7 @@ const GRADIENT_EPS = 0.000000001;
 /// ramp directly at full size would not have. Reproduce the two steps or the
 /// pixels differ.
 fn make_gradient(pa: const Paint, fx0: float, fy0: float, fx1: float, fy1: float,
-                 gw: integer, gh: integer) -> graphics::Canvas {
+                 gw: integer, gh: integer) -> canvas::Canvas {
   // Defaults, when no `dir=` / `at=` was given: a linear ramp runs top to bottom
   // over the bounding box, a radial one starts at its centre.
   ax = (fx0 + fx1) / 2.0;
@@ -1385,9 +1385,9 @@ fn make_gradient(pa: const Paint, fx0: float, fy0: float, fx1: float, fy1: float
   den = dx * dx + dy * dy;
   if den == 0.0 { den = GRADIENT_EPS; }
   if r == 0.0 { r = GRADIENT_EPS; }
-  r1 = graphics::color_r(pa.c1); g1 = graphics::color_g(pa.c1); b1 = graphics::color_b(pa.c1);
-  r2 = graphics::color_r(pa.c2); g2 = graphics::color_g(pa.c2); b2 = graphics::color_b(pa.c2);
-  small = graphics::canvas(GRADIENT_GRID, GRADIENT_GRID, 0);
+  r1 = canvas::color_r(pa.c1); g1 = canvas::color_g(pa.c1); b1 = canvas::color_b(pa.c1);
+  r2 = canvas::color_r(pa.c2); g2 = canvas::color_g(pa.c2); b2 = canvas::color_b(pa.c2);
+  small = canvas::canvas(GRADIENT_GRID, GRADIENT_GRID, 0);
   grid = GRADIENT_GRID as float;
   for j in 0..GRADIENT_GRID {
     fy = fy0 + (fy1 - fy0) * (((j as float) + 0.5) / grid ?? 0.0);
@@ -1400,7 +1400,7 @@ fn make_gradient(pa: const Paint, fx0: float, fy0: float, fx1: float, fy1: float
       };
       if t < 0.0 { t = 0.0; }
       if t > 1.0 { t = 1.0; }
-      small.set_pixel(i, j, graphics::rgba(
+      small.set_pixel(i, j, canvas::rgba(
         ((r1 as float) + ((r2 - r1) as float) * t) as integer,
         ((g1 as float) + ((g2 - g1) as float) * t) as integer,
         ((b1 as float) + ((b2 - b1) as float) * t) as integer, 255));
@@ -1417,7 +1417,7 @@ fn make_gradient(pa: const Paint, fx0: float, fy0: float, fx1: float, fy1: float
 /// exactly {0, 255} and nothing between. That is what makes the paste a hard
 /// SELECT rather than an alpha blend, and why the gradient's own edge is not
 /// anti-aliased here: the 3x supersample is what smooths it, one step later.
-fn fill_gradient(cv: graphics::Canvas, op: const Op, pxs: const vector<raster::Pt>,
+fn fill_gradient(cv: canvas::Canvas, op: const Op, pxs: const vector<raster::Pt>,
                  bw: integer, bh: integer) {
   n = len(op.pts);
   if n == 0 { return }
@@ -1436,20 +1436,20 @@ fn fill_gradient(cv: graphics::Canvas, op: const Op, pxs: const vector<raster::P
   if w < 1 { w = 1; }
   if h < 1 { h = 1; }
   grad = make_gradient(op.paint, x0, y0, x1, y1, w, h);
-  mask = graphics::canvas(w, h, 0);
+  mask = canvas::canvas(w, h, 0);
   local_pts: vector<raster::Pt> = [];
   for p in pxs { local_pts += [raster::pt(p.ptx - (px0 as float), p.pty - (py0 as float))]; }
-  raster::fill_poly(mask, local_pts, graphics::rgba(255, 255, 255, 255));
+  raster::fill_poly(mask, local_pts, canvas::rgba(255, 255, 255, 255));
   for y in 0..h {
     for x in 0..w {
-      if graphics::color_a(mask.get_pixel(x, y)) != 0 {
+      if canvas::color_a(mask.get_pixel(x, y)) != 0 {
         cv.set_pixel(px0 + x, py0 + y, grad.get_pixel(x, y));
       }
     }
   }
 }
 
-fn draw_stroke(cv: graphics::Canvas, op: const Op, bw: integer, bh: integer) {
+fn draw_stroke(cv: canvas::Canvas, op: const Op, bw: integer, bh: integer) {
   px = to_pixels(op.pts, bw, bh);
   if len(px) < 2 { return }
   if len(op.widths) > 0 { ribbon(cv, px, op.widths, op.color); return }
@@ -1472,7 +1472,7 @@ fn draw_stroke(cv: graphics::Canvas, op: const Op, bw: integer, bh: integer) {
 /// Offsetting each point along its own normal by half its own width and filling
 /// between the two sides is what lets a hair strand be thick at the root and
 /// thin at the tip — a pen cannot do that, and a polygon can.
-fn ribbon(cv: graphics::Canvas, pxs: const vector<raster::Pt>, widths: const vector<float>,
+fn ribbon(cv: canvas::Canvas, pxs: const vector<raster::Pt>, widths: const vector<float>,
           color: u32) {
   n = len(pxs);
   if n < 2 { return }
@@ -1512,7 +1512,7 @@ fn ribbon(cv: graphics::Canvas, pxs: const vector<raster::Pt>, widths: const vec
 }
 
 /// `Lock`: the brush stroke, built as a layer and composited over the canvas once.
-fn draw_lock(cv: graphics::Canvas, sc: const Sketch, op: const Op, bw: integer, bh: integer) {
+fn draw_lock(cv: canvas::Canvas, sc: const Sketch, op: const Op, bw: integer, bh: integer) {
   if op.brush < 0 || op.brush >= len(sc.brushes) { return }
   px = to_pixels(op.pts, bw, bh);
   xs: vector<float> = [];
@@ -1533,11 +1533,11 @@ fn draw_lock(cv: graphics::Canvas, sc: const Sketch, op: const Op, bw: integer, 
 /// makes the result a sprite that can be composited over anything, with no
 /// colour-key hack.  @FR-Raster-Transparent · @FR-Mark-Deposit (fills and strokes
 /// overwrite; only `Lock` composites, through `brush`).
-pub fn render(sc: const Sketch) -> graphics::Canvas {
+pub fn render(sc: const Sketch) -> canvas::Canvas {
   bw = sc.sw * SUPERSAMPLE;
   bh = sc.sh * SUPERSAMPLE;
-  cv = graphics::canvas(bw, bh,
-                        if sc.transparent { 0 as u32 } else { graphics::rgba(255, 255, 255, 255) });
+  cv = canvas::canvas(bw, bh,
+                        if sc.transparent { 0 as u32 } else { canvas::rgba(255, 255, 255, 255) });
   for op in sc.ops {
     match op.kind {
       Sky => draw_sky(cv, op.color, op.color2, bw, bh),

@@ -341,3 +341,20 @@ fn test_a_window_over_the_whole_screen_is_asked_for_as_one() {
   assert(gpu_record::log() == "open 1 0x0 \"whole\" fullscreen\n", "what the backend was asked:\n{gpu_record::log()}");
   assert(dev.poll(), "it is open");
 }
+
+// A pipeline that moves its depth (a decal's) says by how much; one that moves it by nothing
+// logs as before.
+fn test_a_bias_arrives_with_its_state() {
+  dev = open();
+  _ = dev.pipeline(copies(), gpu::State { depth: gpu::DEPTH_TEST, blend: gpu::blend(gpu::SRC_ALPHA, gpu::ONE_MINUS_SRC_ALPHA), bias: 2 })!;
+  _ = dev.pipeline(copies(), gpu::State { depth: gpu::DEPTH_TEST })!;
+  want = lines([
+    "open 1 64x48 \"frame\"",
+    "pipeline 2 vertex 3 instance 4 2 block 2x1@0 size 4 textures 0",
+    "  state shape 0 depth 1 blend 20 cull 0 into 0 bias 2",
+    "pipeline 3 vertex 3 instance 4 2 block 2x1@0 size 4 textures 0",
+    "  state shape 0 depth 1 blend 0 cull 0 into 0",
+  ]);
+  got = gpu_record::log();
+  assert(got.starts_with(want), "the log:\n{got}\nwanted to start:\n{want}");
+}

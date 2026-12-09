@@ -41,11 +41,11 @@ scenes render with 0 pixels different**, on both backends, the two `Lock` scenes
 
 Three things fall out of that, and each of them cost a probe to learn.
 
-**The rasteriser is Pillow's, and it could not be `graphics`'.** `graphics::fill_polygon`
+**The rasteriser is Pillow's, and it could not be `canvas`'.** `canvas::fill_polygon`
 is a good polygon filler that obeys a different rule — it interpolates crossings in integer
 arithmetic and fills an inclusive span; Pillow fills the pixels whose CENTRES are inside,
 in 32-bit float. Measured over 400 random polygons, the two agree on **4**, and on
-`graphics`' own reference triangle they differ by 35 pixels. Neither is wrong. But a `.draw`
+`canvas`' own reference triangle they differ by 35 pixels. Neither is wrong. But a `.draw`
 scene is *defined* by what the oracle renders, so this package carries its own filler.
 
 **The 32-bit float is load-bearing.** Pillow keeps an edge's slope and the scanline
@@ -57,7 +57,7 @@ here.
 **The picture is drawn at 3x and resampled with Lanczos.** The supersample factor and the
 filter are part of the contract a scene signs, not an implementation choice: a scene drawn
 once at final size is a different picture whatever else is right.
-`graphics::resize_lanczos` is byte-identical to `Image.resize(…, LANCZOS)`, which is why
+`canvas::resize_lanczos` is byte-identical to `Image.resize(…, LANCZOS)`, which is why
 this package can reach the oracle's answer at all.
 
 **A gradient is a small ramp ENLARGED, and the enlargement is visible.** `draw.py` computes
@@ -65,7 +65,7 @@ every gradient on a 100×100 grid and resizes it to the shape's bounding box —
 `Image.resize(size)` with no `resample=` argument is **bicubic**, a filter the call site
 never names. Bicubic has negative lobes, so the result overshoots: a hard 40→200 step
 enlarged 4× spans 28..212. Computing the ramp directly at final size is smoother and
-wrong, so `graphics::resize_bicubic` reproduces the two steps instead.
+wrong, so `canvas::resize_bicubic` reproduces the two steps instead.
 
 A guide: [docs/01-getting-started.loft](docs/01-getting-started.loft). The contracts a
 signature cannot state are running tests in
@@ -135,7 +135,7 @@ typo'd mark has to read as a syntax problem, not as a geometry one.
 ## Surface
 
 - `parse_scene(src) -> Sketch` · `parse_scene_at(src, base_dir) -> Sketch` (what a
-  `Brush … file=` path is relative to) · `render(sk) -> graphics::Canvas` ·
+  `Brush … file=` path is relative to) · `render(sk) -> canvas::Canvas` ·
   `render_file(src_path, out_png) -> Sketch`
 - `eval_checks(sk) -> vector<Check>` · `eval_check(sk, line)` · `scene_ok(sk, results)` ·
   `metric_report(sk, results) -> text` — the metric channel, in the Python renderer's
@@ -160,13 +160,13 @@ typo'd mark has to read as a syntax problem, not as a geometry one.
   oracle needs it.  It lives in the package's `raster` module and the entry passes it on, so
   it is `drawing::fill_poly` after `use drawing;`, or bare after `use drawing::*;`.
 
-Every colour is a `u32` packed 0xAARRGGBB, as `graphics::rgba` packs it: `Op.color`,
+Every colour is a `u32` packed 0xAARRGGBB, as `canvas::rgba` packs it: `Op.color`,
 `Op.color2`, `Paint.c1` / `c2`, `LockStyle.dark` / `base` / `lit`, what `grey` answers and the
 `ink` the rasteriser takes (0.6; 0.5 held them as `i64`).
 
-⚠ The parsed scene is a `Sketch`, not a `Scene`: `mesh3d::Scene` owns that name and
-`graphics` depends on mesh3d, so the collision is a hard error — the same trap
-`graphics::Coord` hit with `Point`.
+⚠ The parsed scene is a `Sketch`, not a `Scene`: `mesh3d::Scene` owns that name, and a
+program that uses both would meet the collision as a hard error — the same trap
+`canvas::Coord` hit with `Point`.
 
 ## Performance — the pass
 
@@ -211,7 +211,7 @@ target-specific in it. A `Brush … file=` footprint decodes its PNG through `im
 `--html` emits a page. Everything this package computes — `parse_scene`, `render`, and the
 whole rasteriser — is pure loft and runs there, because `Canvas`, `rgba`, `resize_lanczos`
 and the pixel primitives are pure loft too. The one native it touches is
-`graphics::save_png`, reached only from `render_file`, and `graphics` ships no browser
+`canvas::save_png`, reached only from `render_file`, and `canvas` ships no browser
 bridge — so a page renders into a `Canvas` and cannot write a PNG *file*. That is a
 sensible shape for a browser anyway, but it is **not gated**: no headless-page test runs
 here yet, so treat the browser column as "compiles and should work", not as measured.

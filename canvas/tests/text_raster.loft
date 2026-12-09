@@ -5,7 +5,7 @@
 // text drawn on a canvas is 0.9's gold image.  No display and no native code: these run wherever
 // loft does.  The expected bytes are fontdue's own (`Font::rasterize`, 0.9.3, default settings),
 // printed by a small Rust program over this font.
-use graphics::*;
+use canvas::*;
 use imaging::*;
 
 const FIXTURE = "../examples/LiberationSansNarrow-Bold.ttf";

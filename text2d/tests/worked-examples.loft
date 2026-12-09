@@ -4,7 +4,7 @@
 // Worked examples for `text2d` (@PLN141): each `test_*` is a running demonstration of a
 // contract the signatures cannot state, cited from the function it explains with
 // `// Example: @TXD-00N`.
-use graphics::*;
+use canvas::*;
 use text2d::*;
 
 // @TXD-001 — what is measured is what is drawn.  `text_width` is the INK extent: n glyphs of 5

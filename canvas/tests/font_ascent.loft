@@ -2,14 +2,14 @@
 // callers can baseline-align mixed-size text.  Before the fix there was no
 // ascent accessor at all (only a hardcoded `size * 0.8` approximation inside
 // rasterize_text).  gl_font_ascent reads fontdue's horizontal_line_metrics.
-use graphics::*;
+use canvas::*;
 
 fn test_font_ascent_is_positive_and_scales() {
   // #255: the path is program-relative (resolved against THIS test file's dir),
   // so the fixture at the package root's examples/ is "../examples/".  That
   // resolution is the thing under test as much as the metric is: before the fix
   // this path missed under --native, which runs from a temp dir.
-  loaded = graphics::load_font("../examples/LiberationSansNarrow-Bold.ttf");
+  loaded = canvas::load_font("../examples/LiberationSansNarrow-Bold.ttf");
   // NOT a graceful skip.  This assertion is the point: the suite used to wrap
   // the body in `if f >= 0` with no font in the repo, so it never ran and would
   // have passed with the fix reverted.

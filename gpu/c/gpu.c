@@ -13,7 +13,8 @@
  * it however late that is. */
 static const gpu_backend *gp_of(int64_t tab) {
     const gpu_backend *t = (const gpu_backend *) (intptr_t) tab;
-    if (t == NULL || (t->version != GPU_BACKEND_VERSION && t->version != GPU_BACKEND_WRITES_DEPTH)) {
+    if (t == NULL || (t->version != GPU_BACKEND_VERSION && t->version != GPU_BACKEND_WRITES_DEPTH &&
+                      t->version != GPU_BACKEND_BIAS)) {
         return NULL;
     }
     return t;
@@ -127,7 +128,7 @@ int64_t gp_pipeline(int64_t tab, int64_t dev, const loft_int *d, int64_t n, cons
     if (p.instance_n < 0 || p.instance_n > GPU_MAX_INPUTS || at + p.instance_n >= n) { return 0; }
     for (i = 0; i < p.instance_n; i++) { p.instance[i] = d[at++]; }
     p.block_n = d[at++];
-    if (p.block_n < 0 || p.block_n > GPU_MAX_FIELDS || at + 3 * p.block_n + 7 != n) { return 0; }
+    if (p.block_n < 0 || p.block_n > GPU_MAX_FIELDS || at + 3 * p.block_n + 8 != n) { return 0; }
     for (i = 0; i < p.block_n; i++) {
         p.block[i].floats = d[at++];
         p.block[i].count = d[at++];
@@ -142,8 +143,11 @@ int64_t gp_pipeline(int64_t tab, int64_t dev, const loft_int *d, int64_t n, cons
     s.blend = d[at++];
     s.cull = d[at++];
     s.into = d[at++];
+    s.bias = d[at++];
     /* A backend that does not say it writes a depth untested would test it: no pipeline. */
     if (s.depth == 3 && gp_tab->version < GPU_BACKEND_WRITES_DEPTH) { return 0; }
+    /* Nor one that does not say it takes a bias: it would draw the decal unmoved. */
+    if (s.bias != 0 && gp_tab->version < GPU_BACKEND_BIAS) { return 0; }
     return gp_tab->pipeline(dev, &p, &s);
 }
 

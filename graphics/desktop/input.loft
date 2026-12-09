@@ -33,7 +33,7 @@ fn main() {
         _ => {}
       }
     }
-    w.swap();
+    w.present();
   }
   println(
     "held {w.key_down(KEY_SHIFT)} mouse {w.mouse_x() as integer} {w.mouse_y() as integer} buttons {w.mouse_buttons()}"

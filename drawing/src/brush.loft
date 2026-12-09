@@ -33,7 +33,7 @@
 //
 // Written in the same portable style as its oracle: flat integer buffers,
 // explicit loops.
-use graphics::*;
+use canvas::*;
 use imaging::*;
 use noise::*;
 
@@ -133,7 +133,7 @@ pub fn hair_brush(bw: integer, bh: integer, seed: integer, gap: float) -> vector
         }
         g = (255.0 * v + 0.5) as integer;
         ai = (255.0 * a + 0.5) as integer;
-        img[y * bw + xx] = graphics::rgba(g, g, g, ai);
+        img[y * bw + xx] = canvas::rgba(g, g, g, ai);
       }
     }
     x += cw;
@@ -498,10 +498,10 @@ pub fn lock_layer(xs: const vector<float>, ys: const vector<float>, cw: integer,
       c0 = st.base;
       c1 = st.lit;
     }
-    r = ramp(graphics::color_r(c0), graphics::color_r(c1), f, smp.r);
-    g = ramp(graphics::color_g(c0), graphics::color_g(c1), f, smp.g);
-    b = ramp(graphics::color_b(c0), graphics::color_b(c1), f, smp.b);
-    out[idx] = graphics::rgba(clampi(r, 0, 255), clampi(g, 0, 255), clampi(b, 0, 255),
+    r = ramp(canvas::color_r(c0), canvas::color_r(c1), f, smp.r);
+    g = ramp(canvas::color_g(c0), canvas::color_g(c1), f, smp.g);
+    b = ramp(canvas::color_b(c0), canvas::color_b(c1), f, smp.b);
+    out[idx] = canvas::rgba(clampi(r, 0, 255), clampi(g, 0, 255), clampi(b, 0, 255),
                               (ia + 0.5) as integer);
   }
   Layer { x0: x0, y0: y0, lw: lw, lh: lh, px: out }
@@ -511,19 +511,19 @@ pub fn lock_layer(xs: const vector<float>, ys: const vector<float>, cw: integer,
 /// arithmetic the oracle uses — `(s·a·255 + d·A·(255−a) + ½) / (a·255 + A·(255−a))`
 /// per channel, so an opaque ground and a transparent sprite are one formula.
 /// @FR-Brush-Over
-pub fn composite_layer(cv: graphics::Canvas, lay: const Layer) {
+pub fn composite_layer(cv: canvas::Canvas, lay: const Layer) {
   for j in 0..lay.lh {
     for i in 0..lay.lw {
       c = lay.px[j * lay.lw + i]?;
       sa = (c >> 24) & 255;
       if sa == 0 { continue }
       d = cv.get_pixel(lay.x0 + i, lay.y0 + j);
-      t = graphics::color_a(d) * (255 - sa);
+      t = canvas::color_a(d) * (255 - sa);
       oa = sa * 255 + t;
-      r = ((((c >> 16) & 255) * sa * 255 + graphics::color_r(d) * t + oa / 2) / oa) ?? 0;
-      g = ((((c >> 8) & 255) * sa * 255 + graphics::color_g(d) * t + oa / 2) / oa) ?? 0;
-      b = (((c & 255) * sa * 255 + graphics::color_b(d) * t + oa / 2) / oa) ?? 0;
-      cv.set_pixel(lay.x0 + i, lay.y0 + j, graphics::rgba(r, g, b, (oa + 127) / 255));
+      r = ((((c >> 16) & 255) * sa * 255 + canvas::color_r(d) * t + oa / 2) / oa) ?? 0;
+      g = ((((c >> 8) & 255) * sa * 255 + canvas::color_g(d) * t + oa / 2) / oa) ?? 0;
+      b = (((c & 255) * sa * 255 + canvas::color_b(d) * t + oa / 2) / oa) ?? 0;
+      cv.set_pixel(lay.x0 + i, lay.y0 + j, canvas::rgba(r, g, b, (oa + 127) / 255));
     }
   }
 }

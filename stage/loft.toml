@@ -1,6 +1,6 @@
 [package]
 name = "stage"
-version = "0.22.0"
+version = "0.23.0"
 
 # 0.19 is a declared break: the GL path draws on graphics 0.10's objects — `gl_stage(window)`
 # answers a `StageGl` in place of `painter_new()`'s `Painter`, and `gl_render` takes the window.
@@ -13,8 +13,10 @@ version = "0.22.0"
 # 0.22 is a declared break: every colour is a `u32` — `nd_colour`, `pl_colour`, `lt_colour`,
 # `ly_fog`, `dr_colour`, what `lit_colour`, `layer_fog_colour` and `opaque` answer and what
 # `add_light`, `depth_cue` and `set_layer_fog` take — so a stored stage has narrower records.
-api_compatible_with  = "0.22.0"
-data_compatible_with = "0.22.0"   # its colour fields are `u32`, and its records hold graphics's
+# 0.23 is a declared break: the GL path draws on graphics 0.16's passes and materials, and
+# `StageGl` holds gpu's `Target` where it held graphics' framebuffer.
+api_compatible_with  = "0.23.0"
+data_compatible_with = "0.23.0"   # its records hold graphics's and gpu's, which graphics 0.16.0 and gpu 0.6.0 reshaped
 width32 = true   # its tests pass in a 32-bit program (loft --width 32); the library CI runs them there
 loft = ">=2026.12.20261207"
 repository = "loft-libs-graphics"
@@ -22,8 +24,8 @@ description = "A retained 2-D scene for loft: a node tree you mutate, with trans
 categories  = ["graphics", "game"]
 
 [dependencies]
-graphics = ">=0.15.0"
-gpu = ">=0.5.0"
+graphics = ">=0.16.0"
+gpu = ">=0.6.0"   # a `State` has a field more, `bias`
 tween = ">=0.1.0"
 
 [library]

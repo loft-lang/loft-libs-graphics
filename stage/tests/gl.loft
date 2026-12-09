@@ -75,29 +75,6 @@ fn test_a_clipped_child_matches_the_software_canvas() {
   assert(count_of(frame, 0xff00ff00) == 25, "5x5 survives the clip, got {count_of(frame, 0xff00ff00)}");
 }
 
-// ⚠ THE WINDOW IS HANDED BACK AS IT WAS.  The pass turns depth testing off and blending and the
-// scissor on; a program that draws 3-D after it must find its own switches where it left them —
-// whichever way they were set.
-fn test_the_window_is_handed_back_as_it_was() {
-  st = stage::stage_new();
-  _ = st.node_add(-1, stage::Place { pl_x: 2.0, pl_y: 2.0, pl_w: 10.0, pl_h: 10.0,
-                                     pl_colour: 0x00ff00, pl_clips: true });
-  st.compose();
-  wo = open_window(32, 32, "stage state");
-  if !display() { return; }
-  w = wo ?? return assert(false, "a display is set and no window opened");
-  g = stage::gl_stage(w) ?? return;
-  _ = st.gl_render(g, w, 32.0, 32.0);
-  assert(w.enabled(GL_DEPTH_TEST) && !w.enabled(GL_BLEND) && !w.enabled(GL_SCISSOR_TEST),
-         "as opened: depth on, blending and the scissor off");
-  w.disable(GL_DEPTH_TEST);
-  w.enable(GL_BLEND);
-  w.enable(GL_SCISSOR_TEST);
-  _ = st.gl_render(g, w, 32.0, 32.0);
-  assert(!w.enabled(GL_DEPTH_TEST) && w.enabled(GL_BLEND) && w.enabled(GL_SCISSOR_TEST),
-         "and the other way round");
-}
-
 // The light map: the world pass into an offscreen target, then the fullscreen multiply.  The GL
 // composite works in floats and the software path in its own arithmetic, so they meet within a
 // few levels per channel (4 of 255 measured on Mesa's llvmpipe), never exactly; 6 leaves a

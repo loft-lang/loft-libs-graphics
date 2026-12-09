@@ -5,9 +5,10 @@
 //
 // `graphics` is the surface everything else in this family draws onto: a `Canvas` of packed
 // RGBA pixels, the primitives that mark it (rectangles, lines, circles, ellipses, béziers,
-// triangles), PNG output, text from a TrueType `Font`, and — beyond the software canvas — a
-// `Window` with its OpenGL objects (shaders, meshes, textures, framebuffers), a `Painter` for 2-D
-// at pixel positions, and sprite sheets.
+// triangles), PNG output, text from a TrueType `Font` — that half is the `canvas` package,
+// handed on — and, beyond the software canvas, a `Window` drawn in passes: a draw is
+// `pass.draw(mesh, material)`, and a pass paints rectangles, images and sprites at pixel
+// positions too.
 //
 // It is deliberately not the layer above it. `stage` holds the scene TREE you mutate and
 // hands this package a draw list; `text2d` draws text with no font file; `drawing` renders a
@@ -135,9 +136,9 @@ fn the_marks_you_can_make() {
 
 // ## Where to go next
 //
-// - `README.md` — the whole surface: `Window` and its GL objects, `Painter`, `Sprites`, `Font`,
-//   the targets each is tested on, and how a 0.9 program moves to these objects.
-// - `tests/worked-examples.loft` — `@GFX-001` … `@GFX-005`, the contracts a signature cannot
-//   state, each a running test rather than a snippet.
+// - `README.md` — the whole surface: `Window`, its passes and materials, `Sprites`, `Font`, the
+//   targets each is tested on, and how a program written for an earlier release moves.
+// - `canvas`'s `tests/worked-examples.loft` — `@GFX-001` … `@GFX-005`, the contracts a
+//   signature cannot state, each a running test rather than a snippet.
 // - `stage` for a scene you mutate, `text2d` for text, `drawing` for an authored `.draw`
 //   scene, `imaging` for reading and writing image files.

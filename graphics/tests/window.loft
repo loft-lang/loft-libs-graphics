@@ -35,8 +35,8 @@ fn test_clear_reads_back() {
   last = c.data[64 * 48 - 1] ?? -1;
   assert(first == rgba(255, 128, 0, 255), "first {first:x}");
   assert(last == rgba(255, 128, 0, 255), "last {last:x}");
-  w.swap();
-  assert(w.poll(), "poll after swap");
+  w.present();
+  assert(w.poll(), "poll after present");
   w.close();
   assert(!w.poll(), "poll after close");
 }

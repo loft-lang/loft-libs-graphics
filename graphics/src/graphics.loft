@@ -1,908 +1,45 @@
 // Copyright (c) 2026 Jurjen Stellingwerff
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// graphics — a 2-D pixel canvas, and the window/GPU layer under it.
+// graphics — windows and drawing on the GPU, with the 2-D canvas beside them.
 //
-// TWO HALVES, and which one you want decides everything else.  The `Canvas` half
-// is a flat vector of packed RGBA `u32`s: it needs no window, no driver and no
-// GL context, so it runs under `loft test` and answers questions about pixels.
-// The window half is the real window — shaders, meshes, framebuffers — drawn on
-// the GPU through `gpu`, and it needs a display.  Write the drawing against
-// `Canvas` and it stays testable.
-//
-// ── Using it ─────────────────────────────────────────────────────────────────
-//
-//     cv = graphics::canvas(64, 48, graphics::rgb(20, 20, 30));
-//     cv.fill_rect(8, 8, 20, 12, graphics::rgb(200, 60, 40));
-//     cv.draw_line(0, 0, 63, 47, graphics::rgb(255, 255, 255));
-//
-//     // Alpha COMPOSITES; `set_pixel` would have replaced instead.
-//     cv.blend_pixel(10, 10, graphics::rgba(0, 0, 255, 128));
-//     px = cv.get_pixel(10, 10);          // -> r 99, g 29, b 147, a 255:
-//                                         //    half the red rect, half the blue
-//     cv.save_png("out.png");
-//
-// ⚠ COLOUR IS A `u32`, 0xAARRGGBB, so a bare `0xFF0000` literal is red at alpha ZERO and
-// composites to nothing.  `rgb()` is the same pack with alpha 255 — reach for it
-// rather than for a literal, and `color_r`/`_g`/`_b`/`_a` take the channels back
-// out.
-//
-// The rest of the canvas surface is more primitives at the same level: lines,
-// rects, circles, ellipses, beziers, an anti-aliased line, triangles and
-// polygons, plus two resamplers (`resize_lanczos`, `resize_bicubic`).  The window
-// surface below them keeps OpenGL's words (enable, blend, cull, viewport) over
-// `gpu`'s pipelines and passes, and `stage` is the retained scene that drives
+// The canvas half is the `canvas` package, every name of it passed on here (`pub use`): a
+// `Canvas` needs no window, no driver and no GPU, so it runs under `loft test` and answers
+// questions about pixels.  The window half is the real window — shaders, meshes, materials,
+// passes and targets — drawn on the GPU through `gpu`, and it needs a display.  Write the
+// drawing against `Canvas` and it stays testable; `stage` is the retained scene that drives
 // either half.
+//
+//     w = graphics::open_window(800, 600, "game") ?? return;
+//     world = shader.material();
+//     while w.poll() {
+//       { p = w.pass(graphics::rgb(0, 0, 0)); p.draw(mesh, world); }
+//       w.present();
+//     }
 
-use mesh3d::*;
+use mesh3d;
 use glb::*;
 use imaging;
+// The 2-D canvas, its colours and its fonts: every name passed on.
+pub use canvas::*;
 use gpu;
 use gpu_gl;
 use gpu_host;
+use gpu_paint;
+// A sprite sheet is `gpu_paint`'s (`sprites` below).
+pub use gpu_paint::Sprites;
+pub use gpu::Texture;
+pub use gpu::Target;
 use shader_rewrite::*;
 use on_gpu::*;
-
-// RGBA color packed as a `u32`: 0xAARRGGBB.  Every colour in this library is a `u32`, the
-// same 32 bits on a 64-bit build and under `--width 32`.
-// Alpha: 255 = fully opaque, 0 = fully transparent.
-// Use rgba() to construct and color_r()/color_g()/color_b()/color_a() to extract channels.
-
-// Pack RGBA channels into a `u32` using bitwise ops.
-// Layout: bits 24..31 = alpha, 16..23 = red, 8..15 = green, 0..7 = blue.
-// Each channel is MASKED to 8 bits, so an out-of-range argument wraps rather than
-// saturating or being refused.
-// Example: @GFX-001 — the alpha byte is the one a hand-written hex literal
-// leaves at zero, and a zero alpha is fully transparent.
-pub fn rgba(cr: integer, cg: integer, cb: integer, ca: integer) -> u32 {
-  // each byte is shifted as a `u32`: a signed 32-bit integer has no room for an alpha of 128 or more
-  (((ca & 255) as u32) << 24) | (((cr & 255) as u32) << 16) | (((cg & 255) as u32) << 8) | ((cb & 255) as u32)
-}
-
-// Opaque colour: the same pack with alpha 255.  `rgb(255, 0, 0)` is 0xFFFF0000 —
-// NOT the 0xFF0000 a reader reaches for, which has alpha 0.
-// Example: @GFX-001 — why the literal and this call are different colours, and
-// what each compositing path does with the difference.
-pub fn rgb(cr: integer, cg: integer, cb: integer) -> u32 {
-  rgba(cr, cg, cb, 255)
-}
-
-// The channels back out of a packed colour, matching `rgba`'s layout — red,
-// green, blue, then alpha off the high byte.
-pub fn color_r(color: u32) -> integer { ((color >> 16) & 255) as integer }
-// Green.
-pub fn color_g(color: u32) -> integer { ((color >> 8) & 255) as integer }
-// Blue.
-pub fn color_b(color: u32) -> integer { (color & 255) as integer }
-// Alpha.  255 is opaque; a colour written as a bare 0xRRGGBB literal reads 0
-// here, which is what makes it composite to nothing.
-pub fn color_a(color: u32) -> integer {
-  ((color >> 24) & 255) as integer
-}
-
-// A 2D pixel canvas: one packed 0xAARRGGBB `u32` a pixel, 4 bytes, stored
-// row-major: data[y * width + x].  A colour is a `u32`: an `integer` outside 0..=4294967295
-// handed to one reads 0, the language's checked narrowing into a `u32`.
-pub struct Canvas {
-  pub const width: integer,
-  pub const height: integer,
-  pub const data: vector<u32>
-}
-
-// `count` copies of `value`: the repeat literal, which every backend builds as one
-// allocation and one fill (the C writes each slot once).  It is element for element
-// what the earlier doubling built, at sizes 0, 1, 9 216, 65 537 and 691 200, and no
-// slower anywhere: a 691 200-pixel frame 393 us interpreted against the doubling's 437,
-// and a 1920x1080 canvas -19 % in the C.
-fn filled(count: integer, value: u32) -> vector<u32> {
-  if count <= 0 { return []; }
-  [value; count]
-}
-
-// Create a canvas filled with a solid color.
-pub fn canvas(cw: integer, ch: integer, fill_color: u32) -> Canvas {
-  // Build `data` inside the literal so the const field is set once at
-  // construction (was a post-literal `result.data = …` fill).
-  Canvas { width: cw, height: ch, data: filled(cw * ch, fill_color) }
-}
-
-// Get pixel color at (x, y). Returns 0 if out of bounds — and 0 is a COLOUR the
-// canvas can hold (`rgba(0, 0, 0, 0)`), so the answer cannot serve as a bounds
-// test.  Bound with `width`/`height`.
-// Example: @GFX-003 — a neighbourhood scan that tests the returned colour
-// miscounts its own transparent pixels as off-canvas.
-pub fn get_pixel(self: const Canvas, gx: integer, gy: integer) -> u32 {
-  if gx < 0 or gx >= self.width or gy < 0 or gy >= self.height {
-    0
-  } else {
-    idx = gy * self.width + gx;
-    d = &self.data;
-    if idx < len(d) { d[idx] ?? 0 } else { 0 }
-  }
-}
-
-// Set pixel color at (x, y). No-op if out of bounds.  STORES the colour byte for
-// byte, alpha included — it does not composite; `blend_pixel` does.
-// Example: @GFX-002 — storing a half-transparent colour replaces what was under
-// it, rather than showing through it.
-// Example: @GFX-003 — an out-of-range coordinate is declined in silence, so a
-// wrong index is a missing part of the drawing, never a message.
-pub fn set_pixel(self: Canvas, sx: integer, sy: integer, color: u32) {
-  if sx >= 0 and sx < self.width and sy >= 0 and sy < self.height {
-    idx = sy * self.width + sx;
-    d = &self.data;
-    if idx < len(d) {
-      d[idx] = color;
-    }
-  }
-}
-
-// Fill the entire canvas with a solid color.
-pub fn clear(self: Canvas, color: u32) {
-  n = self.data.len();
-  for i in 0..n {
-    self.data[i] = color;
-  }
-}
-
-// Alpha-blend src over dst. Both are 0xAARRGGBB packed `u32` colours.
-// Uses standard "src over" compositing: out = src * alpha + dst * (1 - alpha).
-// The arithmetic is on the channels (`integer`, 0..255); only the result is packed again.
-pub fn blend(dst: u32, src: u32) -> u32 {
-  sa = color_a(src);
-  if sa == 255 { return src; }
-  if sa == 0 { return dst; }
-  inv = 255 - sa;
-  br = (color_r(src) * sa + color_r(dst) * inv) / 255;
-  bg = (color_g(src) * sa + color_g(dst) * inv) / 255;
-  bb = (color_b(src) * sa + color_b(dst) * inv) / 255;
-  ba = sa + (color_a(dst) * inv) / 255;
-  rgba(br, bg, bb, ba)
-}
-
-// Draw a pixel with alpha blending at (x, y) — the compositing counterpart to
-// `set_pixel`, and the one a caller reaching for alpha usually meant.
-// Example: @GFX-002 — store versus composite, side by side.
-pub fn blend_pixel(self: Canvas, bx: integer, by: integer, color: u32) {
-  if bx >= 0 and bx < self.width and by >= 0 and by < self.height {
-    idx = by * self.width + bx;
-    d = &self.data;
-    if idx < len(d) {
-      d[idx] = blend(d[idx] ?? 0, color);
-    }
-  }
-}
-
-// Fill a rectangle with a solid color. Clipped to canvas bounds.  Like every
-// solid primitive here it STORES the colour (see `set_pixel`); a rectangle drawn
-// in a half-transparent colour is not a translucent overlay.
-// Example: @GFX-002 — what the buffer holds afterwards.
-pub fn fill_rect(self: Canvas, rx: integer, ry: integer, rw: integer, rh: integer, color: u32) {
-  x0 = if rx < 0 { 0 } else { rx };
-  y0 = if ry < 0 { 0 } else { ry };
-  x1 = if rx + rw > self.width { self.width } else { rx + rw };
-  y1 = if ry + rh > self.height { self.height } else { ry + rh };
-  d = &self.data;
-  n = len(d);
-  for y in y0..y1 {
-    for x in x0..x1 {
-      idx = y * self.width + x;
-      if idx < n {
-        d[idx] = color;
-      }
-    }
-  }
-}
-
-// Draw a horizontal line from (x0, y) to (x1, y). Clipped.  The end is
-// EXCLUSIVE — `[x0, x1)` — and a reversed span draws nothing rather than being
-// normalised.
-// Example: @GFX-004 — where a span starts and stops, and what silence looks like.
-pub fn hline(self: Canvas, hx0: integer, hx1: integer, hy: integer, color: u32) {
-  if hy < 0 or hy >= self.height { return; }
-  left = if hx0 < 0 { 0 } else { hx0 };
-  right = if hx1 > self.width { self.width } else { hx1 };
-  d = &self.data;
-  n = len(d);
-  for x in left..right {
-    idx = hy * self.width + x;
-    if idx < n {
-      d[idx] = color;
-    }
-  }
-}
-
-// Draw a vertical line from (x, y0) to (x, y1). Clipped.  Exclusive end and
-// no normalisation, exactly like `hline`.
-// Example: @GFX-004 — the half-open span rule on both axes.
-pub fn vline(self: Canvas, vx: integer, vy0: integer, vy1: integer, color: u32) {
-  if vx < 0 or vx >= self.width { return; }
-  top = if vy0 < 0 { 0 } else { vy0 };
-  bottom = if vy1 > self.height { self.height } else { vy1 };
-  d = &self.data;
-  n = len(d);
-  for y in top..bottom {
-    idx = y * self.width + vx;
-    if idx < n {
-      d[idx] = color;
-    }
-  }
-}
-
-// Draw a rectangle outline (1px border). Clipped.  Built from four half-open
-// spans, so (x, y, w, h) covers x .. x + w - 1 by y .. y + h - 1.
-// Example: @GFX-004 — the exact pixels, and the hollow interior.
-pub fn draw_rect(self: Canvas, drx: integer, dry: integer, drw: integer, drh: integer, color: u32) {
-  self.hline(drx, drx + drw, dry, color);
-  self.hline(drx, drx + drw, dry + drh - 1, color);
-  self.vline(drx, dry, dry + drh, color);
-  self.vline(drx + drw - 1, dry, dry + drh, color);
-}
-
-// --- GL2.2: Bresenham line drawing ---
-
-// Draw a line from (x0, y0) to (x1, y1) using Bresenham's algorithm.
-// Handles all octants. Each pixel is set (no blending).
-pub fn draw_line(self: Canvas, lx0: integer, ly0: integer, lx1: integer, ly1: integer, color: u32) {
-  dx = if lx1 > lx0 { lx1 - lx0 } else { lx0 - lx1 };
-  dy = if ly1 > ly0 { ly1 - ly0 } else { ly0 - ly1 };
-  sx = if lx0 < lx1 { 1 } else { -1 };
-  sy = if ly0 < ly1 { 1 } else { -1 };
-  err = dx - dy;
-  cx = lx0;
-  cy = ly0;
-  for _ in 0..dx + dy + 1 {
-    self.set_pixel(cx, cy, color);
-    if cx == lx1 and cy == ly1 { break; }
-    e2 = 2 * err;
-    if e2 > -dy {
-      err -= dy;
-      cx += sx;
-    }
-    if e2 < dx {
-      err += dx;
-      cy += sy;
-    }
-  }
-}
-
-// --- GL2.3: Circle and ellipse ---
-
-// Draw a circle outline using the midpoint algorithm.
-// Center at (cx, cy) with the given radius. Clipped via set_pixel.
-pub fn draw_circle(self: Canvas, ccx: integer, ccy: integer, radius: integer, color: u32) {
-  cx = 0;
-  cy = radius;
-  d = 1 - radius;
-  for _ in 0..radius * 4 + 4 {
-    if cx > cy { break; }
-    // Draw all 8 octant-symmetric points.
-    self.set_pixel(ccx + cx, ccy + cy, color);
-    self.set_pixel(ccx - cx, ccy + cy, color);
-    self.set_pixel(ccx + cx, ccy - cy, color);
-    self.set_pixel(ccx - cx, ccy - cy, color);
-    self.set_pixel(ccx + cy, ccy + cx, color);
-    self.set_pixel(ccx - cy, ccy + cx, color);
-    self.set_pixel(ccx + cy, ccy - cx, color);
-    self.set_pixel(ccx - cy, ccy - cx, color);
-    if d < 0 {
-      d += 2 * cx + 3;
-    } else {
-      d += 2 * (cx - cy) + 5;
-      cy -= 1;
-    }
-    cx += 1;
-  }
-}
-
-// Fill a circle (solid disk). Center at (cx, cy), given radius.
-pub fn fill_circle(self: Canvas, fcx: integer, fcy: integer, radius: integer, color: u32) {
-  cx = 0;
-  cy = radius;
-  d = 1 - radius;
-  for _ in 0..radius * 4 + 4 {
-    if cx > cy { break; }
-    self.hline(fcx - cx, fcx + cx + 1, fcy + cy, color);
-    self.hline(fcx - cx, fcx + cx + 1, fcy - cy, color);
-    self.hline(fcx - cy, fcx + cy + 1, fcy + cx, color);
-    self.hline(fcx - cy, fcx + cy + 1, fcy - cx, color);
-    if d < 0 {
-      d += 2 * cx + 3;
-    } else {
-      d += 2 * (cx - cy) + 5;
-      cy -= 1;
-    }
-    cx += 1;
-  }
-}
-
-// Fill an axis-aligned ellipse (solid). Center (cx, cy), radii (rx, ry).
-pub fn fill_ellipse(self: Canvas, fex: integer, fey: integer, ferx: integer, fery: integer, color: u32) {
-  ex = 0;
-  ey = fery;
-  rx2 = ferx * ferx;
-  ry2 = fery * fery;
-  d1 = ry2 - rx2 * fery + rx2 / 4;
-  for _ in 0..ferx + fery + 1 {
-    if ry2 * ex > rx2 * ey { break; }
-    self.hline(fex - ex, fex + ex + 1, fey + ey, color);
-    self.hline(fex - ex, fex + ex + 1, fey - ey, color);
-    if d1 < 0 {
-      d1 += ry2 * (2 * ex + 3);
-    } else {
-      d1 += ry2 * (2 * ex + 3) + rx2 * (-2 * ey + 2);
-      ey -= 1;
-    }
-    ex += 1;
-  }
-  d2 = ry2 * (ex * 2 + 1) * (ex * 2 + 1) / 4 + rx2 * (ey - 1) * (ey - 1) - rx2 * ry2;
-  for _ in 0..ferx + fery + 1 {
-    if ey < 0 { break; }
-    self.hline(fex - ex, fex + ex + 1, fey + ey, color);
-    self.hline(fex - ex, fex + ex + 1, fey - ey, color);
-    if d2 > 0 {
-      d2 += rx2 * (-2 * ey + 3);
-    } else {
-      d2 += ry2 * (2 * ex + 2) + rx2 * (-2 * ey + 3);
-      ex += 1;
-    }
-    ey -= 1;
-  }
-}
-
-// Draw an axis-aligned ellipse outline. Center (cx, cy), radii (rx, ry).
-pub fn draw_ellipse(self: Canvas, ecx: integer, ecy: integer, erx: integer, ery: integer, color: u32) {
-  // Midpoint ellipse algorithm — two regions.
-  ex = 0;
-  ey = ery;
-  rx2 = erx * erx;
-  ry2 = ery * ery;
-  // Region 1: dy/dx > -1
-  d1 = ry2 - rx2 * ery + rx2 / 4;
-  for _ in 0..erx + ery + 1 {
-    if ry2 * ex > rx2 * ey { break; }
-    self.set_pixel(ecx + ex, ecy + ey, color);
-    self.set_pixel(ecx - ex, ecy + ey, color);
-    self.set_pixel(ecx + ex, ecy - ey, color);
-    self.set_pixel(ecx - ex, ecy - ey, color);
-    if d1 < 0 {
-      d1 += ry2 * (2 * ex + 3);
-    } else {
-      d1 += ry2 * (2 * ex + 3) + rx2 * (-2 * ey + 2);
-      ey -= 1;
-    }
-    ex += 1;
-  }
-  // Region 2: dy/dx <= -1
-  d2 = ry2 * (ex * 2 + 1) * (ex * 2 + 1) / 4 + rx2 * (ey - 1) * (ey - 1) - rx2 * ry2;
-  for _ in 0..erx + ery + 1 {
-    if ey < 0 { break; }
-    self.set_pixel(ecx + ex, ecy + ey, color);
-    self.set_pixel(ecx - ex, ecy + ey, color);
-    self.set_pixel(ecx + ex, ecy - ey, color);
-    self.set_pixel(ecx - ex, ecy - ey, color);
-    if d2 > 0 {
-      d2 += rx2 * (-2 * ey + 3);
-    } else {
-      d2 += ry2 * (2 * ex + 2) + rx2 * (-2 * ey + 3);
-      ex += 1;
-    }
-    ey -= 1;
-  }
-}
-
-// --- GL2.4: Cubic Bezier curves ---
-
-// Draw a cubic Bezier curve from (bx0,by0) to (bx3,by3) with control points
-// (bx1,by1) and (bx2,by2). Uses adaptive subdivision — splits until segments
-// are flat enough, then draws with Bresenham lines.
-// Flatness threshold: max deviation of control points from the chord.
-pub fn draw_bezier(self: Canvas, bx0: integer, by0: integer, bx1: integer, by1: integer, bx2: integer, by2: integer, bx3: integer, by3: integer, color: u32) {
-  // Stack-based adaptive subdivision. Each segment = 8 entries (4 points × 2 coords).
-  // Use a stack pointer (`top`) with truncate-then-append on each
-  // push so the lint sees only appends + slice reads, never indexed
-  // writes — see the push site below.
-  sx: vector<integer> = [bx0, bx1, bx2, bx3];
-  sy: vector<integer> = [by0, by1, by2, by3];
-  top = 4;  // stack pointer = current vector length post-push
-  for _ in 0..1000 {
-    if top == 0 { break; }
-    // Pop segment (read 4 values, then decrease pointer).  `?? 0`
-    // suppresses the OOB lint — `top` is the stack pointer kept
-    // invariantly >= 4 by the `break if top == 0` guard above plus
-    // the push-4-pop-4 protocol below.
-    p0x = sx[top - 4] ?? 0; p1x = sx[top - 3] ?? 0;
-    p2x = sx[top - 2] ?? 0; p3x = sx[top - 1] ?? 0;
-    p0y = sy[top - 4] ?? 0; p1y = sy[top - 3] ?? 0;
-    p2y = sy[top - 2] ?? 0; p3y = sy[top - 1] ?? 0;
-    top -= 4;
-    // Flatness test: cross product distances of control points from chord
-    dx = p3x - p0x;
-    dy = p3y - p0y;
-    d1 = (p1x - p3x) * dy - (p1y - p3y) * dx;
-    d2 = (p2x - p3x) * dy - (p2y - p3y) * dx;
-    if d1 < 0 { d1 = -d1; }
-    if d2 < 0 { d2 = -d2; }
-    flat = if d1 > d2 { d1 } else { d2 };
-    chord2 = dx * dx + dy * dy;
-    if flat * flat <= chord2 or chord2 == 0 {
-      self.draw_line(p0x, p0y, p3x, p3y, color);
-    } else {
-      // de Casteljau subdivision at t=0.5
-      m01x = (p0x + p1x) / 2; m01y = (p0y + p1y) / 2;
-      m12x = (p1x + p2x) / 2; m12y = (p1y + p2y) / 2;
-      m23x = (p2x + p3x) / 2; m23y = (p2y + p3y) / 2;
-      m012x = (m01x + m12x) / 2; m012y = (m01y + m12y) / 2;
-      m123x = (m12x + m23x) / 2; m123y = (m12y + m23y) / 2;
-      mx = (m012x + m123x) / 2; my = (m012y + m123y) / 2;
-      // Push second half first (so first half is popped next).
-      // Truncate-then-append: the stack pointer `top` is always
-      // the next free slot; truncating to `top` ensures `+=`
-      // appends at that slot.  A vector keeps its own slice in place
-      // (`v = v[0..n]`), so the pop costs no copy.
-      sx = sx[0..top];
-      sy = sy[0..top];
-      sx += [mx, m123x, m23x, p3x];
-      sy += [my, m123y, m23y, p3y];
-      top += 4;
-      sx += [p0x, m01x, m012x, mx];
-      sy += [p0y, m01y, m012y, my];
-      top += 4;
-    }
-  }
-}
-
-// --- GL2.6: Wu anti-aliased line ---
-
-// Draw an anti-aliased line using Xiaolin Wu's algorithm.
-// Uses blend_pixel for sub-pixel coverage.
-pub fn draw_aa_line(self: Canvas, ax0: integer, ay0: integer, ax1: integer, ay1: integer, color: u32) {
-  dx = if ax1 > ax0 { ax1 - ax0 } else { ax0 - ax1 };
-  dy = if ay1 > ay0 { ay1 - ay0 } else { ay0 - ay1 };
-  steep = dy > dx;
-  // If steep, we step along y instead of x.
-  // Map to canonical form: always step along the longer axis.
-  x0 = if steep { ay0 } else { ax0 };
-  y0 = if steep { ax0 } else { ay0 };
-  x1 = if steep { ay1 } else { ax1 };
-  y1 = if steep { ax1 } else { ay1 };
-  // Ensure we draw left-to-right
-  if x0 > x1 {
-    tmp = x0; x0 = x1; x1 = tmp;
-    tmp = y0; y0 = y1; y1 = tmp;
-  }
-  run = x1 - x0;
-  if run == 0 {
-    // Single pixel
-    self.set_pixel(ax0, ay0, color);
-    return;
-  }
-  // Fixed-point gradient: rise * 256 / run.  `?? 0` suppresses the
-  // div-by-zero lint — `run == 0` is the vertical-line case
-  // handled above with `set_pixel(...); return;`.  Parens scope `??`
-  // to the div so the parser's null-fallback swap recognises it.
-  rise = y1 - y0;
-  grad256 = (rise * 256 / run) ?? 0;
-  // y in fixed-point (8 fractional bits)
-  yf = y0 * 256;
-  cr = graphics::color_r(color);
-  cg = graphics::color_g(color);
-  cb = graphics::color_b(color);
-  for xi in x0..x1 + 1 {
-    yi = yf / 256;
-    frac = yf - yi * 256;
-    if frac < 0 { frac += 256; yi -= 1; }
-    a1 = 255 - frac;
-    a2 = frac;
-    c1 = graphics::rgba(cr, cg, cb, a1);
-    c2 = graphics::rgba(cr, cg, cb, a2);
-    if steep {
-      self.blend_pixel(yi, xi, c1);
-      if a2 > 0 { self.blend_pixel(yi + 1, xi, c2); }
-    } else {
-      self.blend_pixel(xi, yi, c1);
-      if a2 > 0 { self.blend_pixel(xi, yi + 1, c2); }
-    }
-    yf += grad256;
-  }
-}
-
-// --- GL2.5: Triangle fill (scanline) ---
-
-// Fill a triangle with vertices (tx0,ty0), (tx1,ty1), (tx2,ty2).
-// Uses flat-top/flat-bottom decomposition with scanline fill.
-pub fn fill_triangle(self: Canvas, tx0: integer, ty0: integer, tx1: integer, ty1: integer, tx2: integer, ty2: integer, color: u32) {
-  // Sort vertices by y: ta_y <= tb_y <= tc_y
-  ta_x = tx0; ta_y = ty0;
-  tb_x = tx1; tb_y = ty1;
-  tc_x = tx2; tc_y = ty2;
-  if ta_y > tb_y { tmp = ta_x; ta_x = tb_x; tb_x = tmp; tmp = ta_y; ta_y = tb_y; tb_y = tmp; }
-  if tb_y > tc_y { tmp = tb_x; tb_x = tc_x; tc_x = tmp; tmp = tb_y; tb_y = tc_y; tc_y = tmp; }
-  if ta_y > tb_y { tmp = ta_x; ta_x = tb_x; tb_x = tmp; tmp = ta_y; ta_y = tb_y; tb_y = tmp; }
-  if ta_y == tc_y { return; }  // degenerate
-  for y in ta_y..tc_y + 1 {
-    // x along edge A→C (the long edge, always valid).
-    //
-    // MULTIPLY BEFORE DIVIDING.  These are integers, so
-    // `(y - ta_y) / (tc_y - ta_y)` on its own is 0 on every
-    // scanline but the last — which collapses the whole fill to a
-    // vertical line at the apex plus the base row.  Scaling the run
-    // first keeps the ratio's precision inside the integer divide.
-    //
-    // `?? 0` suppresses the div lint — `tc_y - ta_y != 0` is
-    // guaranteed by the degenerate-triangle early-return above.
-    // Parens scope `??` to just the div so the parser's null-fallback
-    // swap fires.
-    xac = ta_x + ((tc_x - ta_x) * (y - ta_y) / (tc_y - ta_y) ?? 0);
-    // x along the short edge (A→B or B→C depending on scanline).
-    // Both branches gate their divisor explicitly with the AND-side
-    // `!= ta_y` / `!= tb_y` check, so `?? 0` is lint suppression.
-    xother = xac;
-    if y < tb_y and tb_y != ta_y {
-      xother = ta_x + ((tb_x - ta_x) * (y - ta_y) / (tb_y - ta_y) ?? 0);
-    }
-    if y >= tb_y and tc_y != tb_y {
-      xother = tb_x + ((tc_x - tb_x) * (y - tb_y) / (tc_y - tb_y) ?? 0);
-    }
-    if y >= tb_y and tc_y == tb_y {
-      xother = tb_x;
-    }
-    left = if xac < xother { xac } else { xother };
-    right = if xac > xother { xac } else { xother };
-    self.hline(left, right + 1, y, color);
-  }
-}
-
-/// A point on the canvas, in pixels.
-///
-/// Exists because a polygon is a LIST of them and `fill_triangle`'s six loose
-/// integers do not generalise — six is already the edge of what a caller gets
-/// right in order, and a polygon has no fixed count.
-///
-/// NOT called `Point`: `mesh3d::LightType` has a `Point` variant and `graphics`
-/// depends on mesh3d, so the name is taken and the collision is a hard error
-/// ("struct 'Point' conflicts with a enumvalue of the same name"). `Vertex` is
-/// mesh3d's too. Reach for `Coord` in 2-D graphics code and the 3-D names stay
-/// where they belong.
-pub struct Coord {
-  pub px: integer,
-  pub py: integer,
-}
-
-/// Fill a closed polygon under the EVEN-ODD rule.
-///
-/// The polygon closes itself: the last point joins the first, so a triangle is
-/// three points and not four. Fewer than three points draws nothing.
-///
-/// Even-odd means a point is inside when a ray from it crosses the outline an odd
-/// number of times, so a self-intersecting outline leaves its overlap EMPTY — the
-/// classic five-point star is a pentagon-shaped hole with five filled arms. That
-/// is a choice, not a bug: the alternative (non-zero winding) fills the middle,
-/// and the two disagree on exactly the shapes people draw deliberately.
-///
-/// Matches `fill_triangle` pixel for pixel on a triangle, which is the reason the
-/// row rule below is inclusive rather than the half-open rule a scanline filler
-/// usually takes. See the note on `polygon_crossings`.
-// Example: @GFX-006 — the star's hollow middle, and the triangle agreement.
-pub fn fill_polygon(self: Canvas, pts: const vector<Coord>, color: u32) {
-  n = len(pts);
-  if n < 3 { return; }
-  top = pts[0]?.py;
-  bot = top;
-  for p in pts {
-    if p.py < top { top = p.py; }
-    if p.py > bot { bot = p.py; }
-  }
-  if top < 0 { top = 0; }
-  if bot >= self.height { bot = self.height - 1; }
-  for y in top..=bot {
-    xs = polygon_crossings(pts, y, y == bot);
-    i = 0;
-    while i + 1 < len(xs) {
-      // Inclusive span, like `fill_triangle`: `hline` takes a half-open end, so
-      // the right edge is +1.
-      self.hline(xs[i]?, xs[i + 1]? + 1, y, color);
-      i += 2;
-    }
-  }
-}
-
-/// Where the outline crosses scanline `y`, left to right.
-///
-/// The rule is HALF-OPEN on an edge's lower end (`ylo <= y < yhi`) and that is
-/// what makes even-odd work: a vertex the outline passes straight through belongs
-/// to exactly one of its two edges, so it counts once. Count it twice — the
-/// obvious inclusive rule — and a through-vertex yields two crossings at the same
-/// x, which pair with each other and fill a single pixel where a whole span
-/// belonged.
-///
-/// The cost is that the polygon's LOWEST row loses every edge, so `closing` turns
-/// the rule inclusive for exactly that row. It is safe there and nowhere else: the
-/// half-open rule exists to disambiguate a vertex the outline passes THROUGH, and
-/// the extreme row has none — every edge meeting it goes back up, so no crossing
-/// is counted twice. Measured: left half-open throughout, a triangle loses its
-/// bottom vertex (1 px) or its whole base (34 px on a 34-wide one), which was the
-/// entire `fill_triangle` disagreement.
-fn polygon_crossings(pts: const vector<Coord>, y: integer,
-                     closing: boolean) -> vector<integer> {
-  out: vector<integer> = [];
-  n = len(pts);
-  for i in 0..n {
-    a = pts[i]?;
-    // `% n` types nullable because a zero divisor answers null; `?? 0` names the
-    // wrap target, which is where the last edge closes anyway.  The loop does not run
-    // at all when `n` is 0, so the default is unreachable rather than chosen.
-    b = pts[(i + 1) % n ?? 0]?;
-    ylo = if a.py < b.py { a.py } else { b.py };
-    yhi = if a.py < b.py { b.py } else { a.py };
-    // A horizontal edge crosses no scanline: its endpoints are already carried by
-    // the two edges that meet it, and counting it would flip parity along a row it
-    // only touches.
-    if ylo == yhi { continue }
-    if y < ylo { continue }
-    if y > yhi { continue }
-    if y == yhi && !closing { continue }
-    // Interpolate from the edge's TOP end, and multiply before dividing — the
-    // same integer-precision rule `fill_triangle` documents.
-    ty = if a.py < b.py { a } else { b };
-    by = if a.py < b.py { b } else { a };
-    out += [ty.px + ((by.px - ty.px) * (y - ty.py) / (by.py - ty.py) ?? 0)];
-  }
-  // Insertion sort: a crossing list is a handful of numbers, and a fresh vector
-  // per scanline would cost more than the compare.
-  for i in 1..len(out) {
-    v = out[i]?;
-    j = i;
-    while j > 0 && out[j - 1]? > v {
-      out[j] = out[j - 1]?;
-      j -= 1;
-    }
-    out[j] = v;
-  }
-  out
-}
-
-// ── Resampling ──────────────────────────────────────────────────────
-
-/// Fixed-point fraction bits for resample weights — Pillow's `PRECISION_BITS`.
-RESAMPLE_PREC = 22;
-// The weights are worked out in 64-bit floats on every build (`f64`, a `d` on a literal): they
-// are what makes a resize byte-identical to Pillow's, and a 32-bit float rounds one in a few
-// thousand the other way.  It is done once per output row and column, not per pixel.
-RESAMPLE_PI: f64 = 3.14159265358979323846d;
-BICUBIC_A: f64 = -0.5d;
-
-fn sinc_at(x: f64) -> f64 {
-  if x == 0.0d { return 1.0d }
-  xp = x * RESAMPLE_PI;
-  (sin(xp) / xp)?
-}
-
-/// Pillow's bicubic kernel — the Keys cubic with `a = -0.5d`, support 2.
-///
-/// The two branches are one polynomial each and the constant is the whole
-/// identity of the filter: `a = -0.5d` is Catmull-Rom, and another `a` is a
-/// different picture, not a rounding difference.
-fn bicubic_at(x0: f64) -> f64 {
-  x = if x0 < 0.0d { -x0 } else { x0 };
-  if x < 1.0d { return ((BICUBIC_A + 2.0d) * x - (BICUBIC_A + 3.0d)) * x * x + 1.0d }
-  if x < 2.0d { return (((x - 5.0d) * x + 8.0d) * x - 4.0d) * BICUBIC_A }
-  0.0d
-}
-
-/// The Lanczos-3 kernel: `sinc(x) * sinc(x/3)` inside a radius of 3, else 0.
-fn lanczos_at(x0: f64) -> f64 {
-  x = if x0 < 0.0d { -x0 } else { x0 };
-  if x < 3.0d { return sinc_at(x) * sinc_at(x / 3.0d) }
-  0.0d
-}
-
-/// One axis of Pillow's `precompute_coeffs`, flattened into three parallel
-/// vectors: each output index gets a window START, a TAP COUNT, and that many
-/// fixed-point weights appended to `kk`.
-///
-/// The weights are normalised to sum to 1 in floating point and only then scaled
-/// to integers, rounding AWAY from zero — both filters here have negative lobes,
-/// and rounding them the same direction as the positive ones is what keeps the
-/// taps summing back to `1 << RESAMPLE_PREC`.
-///
-/// `support0` and `filt` are the ONLY things that differ between Pillow's
-/// filters, which is why they are parameters rather than two copies of this
-/// function: the window arithmetic, the normalisation and the fixed-point
-/// rounding are one derived fact and belong in one place.
-fn resample_coeffs(in_size: integer, out_size: integer, support0: f64,
-                   filt: fn(f64) -> f64, starts: &vector<integer>,
-                   counts: &vector<integer>, kk: &vector<integer>) {
-  scale = ((in_size as f64) / (out_size as f64))?;
-  // Upscaling does not widen the kernel: the filter scale floors at 1.
-  fscale = if scale < 1.0d { 1.0d } else { scale };
-  support = support0 * fscale;
-  ss = (1.0d / fscale)?;
-  for xx in 0..out_size {
-    centre = ((xx as f64) + 0.5d) * scale;
-    xmin = (centre - support + 0.5d) as integer;
-    if xmin < 0 { xmin = 0; }
-    xmax = (centre + support + 0.5d) as integer;
-    if xmax > in_size { xmax = in_size; }
-    xmax -= xmin;
-    row: vector<f64> = [];
-    ww = 0.0d;
-    for x in 0..xmax {
-      w = filt((((x + xmin) as f64) - centre + 0.5d) * ss);
-      row += [w];
-      ww += w;
-    }
-    for x in 0..xmax {
-      k = row[x]?;
-      if ww != 0.0d { k = (k / ww)?; }
-      scaled = k * ((1 << RESAMPLE_PREC) as f64);
-      kk += [if k < 0.0d { (scaled - 0.5d) as integer }
-             else { (scaled + 0.5d) as integer }];
-    }
-    starts += [xmin];
-    counts += [xmax];
-  }
-}
-
-/// Fixed-point accumulator to a byte: shift the fraction off and clamp.
-fn resample_clip(v: integer) -> integer {
-  s = v >> RESAMPLE_PREC;
-  if s < 0 { return 0 }
-  if s > 255 { return 255 }
-  s
-}
-
-/// Resample this canvas to `ow` x `oh` with a Lanczos-3 filter.
-///
-/// Byte-identical to Pillow's `Image.resize(..., Image.LANCZOS)`, which is the
-/// point: the `.draw` corpus renders at 3x and downscales with exactly that, so a
-/// renderer that resamples any other way cannot be pixel-compared against it
-/// however good it looks (@PLN146 W0 finding 5).
-///
-/// **Alpha is premultiplied across the resample and undone after**, because
-/// Pillow defines `resize` on an image with alpha as
-/// `convert("RGBa") -> resize -> convert("RGBA")`. That is a contract, not an
-/// optimisation: resampling straight RGBA lets a transparent texel's colour bleed
-/// into its neighbours, and the two disagree on any edge where alpha varies.
-/// Both roundings are Pillow's and neither is the obvious one — `(v*a + 127)/255`
-/// going in, a TRUNCATING divide coming out, and alpha 0 passes its colour
-/// through untouched rather than going black.
-// Example: @GFX-007 — why a 3x supersample plus this is not the same picture as
-// drawing once at final size.
-pub fn resize_lanczos(self: const Canvas, ow: integer, oh: integer) -> Canvas {
-  resample(self, ow, oh, 3.0d, lanczos_at)
-}
-
-/// Resample with a BICUBIC filter — Pillow's `Image.resize` default.
-///
-/// The default is the reason this exists: `resize(size)` with no `resample=`
-/// argument is bicubic, and code that builds a small image and enlarges it (a
-/// gradient computed at 100x100, say) takes that path without naming it. Read
-/// the call site's filter off the ARGUMENT LIST and it looks like there isn't
-/// one.
-///
-/// ⚠ Bicubic has negative lobes, so an ENLARGEMENT overshoots: a hard 40→200
-/// step upscaled 4x spans 28..212 in Pillow and here alike. That is the filter,
-/// not a defect — clamping it away would be the defect.
-pub fn resize_bicubic(self: const Canvas, ow: integer, oh: integer) -> Canvas {
-  resample(self, ow, oh, 2.0d, bicubic_at)
-}
-
-/// Pillow's two-pass resample, with the filter left to the caller.
-///
-/// One body, because the passes, the premultiply and the fixed-point
-/// accumulation are the same derived fact for every filter — only the kernel and
-/// its support differ.
-fn resample(self: const Canvas, ow: integer, oh: integer, support0: f64,
-            filt: fn(f64) -> f64) -> Canvas {
-  if ow < 1 || oh < 1 || self.width < 1 || self.height < 1 {
-    return canvas(if ow < 1 { 1 } else { ow }, if oh < 1 { 1 } else { oh }, 0);
-  }
-  iw = self.width;
-  ih = self.height;
-  // Premultiplied channel planes, in Pillow's RGBA byte order.
-  pre: vector<integer> = [];
-  for i in 0..(iw * ih) {
-    c = self.data[i]?;
-    a = (c >> 24) & 255;
-    pre += [(((c >> 16) & 255) * a + 127) / 255 ?? 0,
-            (((c >> 8) & 255) * a + 127) / 255 ?? 0,
-            ((c & 255) * a + 127) / 255 ?? 0,
-            a];
-  }
-  hs: vector<integer> = []; hc: vector<integer> = []; hk: vector<integer> = [];
-  resample_coeffs(iw, ow, support0, filt, hs, hc, hk);
-  mid: vector<integer> = [];
-  for _ in 0..(ow * ih * 4) { mid += [0]; }
-  base = 0;
-  for xx in 0..ow {
-    xmin = hs[xx]?;
-    n = hc[xx]?;
-    for yy in 0..ih {
-      for ch in 0..4 {
-        acc = 1 << (RESAMPLE_PREC - 1);
-        for x in 0..n {
-          acc += pre[(yy * iw + xmin + x) * 4 + ch]? * hk[base + x]?;
-        }
-        mid[(yy * ow + xx) * 4 + ch] = resample_clip(acc);
-      }
-    }
-    base += n;
-  }
-  vs: vector<integer> = []; vc: vector<integer> = []; vk: vector<integer> = [];
-  resample_coeffs(ih, oh, support0, filt, vs, vc, vk);
-  out = canvas(ow, oh, 0);
-  od = &out.data;
-  vbase = 0;
-  for yy in 0..oh {
-    ymin = vs[yy]?;
-    n = vc[yy]?;
-    for xx in 0..ow {
-      chan: vector<integer> = [];
-      for ch in 0..4 {
-        acc = 1 << (RESAMPLE_PREC - 1);
-        for y in 0..n {
-          acc += mid[((ymin + y) * ow + xx) * 4 + ch]? * vk[vbase + y]?;
-        }
-        chan += [resample_clip(acc)];
-      }
-      // Undo the premultiply and repack to 0xAARRGGBB.
-      a = chan[3]?;
-      rgb_out: vector<integer> = [];
-      for ch in 0..3 {
-        v = chan[ch]?;
-        if a == 0 { rgb_out += [v]; }
-        else {
-          u = (v * 255) / a ?? 0;
-          rgb_out += [if u > 255 { 255 } else { u }];
-        }
-      }
-      od[yy * ow + xx] = ((a as u32) << 24) | ((rgb_out[0]? as u32) << 16) | ((rgb_out[1]? as u32) << 8) | (rgb_out[2]? as u32);
-    }
-    vbase += n;
-  }
-  out
-}
-
-// Save canvas as a PNG file. Automatically uses RGBA if any pixel has alpha < 255,
-// otherwise uses RGB. Returns true on success.
-// Example: @GFX-005 — the choice is read off the pixels, so ONE alpha-0 pixel
-// (a hand-written hex literal — @GFX-001) makes the whole file RGBA and that
-// pixel a transparent hole.
-//
-// The PNG is imaging's (a C shim over lodepng), so it is the same file on every target.  A
-// relative path resolves against the program's own directory, as loft's file I/O does.  False
-// when the canvas is not whole (fewer pixels than width x height) or the file cannot be written.
-pub fn save_png(self: const Canvas, path: text) -> boolean {
-  n = self.width * self.height;
-  if n <= 0 || len(self.data) < n { return false; }
-  img = imaging::Image { name: path, width: self.width, height: self.height, data: [] };
-  for i in 0..n {
-    c = self.data[i] ?? 0;
-    img.data += [imaging::Pixel { r: (c >> 16) & 255, g: (c >> 8) & 255, b: c & 255, a: (c >> 24) & 255 }];
-  }
-  img.save_png(path)
-}
-
 // --- The codes the window's calls take ---
 
-// Capabilities for `Window.enable` / `Window.disable`.
-pub const GL_DEPTH_TEST = 1;
-pub const GL_BLEND = 2;
-pub const GL_CULL_FACE = 3;
-pub const GL_SCISSOR_TEST = 4;
-
-// Blend factors for `Window.blend`.
+// Blend factors for `Blend::Factors`.
 pub const BLEND_ZERO = 0;
 pub const BLEND_ONE = 1;
 pub const BLEND_SRC_ALPHA = 2;
 pub const BLEND_ONE_MINUS_SRC_ALPHA = 3;
 pub const BLEND_DST_ALPHA = 4;
 pub const BLEND_ONE_MINUS_DST_ALPHA = 5;
-
-// Draw modes for `GpuMesh.draw_mode` and `draw_indexed`.
-pub const DRAW_TRIANGLES = 0;
-pub const DRAW_LINES = 1;
-pub const DRAW_POINTS = 2;
 
 // Key codes, as `Event`s carry them and `Window.key_down` takes them: ASCII lower-cased for a
 // character key, codes of their own for the named keys.
@@ -988,36 +125,40 @@ pub enum Event {
 //   w = open_window(800, 600, "game") ?? return;
 //   while w.poll() {
 //     for ev in w.events() { match ev { Resize { width, height } => relayout(width, height), _ => {} } }
-//     w.clear(rgba(0, 0, 0, 255));
-//     w.swap();
+//     { p = w.pass(rgba(0, 0, 0, 255)); p.draw(mesh, world); p.rect(8.0, 8.0, 120.0, 20.0, HUD); }
+//     w.present();
 //   }                              // the window closes here, when `w` dies
 //
 // A window answers null where none can open: no display, or no GPU this library draws on.  It
 // is used from the thread that opened it.  It cannot be copied — move it, or pass it as an
 // argument.
 //
-// A window HOLDS STATE, and every call that reads or changes it has the window in its hand:
-// what `enable`, `blend`, `cull`, `viewport` and `scissor` said, and the frame being drawn.  So
-// a draw names its window (`mesh.draw(w, shader)`), and a function that draws takes a `Window`,
-// not a `const Window`.  Nothing here draws through OpenGL itself: the window is a `gpu` device,
-// and the calls below say this library's in `gpu`'s terms (src/on_gpu.loft).
+// A window holds no setting a draw reads: a draw is `pass.draw(mesh, material)`, and the pass
+// and the material hold all of it.  Nothing here draws through OpenGL itself: the window is a
+// `gpu` device, and the calls below say this library's in `gpu`'s terms (src/on_gpu.loft).
 
 // An open window.  `close` ends it early; otherwise it closes when its owner dies.
 pub struct Window {
   dev: gpu::Device,
-  // What the window was told and keeps between draws.
-  kept: Kept,
-  // The frame so far, as `gpu` passes.
-  pass: Pass,
-  // What the open pass draws into, and its size: `gpu::INTO_WINDOW`, or the framebuffer
-  // `render_to` named.
-  into: integer,
-  into_w: integer,
-  into_h: integer,
   // For a `clear` in the middle of a pass: a frame-filling quad, and a pipeline for each kind
   // of target it was needed in.
   wipe_quad: vector<gpu::Buffer>,
   wipes: vector<Wipe>,
+  // The 2D kit: a painter of `gpu_paint` for each kind of target it was asked to paint into.
+  kits: vector<Kit>,
+  // The passes begun so far, and the one open (0: none): a `Pass` ends only itself.
+  passes: integer,
+  open_pass: integer,
+  // What this library refused, beside what `gpu` refused (`refusals`).
+  refused: vector<text>,
+}
+
+// A painter for passes into one kind of target (`gpu::INTO_*`), sized to the last it painted in.
+struct Kit {
+  into: integer,
+  width: integer,
+  height: integer,
+  paint: gpu_paint::Painter,
 }
 
 struct Wipe {
@@ -1075,7 +216,7 @@ pub fn open_window(width: integer, height: integer, title: text) -> Window? {
     return on_named(named, width, height, title);
   }
   dev = gpu::open(gpu_gl::table(), width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, pass: Pass {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
+  Window { dev: dev, wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
 }
 
 // Open a window through the backend whose table is `table` (a backend library's `table()`).
@@ -1083,13 +224,13 @@ pub fn open_window(width: integer, height: integer, title: text) -> Window? {
 // display.  Null when the table is none or the window does not open.
 pub fn open_window_on(table: i64, width: integer, height: integer, title: text) -> Window? {
   dev = gpu::open(table, width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, pass: Pass {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
+  Window { dev: dev, wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
 }
 
 // A window on the backend `named` alone.
 fn on_named(named: text, width: integer, height: integer, title: text) -> Window? {
   dev = gpu_host::open_on(named, width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, pass: Pass {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
+  Window { dev: dev, wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
 }
 
 // Open a window on the backend this machine has (Metal on a Mac, OpenGL or Vulkan elsewhere;
@@ -1097,26 +238,28 @@ fn on_named(named: text, width: integer, height: integer, title: text) -> Window
 // that backend (`shader_of`): a shader given as GLSL alone compiles on OpenGL only.
 pub fn open_window_native(width: integer, height: integer, title: text) -> Window? {
   dev = gpu_host::open(width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, pass: Pass {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
+  Window { dev: dev, wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
 }
 
 // Open a borderless window covering the screen; read its size with `width()` and `height()`.
 pub fn open_fullscreen(title: text) -> Window? {
   dev = gpu::open_fullscreen(gpu_gl::table(), title) ?? return null;
-  Window { dev: dev, kept: Kept {}, pass: Pass {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
+  Window { dev: dev, wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
 }
 
 // `open_fullscreen` on the backend this machine has, as `open_window_native`.
 pub fn open_fullscreen_native(title: text) -> Window? {
   dev = gpu_host::open_fullscreen(title) ?? return null;
-  Window { dev: dev, kept: Kept {}, pass: Pass {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
+  Window { dev: dev, wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
 }
 
 // What the backend was asked and refused since the window opened, oldest first: a draw with a
 // call missing or out of order.  Empty in a program that draws as this library's calls allow;
 // for a test, and for finding why nothing appears.
 pub fn refusals(self: const Window) -> vector<text> {
-  self.dev.refusals()
+  out = self.dev.refusals();
+  out += self.refused;
+  out
 }
 
 // The name of the backend this window draws through, for a message.
@@ -1163,7 +306,6 @@ pub fn events(self: Window) -> vector<Event> {
       out += [TouchEnd { id: a, x: b as float, y: c as float }];
     } else if tag == EV_RESIZE {
       out += [Resize { width: a, height: b }];
-      self.kept.framed = false;
     }
   }
   out
@@ -1199,50 +341,20 @@ pub fn height(self: const Window) -> integer {
   self.dev.height()
 }
 
-// The area and the pass a draw into what the window draws into now needs; a pass into a
-// framebuffer was opened by `render_to` and stays open until the window is drawn into again.
-fn ready(self: Window) {
-  if self.into == gpu::INTO_WINDOW {
-    enter(self.dev, self.pass, self.kept, null, self.dev.width(), self.dev.height());
-  }
-}
-
-// Every draw so far is done and a waiting `clear` has cleared; what follows draws into the
-// window.
-fn settled(self: Window) {
-  if self.into == gpu::INTO_WINDOW {
-    settle(self.dev, self.pass, self.kept, null, self.dev.width(), self.dev.height());
-  } else {
-    leave(self.dev, self.pass);
-    self.into = gpu::INTO_WINDOW;
-    self.into_w = self.dev.width();
-    self.into_h = self.dev.height();
-  }
-}
-
-// Clear what the window draws into to `color` (0xAARRGGBB), and its depth to the far end.
-// While `GL_SCISSOR_TEST` is on, only inside the scissor.
-pub fn clear(self: Window, color: u32) {
-  if !self.pass.open && !self.kept.scissoring && self.into == gpu::INTO_WINDOW {
-    wiped(self.dev, self.pass, color);
-    return;
-  }
-  // In the middle of a pass, inside a scissor, or in a framebuffer (whose pass began when
-  // `render_to` named it: the window does not hold a framebuffer): a quad over the whole
-  // target that writes its colour and the far depth without a test, which is what a clear
-  // does there.
-  self.ready();
+// A clear inside a pass: a quad over the whole target (`width` x `height`, of kind `into`) that
+// writes `color` and the far depth without a test.  It leaves the viewport on the whole target.
+fn wipe_into(self: Window, into: integer, width: integer, height: integer, color: u32) {
   if len(self.wipe_quad) == 0 {
     self.wipe_quad += [self.dev.buffer([-1.0f, -1.0f, 0.0f, 1.0f, -1.0f, 0.0f, 1.0f, 1.0f, 0.0f, -1.0f, -1.0f, 0.0f, 1.0f, 1.0f, 0.0f, -1.0f, 1.0f, 0.0f])];
   }
   found = -1;
-  for wipe in self.wipes { if wipe.into == self.into { found = wipe#index; } }
+  for wipe in self.wipes { if wipe.into == into { found = wipe#index; } }
   if found < 0 {
     prog = gpu::Program { vertex: [gpu::F3], instance: [], block: [gpu::F4], textures: 0, sources: [gpu::source("glsl-330", WIPE_VERT, WIPE_FRAG), gpu::source("spirv", WIPE_VERT_SPV, WIPE_FRAG_SPV), gpu::source("record", "", "")] };
-    depth = if self.into == gpu::INTO_COLOUR { gpu::DEPTH_OFF } else { gpu::DEPTH_WRITE };
-    made = self.dev.pipeline(prog, gpu::State { depth: depth, into: self.into }) ?? return;
+    depth = if into == gpu::INTO_COLOUR { gpu::DEPTH_OFF } else { gpu::DEPTH_WRITE };
+    made = self.dev.pipeline(prog, gpu::State { depth: depth, into: into }) ?? return;
     found = len(self.wipes);
-    self.wipes += [Wipe { into: self.into, pipe: made }];
+    self.wipes += [Wipe { into: into, pipe: made }];
   }
   wipe = &self.wipes[found];
   quad = &self.wipe_quad[0];
@@ -1250,119 +362,61 @@ pub fn clear(self: Window, color: u32) {
   u = wipe.pipe.block();
   u.f4(0, color_r(color) as float / 255.0, color_g(color) as float / 255.0, color_b(color) as float / 255.0, ((color >> 24) & 255) as float / 255.0);
   // a clear covers the target whatever the viewport says
-  self.dev.viewport(0, 0, self.into_w, self.into_h);
+  self.dev.viewport(0, 0, width, height);
   self.dev.bind(wipe.pipe);
   self.dev.uniforms(u);
   self.dev.vertices(quad);
   self.dev.draw(0, 6);
-  if self.kept.framed {
-    self.dev.viewport(self.kept.frame_x, self.kept.frame_y, self.kept.frame_w, self.kept.frame_h);
-  } else {
-    self.dev.viewport(0, 0, self.dev.width(), self.dev.height());
+}
+
+// Clear the whole window to `color` (0xAARRGGBB) and the far depth: a pass of its own, which
+// ends at once.  A pass still open ends first.
+pub fn clear(self: Window, color: u32) {
+  if self.open_pass != 0 {
+    self.dev.end();
+    self.open_pass = 0;
   }
+  self.dev.begin_window(gpu::CLEAR, color);
+  self.dev.end();
 }
 
-// Show the frame drawn.
-pub fn swap(self: Window) {
-  self.settled();
-  self.dev.present();
-}
-
-// The window's frame as it is drawn so far, the top row first.  Read it before `swap`.  A read
-// ends drawing into a framebuffer: name it again with `render_to` to go on.
+// The window's frame as it is drawn so far, the top row first: read it once the passes ended,
+// before `present`.
 pub fn capture(self: Window) -> Canvas {
-  self.settled();
   Canvas { width: self.dev.width(), height: self.dev.height(), data: self.dev.capture() }
 }
 
 // Close the window now.
 pub fn close(self: Window) {
-  leave(self.dev, self.pass);
+  if self.open_pass != 0 {
+    self.dev.end();
+    self.open_pass = 0;
+  }
   self.wipes = [];
   self.wipe_quad = [];
-  self.kept = Kept { depth_test: false, depth_write: false };
+  self.kits = [];
   self.dev.close();
-}
-
-// --- Render state: what the next draws do with depth, blending, faces and the frame's area ---
-//
-// `GL_DEPTH_TEST`, `GL_BLEND`, `GL_CULL_FACE`, `GL_SCISSOR_TEST` for `enable`/`disable`, the
-// `BLEND_*` factors for `blend`.  A window opens with the depth test on.  The window keeps what
-// it is told until it is told otherwise.
-
-// Turn a capability on: `GL_DEPTH_TEST`, `GL_BLEND`, `GL_CULL_FACE` or `GL_SCISSOR_TEST`.
-pub fn enable(self: Window, cap: integer) {
-  switch(self.kept, cap, true);
-  if cap == GL_SCISSOR_TEST && self.pass.open {
-    self.dev.scissor(self.kept.cut_x, self.kept.cut_y, self.kept.cut_w, self.kept.cut_h);
-  }
-}
-
-// And off.
-pub fn disable(self: Window, cap: integer) {
-  switch(self.kept, cap, false);
-  if cap == GL_SCISSOR_TEST && self.pass.open { self.dev.no_scissor(); }
-}
-
-// Whether a capability is on — for code that changes one and hands the window back as it
-// found it.
-pub fn enabled(self: const Window, cap: integer) -> boolean {
-  switched(self.kept, cap)
-}
-
-// How a blended draw combines with the frame: `w.blend(BLEND_SRC_ALPHA, BLEND_ONE_MINUS_SRC_ALPHA)`.
-pub fn blend(self: Window, src: integer, dst: integer) {
-  self.kept.blend_source = src;
-  self.kept.blend_destination = dst;
-}
-
-// Which faces `GL_CULL_FACE` drops: 0 the back (counter-clockwise is the front), 1 the front.
-pub fn cull(self: Window, face: integer) {
-  self.kept.cull_front = face == 1;
-}
-
-// Whether draws write the depth buffer (they still test it while `GL_DEPTH_TEST` is on).
-pub fn depth_write(self: Window, on: boolean) {
-  self.kept.depth_write = on;
-}
-
-// The rectangle draws map onto, origin bottom-left.  A resize puts it back to the whole window.
-pub fn viewport(self: Window, x: integer, y: integer, width: integer, height: integer) {
-  self.kept.framed = true;
-  self.kept.frame_x = x;
-  self.kept.frame_y = y;
-  self.kept.frame_w = width;
-  self.kept.frame_h = height;
-  if self.pass.open { self.dev.viewport(x, y, width, height); }
-}
-
-// The rectangle `GL_SCISSOR_TEST` clips to, origin bottom-left.
-pub fn scissor(self: Window, x: integer, y: integer, width: integer, height: integer) {
-  self.kept.cut_x = x;
-  self.kept.cut_y = y;
-  self.kept.cut_w = width;
-  self.kept.cut_h = height;
-  if self.pass.open && self.kept.scissoring { self.dev.scissor(x, y, width, height); }
 }
 
 // --- Shaders and GPU meshes ---
 //
 //   s = w.shader(VERTEX, FRAGMENT) ?? return;     // GLSL 3.30
 //   m = w.upload(vertices, 6);                    // 6 floats a vertex: a position and a normal
-//   s.set_mat4("uMVP", mvp);
-//   m.draw(w, s);
+//   world = s.material();
+//   world.set_mat4("uMVP", mvp);
+//   { p = w.pass(SKY); p.draw(m, world); }
 //
-// A shader's uniforms are declared one by one in its source and set by name; the values are
-// the shader's own, kept until set again.  A shader, a mesh and a texture are freed when their
-// owner lets them go.
+// A shader's uniforms are declared one by one in its source and set by name on a material; the
+// shader itself never changes once it is made.  A shader, a mesh and a texture are freed when
+// their owner lets them go.
 
-// A GLSL program, and the values its uniforms hold.
+// A compiled GLSL program and where each named uniform went.
 pub struct Shader {
   vertex: text,
   fragment: text,
   uniforms: vector<Uniform>,
+  // The block every material of it starts from: no uniform set.
   block: gpu::Block,
-  units: vector<integer>,
   // Its text for the backends that do not read GLSL, as the program gave it (`shader_of`).
   others: vector<gpu::Source>,
   // The pipelines made of it so far: one for each render state, mesh layout and kind of target
@@ -1370,8 +424,13 @@ pub struct Shader {
   made: vector<Made>,
 }
 
+// A pipeline and what it was made for, in numbers: the render state (`key_of`), the mesh's
+// layout and its per-copy inputs (`GpuMesh.layout`, `GpuMesh.copies`).  Finding one compares
+// three numbers; nothing is built per draw.
 struct Made {
-  key: text,
+  state: integer,
+  layout: i64,
+  copies: i64,
   pipe: gpu::Pipeline,
 }
 
@@ -1411,11 +470,10 @@ pub fn shader_of(self: Window, vertex: text, fragment: text, sources: const vect
   first = self.dev.pipeline(prog, state) ?? return null;
   Shader {
     block: first.block(),
-    made: [Made { key: "seed", pipe: first }],
+    made: [Made { state: -1, layout: 0, copies: 0, pipe: first }],
     vertex: r.vertex,
     fragment: r.fragment,
     uniforms: r.uniforms,
-    units: [],
     others: [for o in sources { gpu::source(o.tag, o.vertex, o.fragment) }],
   }
 }
@@ -1441,37 +499,6 @@ pub fn rewritten(vertex: text, fragment: text) -> vector<text> {
   [numbered_in_order(r.vertex), r.fragment]
 }
 
-/// Set a `float` uniform `name` of this shader; a name the program does not declare is ignored,
-/// and so is a value that is not the uniform's size.
-pub fn set_float(self: Shader, name: text, v: float) {
-  put_floats(self.block, self.uniforms, name, [v]);
-}
-
-/// Set a `vec2` uniform `name` of this shader; an undeclared or differently sized uniform is ignored.
-pub fn set_vec2(self: Shader, name: text, x: float, y: float) {
-  put_floats(self.block, self.uniforms, name, [x, y]);
-}
-
-/// Set a `vec3` uniform `name` of this shader; an undeclared or differently sized uniform is ignored.
-pub fn set_vec3(self: Shader, name: text, x: float, y: float, z: float) {
-  put_floats(self.block, self.uniforms, name, [x, y, z]);
-}
-
-/// Set a `vec4` uniform `name` of this shader; an undeclared or differently sized uniform is ignored.
-pub fn set_vec4(self: Shader, name: text, x: float, y: float, z: float, w: float) {
-  put_floats(self.block, self.uniforms, name, [x, y, z, w]);
-}
-
-/// Set a column-major `mat4` uniform `name` from the first 16 floats of `m`; fewer than 16 floats is ignored.
-pub fn set_mat4(self: Shader, name: text, m: const vector<float>) {
-  if len(m) >= 16 { put_floats(self.block, self.uniforms, name, m[0..16]); }
-}
-
-// Set an `int` uniform.  A sampler takes none: a draw is given its textures.
-pub fn set_int(self: Shader, name: text, v: integer) {
-  put_int(self.block, self.uniforms, self.units, name, v);
-}
-
 // Vertices on the GPU, `stride` floats each: position (location 0); from 6 floats a normal (1);
 // at exactly 8 a texture coordinate (2); from 10 a colour, RGBA (2); from 14 an anchor (3) and a
 // birth time (4).
@@ -1482,6 +509,16 @@ pub struct GpuMesh {
   vertices: integer,
   // What `instance_attrib` declared: location, components and offset, three numbers each.
   per_copy: vector<integer>,
+  // The vertex inputs and the per-copy inputs as numbers, for finding a pipeline (`Made`).
+  layout: i64,
+  copies: i64,
+}
+
+// The inputs of a vertex as one number: three bits an input (a program takes at most 16).
+fn layout_of(inputs: const vector<integer>) -> i64 {
+  key: i64 = 0;
+  for n in inputs { key = key * 8 + n as i64; }
+  key
 }
 
 // Upload `data` as a mesh of `len(data) / stride` vertices.
@@ -1492,6 +529,8 @@ pub fn upload(self: Window, data: const vector<single>, stride: integer) -> GpuM
     inputs: inputs_of(stride),
     vertices: if stride > 0 { (len(data) / stride) ?? 0 } else { 0 },
     per_copy: [],
+    layout: layout_of(inputs_of(stride)),
+    copies: 0,
   }
 }
 
@@ -1504,6 +543,8 @@ pub fn quad(self: Window) -> GpuMesh {
     inputs: [gpu::F2, gpu::F2],
     vertices: 6,
     per_copy: [],
+    layout: layout_of([gpu::F2, gpu::F2]),
+    copies: 0,
   }
 }
 
@@ -1524,7 +565,17 @@ pub fn indices(self: GpuMesh, w: Window, list: const vector<integer>) {
 // `location` takes `components` floats, `offset` floats into the record.  Declare every input of
 // the record, then draw with `draw_instanced`.
 pub fn instance_attrib(self: GpuMesh, location: integer, components: integer, offset: integer) {
+  if len(self.per_copy) >= 3 * 8 {
+    eprintln("graphics: a mesh takes at most 8 per-copy inputs; the one at location {location} is ignored");
+    return;
+  }
   self.per_copy += [location, components, offset];
+  // seven bits an input, in the order of the offsets: a location under 16 and 1 to 4 floats
+  kinds: vector<integer> = [];
+  moves: vector<integer> = [];
+  copies_of(self, kinds, moves);
+  self.copies = 0;
+  for k in kinds { self.copies = self.copies * 128 + ((moves[2 * k#index] ?? 0) * 8 + k) as i64; }
 }
 
 // Floats read once per drawn copy.
@@ -1540,38 +591,6 @@ pub fn instances(self: Window, data: const vector<single>) -> InstanceBuffer {
 // Replace the records with `data`.
 pub fn update(self: InstanceBuffer, data: const vector<single>) {
   self.buffer.update(data);
-}
-
-// Draw every vertex of this mesh as triangles with `shader`, into what `w` draws into, with
-// the render state `w` was told.  `t0` and `t1` are the textures the shader's first and second
-// sampler read.
-pub fn draw(self: const GpuMesh, w: Window, shader: Shader, t0: const Texture? = null, t1: const Texture? = null) {
-  drawn(self, w, shader, DRAW_TRIANGLES, false, false, null, 0, 0, t0, t1);
-}
-
-// The same as `mode`: `DRAW_TRIANGLES`, `DRAW_LINES` or `DRAW_POINTS`.
-pub fn draw_mode(self: const GpuMesh, w: Window, shader: Shader, mode: integer, t0: const Texture? = null, t1: const Texture? = null) {
-  drawn(self, w, shader, mode, false, false, null, 0, 0, t0, t1);
-}
-
-// Draw through the list `indices` gave.
-pub fn draw_indexed(self: const GpuMesh, w: Window, shader: Shader, mode: integer, t0: const Texture? = null, t1: const Texture? = null) {
-  drawn(self, w, shader, mode, false, true, null, 0, 0, t0, t1);
-}
-
-// Draw the mesh `copies` times, each copy reading its record of `records` from float `first` on,
-// by the inputs `instance_attrib` declared.
-pub fn draw_instanced(
-  self: const GpuMesh,
-  w: Window,
-  shader: Shader,
-  records: const InstanceBuffer,
-  copies: integer,
-  first: integer = 0,
-  t0: const Texture? = null,
-  t1: const Texture? = null
-) {
-  drawn(self, w, shader, DRAW_TRIANGLES, false, false, records, first, copies, t0, t1);
 }
 
 // The per-copy inputs of a mesh as a program lists them (in the order of their offsets), and
@@ -1592,144 +611,420 @@ fn copies_of(self: const GpuMesh, kinds: vector<integer>, moves: vector<integer>
   }
 }
 
-// One draw, as `gpu` has it: the pipeline for this shader with the window's render state, this
-// mesh's layout and the target's kind (made the first time it is needed); a pass that is open;
-// and everything the draw reads named inside it.
-fn drawn(
-  mesh: const GpuMesh,
-  w: Window,
-  shader: Shader,
-  mode: integer,
-  over: boolean,
-  indexed: boolean,
-  records: const InstanceBuffer?,
-  first: integer,
-  copies: integer,
-  t0: const Texture?,
-  t1: const Texture?
-) {
-  state = state_of(w.kept, mode, w.into, over);
+// The pipeline of `shader` for `state`, this mesh's layout and, with `per_copy`, the inputs
+// `instance_attrib` declared: its place in `shader.made`, made the first time it is needed; -1
+// when the backend makes none.
+fn pipe_of(mesh: const GpuMesh, dev: gpu::Device, shader: Shader, state: const gpu::State, per_copy: boolean) -> integer {
+  state_key = key_of(state);
+  copies: i64 = if per_copy { mesh.copies } else { 0 };
+  for m in shader.made {
+    if m.state == state_key && m.layout == mesh.layout && m.copies == copies { return m#index; }
+  }
   kinds: vector<integer> = [];
   moves: vector<integer> = [];
-  if records != null { copies_of(mesh, kinds, moves); }
-  key = "{key_of(state)}/{mesh.inputs}/{kinds}{moves}";
-  found = -1;
-  for m in shader.made { if m.key == key { found = m#index; } }
-  if found < 0 {
-    prog = gpu::Program {
-      vertex: mesh.inputs,
-      instance: kinds,
-      block: block_of(shader.uniforms),
-      textures: samplers_of(shader.uniforms),
-      sources: sources_of(with_locations(shader.vertex, moves), shader.fragment, shader.others),
-    };
-    pipe = w.dev.pipeline(prog, state) ?? return;
-    found = len(shader.made);
-    shader.made += [Made { key: key, pipe: pipe }];
-  }
+  if per_copy { copies_of(mesh, kinds, moves); }
+  prog = gpu::Program {
+    vertex: mesh.inputs,
+    instance: kinds,
+    block: block_of(shader.uniforms),
+    textures: samplers_of(shader.uniforms),
+    sources: sources_of(with_locations(shader.vertex, moves), shader.fragment, shader.others),
+  };
+  pipe = dev.pipeline(prog, state) ?? return -1;
+  shader.made += [Made { state: state_key, layout: mesh.layout, copies: copies, pipe: pipe }];
+  len(shader.made) - 1
+}
+
+// Bind pipeline `found` of `shader` in the open pass, with the uniform values of `block`.
+fn bind_with(dev: gpu::Device, shader: const Shader, found: integer, block: const gpu::Block) {
   made = shader.made[found] ?? return;
-  w.ready();
-  w.dev.bind(made.pipe);
-  if len(block_of(shader.uniforms)) > 0 { w.dev.uniforms(shader.block); }
-  if t0 != null { w.dev.sample(0, t0.t); }
-  if t1 != null { w.dev.sample(1, t1.t); }
-  w.dev.vertices(mesh.buffer);
-  if records != null { w.dev.instances(records.buffer, first); }
+  dev.bind(made.pipe);
+  if len(block_of(shader.uniforms)) > 0 { dev.uniforms(block); }
+}
+
+// The mesh's vertices, its per-copy records and its order, and the draw itself.
+fn run_mesh(dev: gpu::Device, mesh: const GpuMesh, indexed: boolean, records: const InstanceBuffer?, first: integer, copies: integer) {
+  dev.vertices(mesh.buffer);
+  if records != null { dev.instances(records.buffer, first); }
   if indexed {
     order = mesh.order[0] ?? return;
-    w.dev.indices(order);
-    w.dev.draw_indexed(order.count());
+    dev.indices(order);
+    dev.draw_indexed(order.count());
   } else if records != null {
-    w.dev.draw_copies(mesh.vertices, copies);
+    dev.draw_copies(mesh.vertices, copies);
   } else {
-    w.dev.draw(0, mesh.vertices);
+    dev.draw(0, mesh.vertices);
   }
 }
 
-// --- Textures and framebuffers: images on the GPU, and drawing into them ---
+// --- Materials and passes: a draw is `pass.draw(mesh, material)` ---
+//
+//   world = shader.material();                 // its own values, depth and blend
+//   world.texture("uAtlas", atlas);
+//   world.set_mat4("uMVP", mvp);
+//   { scene = w.pass(SKY); scene.draw(mesh, world); }    // the pass ends with its block
+//   { hud = w.pass_keep(); hud.draw(quad, overlay); }
+//   w.present();
+//
+// Everything a draw depends on is in the pass it is drawn in and its two arguments: a material
+// holds its shader, the values of the shader's uniforms, its textures by sampler name, and how it
+// tests and writes depth, blends, culls and which shape its vertices make.
 
-// An image on the GPU.
-pub struct Texture {
-  t: gpu::Texture,
+// How a material's draws test and write the depth: not at all, test only, test and write (a
+// window's start), or write without a test.
+pub enum Depth { Off, Test, TestWrite, Write }
+
+// How a material's draws combine with the frame: replace it, over it by the source's alpha, or by
+// two `BLEND_*` factors.
+pub enum Blend {
+  Off,
+  Alpha,
+  Factors { pub source: integer, pub destination: integer },
 }
+
+// Which faces a material's draws drop: none, the back (counter-clockwise is the front), the front.
+pub enum Cull { Off, Back, Front }
+
+// What a material's vertices make: triangles, lines or points.
+pub enum Primitive { Triangles, Lines, Points }
+
+// A shader with its own values for its uniforms, its textures by sampler name, and its render
+// state.  Two materials of one shader share its pipelines and nothing else.
+pub struct Material {
+  shader: reference<Shader>,
+  block: gpu::Block,
+  textures: vector<Bound>,
+  pub depth: Depth,
+  pub blend: Blend,
+  pub cull: Cull,
+  pub primitive: Primitive,
+  // How far towards the eye its depth moves before the test, for a decal on a surface: 0 none,
+  // 1 or 2 for a decal drawn with `Depth::Test` and a blend over the face it lies on
+  // (`gpu::State.bias`).
+  pub bias: integer,
+}
+
+// A texture a material samples, at the slot of the sampler that names it.
+struct Bound {
+  at: integer,
+  t: reference<gpu::Texture>,
+}
+
+// A material of this shader: no uniform set, no texture, depth tested and written, no blending,
+// no culling, triangles.
+pub fn material(self: Shader) -> Material {
+  Material {
+    shader: self,
+    block: self.block,
+    textures: [],
+    depth: Depth::TestWrite,
+    blend: Blend::Off,
+    cull: Cull::Off,
+    primitive: Primitive::Triangles,
+    bias: 0,
+  }
+}
+
+/// Set a `float` uniform of this material; a name its shader does not declare is ignored.
+pub fn set_float(self: Material, name: text, v: float) {
+  put_floats(self.block, self.shader.uniforms, name, [v]);
+}
+
+/// Set a `vec2` uniform of this material.
+pub fn set_vec2(self: Material, name: text, x: float, y: float) {
+  put_floats(self.block, self.shader.uniforms, name, [x, y]);
+}
+
+/// Set a `vec3` uniform of this material.
+pub fn set_vec3(self: Material, name: text, x: float, y: float, z: float) {
+  put_floats(self.block, self.shader.uniforms, name, [x, y, z]);
+}
+
+/// Set a `vec4` uniform of this material.
+pub fn set_vec4(self: Material, name: text, x: float, y: float, z: float, w: float) {
+  put_floats(self.block, self.shader.uniforms, name, [x, y, z, w]);
+}
+
+/// Set a column-major `mat4` uniform of this material from the first 16 floats of `m`.
+pub fn set_mat4(self: Material, name: text, m: const vector<float>) {
+  if len(m) >= 16 { put_floats(self.block, self.shader.uniforms, name, m[0..16]); }
+}
+
+/// Set an `int` uniform of this material (a sampler takes a texture instead: `texture`).
+pub fn set_int(self: Material, name: text, v: integer) {
+  put_int(self.block, self.shader.uniforms, name, v);
+}
+
+// The texture the sampler `sampler` of the shader reads.  A name the shader declares as no
+// sampler is ignored.  The texture must last as long as the material.
+pub fn texture(self: Material, sampler: text, t: gpu::Texture) {
+  for u in self.shader.uniforms {
+    if u.name == sampler && u.floats == 0 {
+      for b in self.textures {
+        if b.at == u.at {
+          b.t = t;
+          return;
+        }
+      }
+      self.textures += [Bound { at: u.at, t: t }];
+      return;
+    }
+  }
+}
+
+// The pipeline state of a material's draws into a target of kind `into`.
+fn state_for(self: const Material, into: integer) -> gpu::State {
+  gpu::State {
+    shape: match self.primitive { Lines => gpu::LINES, Points => gpu::POINTS, _ => gpu::TRIANGLES },
+    depth: match self.depth { Depth::Off => gpu::DEPTH_OFF, Test => gpu::DEPTH_TEST, TestWrite => gpu::DEPTH_TEST_WRITE, Write => gpu::DEPTH_WRITE },
+    blend: match self.blend {
+      Alpha => gpu::blend(BLEND_SRC_ALPHA, BLEND_ONE_MINUS_SRC_ALPHA),
+      Factors { source, destination } => gpu::blend(source, destination),
+      _ => gpu::BLEND_OFF
+    },
+    cull: match self.cull { Back => gpu::CULL_BACK, Front => gpu::CULL_FRONT, _ => gpu::CULL_NONE },
+    into: into,
+    bias: self.bias,
+  }
+}
+
+// Drawing into the window or a framebuffer, from `w.pass(colour)`, `w.pass_keep()` or
+// `w.pass_into(target, colour)` until the value ends: the pass ends with it.  A second pass, a
+// `present` or one of the window's own draws while it lasts is refused, as `refusals` says.
+pub struct Pass {
+  win: reference<Window>,
+  into: integer,
+  width: integer,
+  height: integer,
+  // Whether `rect`, `image` and `sprite` combine with what the pass holds by their alpha.
+  blend: boolean,
+  // Which of the window's passes this is (`Window.open_pass`).
+  serial: integer,
+}
+
+// A pass ends with its value — unless a later pass ended it already.
+fn OpDrop(self: Pass) {
+  if self.win.open_pass == self.serial {
+    self.win.dev.end();
+    self.win.open_pass = 0;
+  }
+}
+
+// Whether this pass is the one open; a call on a pass a later one ended is refused, with
+// `call` named, rather than drawn into that later pass.
+fn live(self: Pass, call: text) -> boolean {
+  if self.win.open_pass == self.serial { return true; }
+  if len(self.win.refused) < 64 { self.win.refused += ["{call}: this pass has ended — a later pass began"]; }
+  false
+}
+
+// A pass into the window, cleared to `colour` (0xAARRGGBB) and the far depth.  A pass that is
+// still open ends first, so `p = w.pass(…)` again begins the next pass; the earlier value's
+// calls are refused from then on.
+pub fn pass(self: Window, colour: u32) -> Pass {
+  self.passing(null, gpu::INTO_WINDOW, self.dev.width(), self.dev.height(), gpu::CLEAR, colour)
+}
+
+// A pass into the window that keeps what it holds.
+pub fn pass_keep(self: Window) -> Pass {
+  self.passing(null, gpu::INTO_WINDOW, self.dev.width(), self.dev.height(), gpu::KEEP, 0)
+}
+
+// A pass into `target`, cleared to `colour` and the far depth.
+pub fn pass_into(self: Window, target: const gpu::Target, colour: u32) -> Pass {
+  self.passing(target, target.kind(), target.width(), target.height(), gpu::CLEAR, colour)
+}
+
+// A pass into `target` that keeps what it holds.
+pub fn pass_into_keep(self: Window, target: const gpu::Target) -> Pass {
+  self.passing(target, target.kind(), target.width(), target.height(), gpu::KEEP, 0)
+}
+
+// The pass begins on the whole target, once a pass still open has ended.
+fn passing(self: Window, target: const gpu::Target?, into: integer, width: integer, height: integer, load: integer, colour: u32) -> Pass {
+  if self.open_pass != 0 {
+    self.dev.end();
+    self.open_pass = 0;
+  }
+  if target == null {
+    self.dev.begin_window(load, colour);
+  } else {
+    self.dev.begin(target, load, colour);
+  }
+  self.passes += 1;
+  self.open_pass = self.passes;
+  Pass { win: self, into: into, width: width, height: height, blend: true, serial: self.passes }
+}
+
+// Draw every vertex of `mesh` with `m`.
+pub fn draw(self: Pass, mesh: const GpuMesh, m: Material) {
+  self.drawn_with(mesh, m, false, null, 0, 0);
+}
+
+// Draw through the list the mesh's `indices` gave.
+pub fn draw_indexed(self: Pass, mesh: const GpuMesh, m: Material) {
+  self.drawn_with(mesh, m, true, null, 0, 0);
+}
+
+// Draw `mesh` `copies` times, each copy reading its record of `records` from float `first` on,
+// by the inputs `instance_attrib` declared.
+pub fn draw_instanced(self: Pass, mesh: const GpuMesh, m: Material, records: const InstanceBuffer, copies: integer, first: integer = 0) {
+  self.drawn_with(mesh, m, false, records, first, copies);
+}
+
+// Draw every group of `set` with `m`.
+pub fn draw_all(self: Pass, set: const GroupMeshes, m: Material) {
+  for g in set.meshes { self.drawn_with(g, m, false, null, 0, 0); }
+}
+
+fn drawn_with(self: Pass, mesh: const GpuMesh, m: Material, indexed: boolean, records: const InstanceBuffer?, first: integer, copies: integer) {
+  if !self.live("draw") { return; }
+  dev = self.win.dev;
+  found = pipe_of(mesh, dev, m.shader, m.state_for(self.into), records != null);
+  if found < 0 { return; }
+  bind_with(dev, m.shader, found, m.block);
+  for b in m.textures { dev.sample(b.at, b.t); }
+  run_mesh(dev, mesh, indexed, records, first, copies);
+}
+
+// The rectangle draws map onto, origin bottom-left, until the pass ends.
+pub fn viewport(self: Pass, x: integer, y: integer, width: integer, height: integer) {
+  if !self.live("viewport") { return; }
+  self.win.dev.viewport(x, y, width, height);
+}
+
+// Clip draws to a rectangle, origin bottom-left, until `no_scissor` or the pass ends.
+pub fn scissor(self: Pass, x: integer, y: integer, width: integer, height: integer) {
+  if !self.live("scissor") { return; }
+  self.win.dev.scissor(x, y, width, height);
+}
+
+// Draw on the whole target again.
+pub fn no_scissor(self: Pass) {
+  if !self.live("no_scissor") { return; }
+  self.win.dev.no_scissor();
+}
+
+// Clear the pass's target to `colour` and the far depth — inside the scissor while one is set.
+// The viewport is the whole target after it.
+pub fn clear(self: Pass, colour: u32) {
+  if !self.live("clear") { return; }
+  wipe_into(self.win, self.into, self.width, self.height, colour);
+}
+
+// --- Painting on a pass: rectangles, images and sprites at pixel positions ---
+//
+//   { hud = w.pass_keep(); hud.rect(10.0, 10.0, 200.0, 24.0, 0x80000000); hud.image(icon, 12.0, 12.0, 20.0, 20.0); }
+//
+// Positions are pixels of the pass's target, the origin top left and y down.  Painting is drawn
+// in call order over whatever the pass holds: it is not tested against depth, so a later
+// rectangle covers an earlier one and a HUD is never hidden behind a 3-D scene.  It is
+// `gpu_paint`'s painter, one for each kind of target, kept by the window.
+
+// Whether painting combines with what the pass holds by its alpha (how a pass starts) or
+// replaces it, alpha and all — for a picture painted into a texture to be shown later.
+pub fn blending(self: Pass, on: boolean) {
+  self.blend = on;
+}
+
+// A filled rectangle at (x, y) of `wide` x `high` pixels in `colour` (0xAARRGGBB).
+pub fn rect(self: Pass, x: float, y: float, wide: float, high: float, colour: u32) {
+  if !self.live("rect") { return; }
+  at = kit_of(self.win, self.into, self.width, self.height);
+  k = &self.win.kits[at];
+  if k == null { return; }
+  k.paint.blend = self.blend;
+  k.paint.rect(self.win.dev, x, y, wide, high, color_r(colour) as float / 255.0, color_g(colour) as float / 255.0, color_b(colour) as float / 255.0, ((colour >> 24) & 255) as float / 255.0);
+}
+
+// A texture stretched over (x, y) of `wide` x `high` pixels; fully transparent texels are not
+// drawn.
+pub fn image(self: Pass, t: const gpu::Texture, x: float, y: float, wide: float, high: float) {
+  if !self.live("image") { return; }
+  at = kit_of(self.win, self.into, self.width, self.height);
+  k = &self.win.kits[at];
+  if k == null { return; }
+  k.paint.blend = self.blend;
+  k.paint.image(self.win.dev, t, x, y, wide, high);
+}
+
+// Sprite `index` of `sheet` over (x, y) of `wide` x `high` pixels.
+pub fn sprite(self: Pass, sheet: const Sprites, x: float, y: float, wide: float, high: float, index: integer) {
+  if !self.live("sprite") { return; }
+  at = kit_of(self.win, self.into, self.width, self.height);
+  k = &self.win.kits[at];
+  if k == null { return; }
+  k.paint.blend = self.blend;
+  k.paint.sprite(self.win.dev, sheet, x, y, wide, high, index);
+}
+
+// Sprite `index` of `sheet` placed in a 3-D scene through `mvp`, which maps the unit quad onto
+// the target (16 floats, column-major): tested against the depth drawn so far and written to it.
+// The sheet draws so into the window only.
+pub fn sprite_at(self: Pass, sheet: Sprites, mvp: const vector<float>, index: integer) {
+  if !self.live("sprite_at") { return; }
+  sheet.draw(self.win.dev, mvp, index);
+}
+
+// The window's painter for targets of kind `into`, sized `width` x `height`: its place in
+// `kits`, made the first time; -1 when the backend has no shader for it.
+fn kit_of(w: Window, into: integer, width: integer, height: integer) -> integer {
+  found = -1;
+  for k in w.kits { if k.into == into { found = k#index; } }
+  if found < 0 {
+    made = gpu_paint::painter(w.dev, into) ?? return -1;
+    found = len(w.kits);
+    w.kits += [Kit { into: into, width: 0, height: 0, paint: made }];
+  }
+  k = &w.kits[found];
+  if k == null { return -1; }
+  if k.width != width || k.height != height {
+    k.paint.resize(width, height);
+    k.width = width;
+    k.height = height;
+  }
+  found
+}
+
+// Show the frame drawn: no pass may be open.
+pub fn present(self: Window) {
+  self.dev.present();
+}
+
+// --- Textures and targets: images on the GPU, and drawing into them ---
+//
+// `Texture` and `Target` are `gpu`'s own (`pub use` at the top): a texture's `width`, `height`,
+// `put`, `nearest` and `mipmaps` are `gpu`'s calls, and a pass draws into a target
+// (`w.pass_into(target, colour)`).
 
 // An empty colour texture, sampled between its pixels and clamped at its edges.
 pub fn texture(self: Window, width: integer, height: integer) -> Texture {
-  Texture { t: self.dev.texture(width, height) }
+  self.dev.texture(width, height)
 }
 
-// An empty depth texture: the depth of a framebuffer, or a shadow map.
+// An empty depth texture: the depth of a target, or a shadow map.
 pub fn depth_texture(self: Window, width: integer, height: integer) -> Texture {
-  Texture { t: self.dev.depth_texture(width, height) }
+  self.dev.depth_texture(width, height)
 }
 
 // A canvas as a colour texture, its top row at texture coordinate 0.
 pub fn texture_from(self: Window, image: const Canvas) -> Texture {
-  Texture { t: self.dev.texture_from(image.data, image.width, image.height) }
+  self.dev.texture_from(image.data, image.width, image.height)
 }
 
-/// The texture's width in pixels.
-pub fn width(self: const Texture) -> integer {
-  self.t.width()
+// A target that draws into `colour`, with no depth.
+pub fn framebuffer(self: Window, colour: const Texture) -> Target {
+  self.dev.colour_target(colour)
 }
 
-/// The texture's height in pixels.
-pub fn height(self: const Texture) -> integer {
-  self.t.height()
+// A target that draws into `colour` and keeps its depth in `depth`, of one size.
+pub fn framebuffer_with_depth(self: Window, colour: const Texture, depth: const Texture) -> Target {
+  self.dev.target(colour, depth)
 }
 
-// Write `image` into the texture with its top-left at (x, y).
-pub fn put(self: const Texture, x: integer, y: integer, image: const Canvas) {
-  self.t.put(x, y, image.data, image.width, image.height);
-}
-
-// Sample the nearest pixel (`true`) or between pixels.
-pub fn filter(self: const Texture, nearest: boolean) {
-  self.t.nearest(nearest);
-}
-
-// Build the smaller copies a shrunk texture is sampled from.
-pub fn mipmaps(self: const Texture) {
-  self.t.mipmaps();
-}
-
-// Something to draw into other than the window: a colour texture, a colour and a depth
-// texture, or a depth texture alone.
-pub struct Framebuffer {
-  target: gpu::Target,
-  into: integer,
-  w: integer,
-  h: integer,
-}
-
-// A framebuffer that draws into `colour`, with no depth.
-pub fn framebuffer(self: Window, colour: const Texture) -> Framebuffer {
-  Framebuffer { target: self.dev.colour_target(colour.t), into: gpu::INTO_COLOUR, w: colour.t.width(), h: colour.t.height() }
-}
-
-// A framebuffer that draws into `colour` and keeps its depth in `depth`, of one size.
-pub fn framebuffer_with_depth(self: Window, colour: const Texture, depth: const Texture) -> Framebuffer {
-  Framebuffer { target: self.dev.target(colour.t, depth.t), into: gpu::INTO_COLOUR_DEPTH, w: colour.t.width(), h: colour.t.height() }
-}
-
-// A framebuffer of a depth texture alone: no colour is drawn.
-pub fn depth_framebuffer(self: Window, depth: const Texture) -> Framebuffer {
-  Framebuffer { target: self.dev.depth_target(depth.t), into: gpu::INTO_DEPTH, w: depth.t.width(), h: depth.t.height() }
-}
-
-// Draw into `target` from now on, keeping what it holds, until `render_to_window`, `swap` or
-// `capture`.  The viewport stays the one the window was told, or the window's own size.
-pub fn render_to(self: Window, target: const Framebuffer) {
-  self.settled();
-  self.into = target.into;
-  self.into_w = target.w;
-  self.into_h = target.h;
-  enter(self.dev, self.pass, self.kept, target.target, self.dev.width(), self.dev.height());
-}
-
-// Draw into the window again.
-pub fn render_to_window(self: Window) {
-  self.settled();
+// A target of a depth texture alone: no colour is drawn.
+pub fn depth_framebuffer(self: Window, depth: const Texture) -> Target {
+  self.dev.depth_target(depth)
 }
 
 // Load a PNG file as a colour texture (filtered linearly, clamped at its edges), its top row at
@@ -1749,7 +1044,7 @@ pub fn load_texture(self: Window, path: text) -> Texture? {
 }
 
 // `content` drawn with `font` at `size` pixels to the em, in `color`, as a texture: the text with
-// 2 pixels of transparent margin around it, for `Painter.image`.
+// 2 pixels of transparent margin around it, for `Pass.image`.
 pub fn text_texture(self: Window, font: const Font, content: text, size: float, color: u32) -> Texture {
   pad = 2;
   cv = canvas(font.measure(content, size) as integer + pad * 2 + 1, font.line_height(size) + pad * 2, 0);
@@ -1757,153 +1052,24 @@ pub fn text_texture(self: Window, font: const Font, content: text, size: float, 
   self.texture_from(cv)
 }
 
-// --- 2D drawing on a window: rectangles, images and sprites at pixel positions ---
-//
-//   p = w.painter() ?? return;              // origin top-left, y down, sized to the window
-//   p.rect(w, 10.0, 10.0, 100.0, 20.0, 1.0, 0.5, 0.0, 1.0);
-//   p.image(w, icon, 120.0, 10.0, 32.0, 32.0);
-//   for ev in w.events() { match ev { Resize { width, height } => p.resize(width, height), _ => {} } }
-//
-// A painter draws in call order over whatever the frame holds: its draws are not tested against
-// the depth that is there, so a later rectangle covers an earlier one and a HUD is never hidden
-// behind a 3-D scene.
+// `Sprites` (`pub use` at the top): a picture on the GPU cut into a grid of `cols` x `rows`
+// sprites, `gpu_paint`'s sheet under this library's name.  Sprite 0 is the top left, counting
+// along the rows; `texture` is the picture, `sheet.texture.nearest(true)` for pixel art.
 
-// Shaders and a unit quad for drawing at pixel positions.
-pub struct Painter {
-  flat: Shader,
-  // The textured-quad shader and the unit quad, for a program that draws its own textured quad
-  // through them (`uMVP`, `uTex`).
-  pub tex: Shader,
-  pub quad: GpuMesh,
-  proj: vector<float>,
-}
-
-// The orthographic projection of a `width` x `height` target, origin top-left.
-fn pixel_projection(width: integer, height: integer) -> vector<float> {
-  [
-    2.0 / width as float ?? 0.0, 0.0, 0.0, 0.0, 0.0, -2.0 / height as float ?? 0.0, 0.0, 0.0, 0.0,
-    0.0, -1.0, 0.0, -1.0, 1.0, 0.0, 1.0,
-  ]
-}
-
-// The unit quad (0, 0)-(1, 1) as two triangles.
-fn unit_quad() -> vector<single> {
-  [
-    0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f,
-    1.0f, 0.0f,
-  ]
-}
-
-// A painter for this window, sized to it.  Null when its shaders do not compile.
-pub fn painter(self: Window) -> Painter? {
-  flat = self.shader_of(FLAT_VERT_2D, FLAT_FRAG_2D, [gpu::source("spirv", FLAT_VERT_2D_SPV, FLAT_FRAG_2D_SPV)]) ?? return null;
-  tex = self.shader_of(TEX_VERT_2D, TEX_FRAG_2D, [gpu::source("spirv", TEX_VERT_2D_SPV, TEX_FRAG_2D_SPV)]) ?? return null;
-  Painter {
-    flat: flat,
-    tex: tex,
-    quad: self.upload(unit_quad(), 3),
-    proj: pixel_projection(self.width(), self.height()),
-  }
-}
-
-// Draw for a target of `width` x `height` pixels from now on — after a `Resize`.
-pub fn resize(self: Painter, width: integer, height: integer) {
-  self.proj = pixel_projection(width, height);
-}
-
-// A filled rectangle at (x, y) of `wide` x `high` pixels, channels 0.0-1.0; the alpha blends
-// where the window has `GL_BLEND` on.
-pub fn rect(
-  self: Painter,
-  w: Window,
-  x: float,
-  y: float,
-  wide: float,
-  high: float,
-  r: float,
-  g: float,
-  b: float,
-  a: float
-) {
-  self.flat.set_mat4("uMVP", build_mvp_2d(self.proj, x, y, wide, high));
-  self.flat.set_vec4("uColor", r, g, b, a);
-  drawn(self.quad, w, self.flat, DRAW_TRIANGLES, true, false, null, 0, 0, null, null);
-}
-
-// A texture stretched over (x, y) of `wide` x `high` pixels; fully transparent texels are not
-// drawn.
-pub fn image(self: Painter, w: Window, t: const Texture, x: float, y: float, wide: float, high: float) {
-  self.tex.set_mat4("uMVP", build_mvp_2d(self.proj, x, y, wide, high));
-  drawn(self.quad, w, self.tex, DRAW_TRIANGLES, true, false, null, 0, 0, t, null);
-}
-
-// Sprite `index` of `sheet` over (x, y) of `wide` x `high` pixels.
-pub fn sprite(
-  self: Painter,
-  w: Window,
-  sheet: Sprites,
-  x: float,
-  y: float,
-  wide: float,
-  high: float,
-  index: integer
-) {
-  sheet.draw_cell(w, build_mvp_2d(self.proj, x, y, wide, high), index, true);
-}
-
-// A canvas atlas on the GPU, cut into a grid of `cols` x `rows` sprites; sprite 0 is the top left,
-// counting along the rows.
-pub struct Sprites {
-  pub texture: Texture,
-  shader: Shader,
-  quad: GpuMesh,
-  pub const cols: integer,
-  pub const rows: integer,
-}
-
-// Upload `atlas` as a sprite sheet of `cols` x `rows` cells.  Null when its shader does not
-// compile.
+// Upload `atlas` as a sprite sheet of `cols` x `rows` cells, sampled between its pixels.  Null
+// when the backend has no shader for it.
 pub fn sprites(self: Window, atlas: const Canvas, cols: integer, rows: integer) -> Sprites? {
-  sh = self.shader_of(SPRITE_VERT, SPRITE_FRAG, [gpu::source("spirv", SPRITE_VERT_SPV, SPRITE_FRAG_SPV)]) ?? return null;
-  Sprites {
-    texture: self.texture_from(atlas),
-    shader: sh,
-    quad: self.upload(unit_quad(), 3),
-    cols: cols,
-    rows: rows,
-  }
-}
-
-// Draw sprite `index` through `mvp`, which maps the unit quad onto the target (16 floats,
-// column-major).
-pub fn draw(self: Sprites, w: Window, mvp: const vector<float>, index: integer) {
-  self.draw_cell(w, mvp, index, false);
-}
-
-// `draw`, or with `over` the 2-D draw `Painter.sprite` makes: in call order, whatever the depth.
-fn draw_cell(self: Sprites, w: Window, mvp: const vector<float>, index: integer, over: boolean) {
-  if self.cols <= 0 || self.rows <= 0 { return; }
-  // the divisors are positive (checked above), so no `??` default is ever taken
-  col = (index % self.cols) ?? 0;
-  row = (index / self.cols) ?? 0;
-  cols = self.cols as float;
-  rows = self.rows as float;
-  self.shader.set_float("uU0", (col as float / cols) ?? 0.0);
-  self.shader.set_float("uV0", (row as float / rows) ?? 0.0);
-  self.shader.set_float("uU1", ((col + 1) as float / cols) ?? 0.0);
-  self.shader.set_float("uV1", ((row + 1) as float / rows) ?? 0.0);
-  self.shader.set_mat4("uMVP", mvp);
-  drawn(self.quad, w, self.shader, DRAW_TRIANGLES, over, false, null, 0, 0, self.texture, null);
+  gpu_paint::sprites(self.dev, atlas.data, atlas.width, atlas.height, cols, rows, gpu::INTO_WINDOW)
 }
 
 // A mesh in groups, each re-uploaded on its own: after an edit only the groups whose geometry
 // changed go to the GPU again (`upsert`), every other keeps its buffer.  All groups share one
-// vertex layout (`stride` floats) and one draw mode.  Each group records its world XZ bounds.
+// vertex layout (`stride` floats); a material says what shape they make.  Each group records its
+// world XZ bounds.
 pub struct GroupMeshes {
   slots: hash<GroupSlot[gk]>,
   meshes: vector<GpuMesh>,
   pub const stride: integer,
-  pub const mode: integer,
 }
 
 // Where group `gk` lives in `meshes`, and its bounds.
@@ -1916,9 +1082,9 @@ struct GroupSlot {
   max_z: single,
 }
 
-// An empty set for vertices of `stride` floats, drawn as `mode` (`DRAW_TRIANGLES`, …).
-pub fn group_meshes(stride: integer, mode: integer) -> GroupMeshes {
-  GroupMeshes { slots: [], meshes: [], stride: stride, mode: mode }
+// An empty set for vertices of `stride` floats.
+pub fn group_meshes(stride: integer) -> GroupMeshes {
+  GroupMeshes { slots: [], meshes: [], stride: stride }
 }
 
 // Upload group `gk`'s vertices — a new group, or new geometry for one already there (its buffer is
@@ -1967,11 +1133,6 @@ pub fn count(self: const GroupMeshes) -> integer {
   len(self.meshes)
 }
 
-// Draw every group with `shader`.
-pub fn draw_all(self: const GroupMeshes, w: Window, shader: Shader) {
-  for m in self.meshes { m.draw_mode(w, shader, self.mode); }
-}
-
 // --- Event tags, modifiers and the named keys ---
 
 // The tag of each `Event` variant, as the shim queues it (`Window.events()` decodes them).
@@ -2003,1177 +1164,3 @@ pub const KEY_HOME = 149;
 pub const KEY_END = 150;
 pub const KEY_PAGEUP = 151;
 pub const KEY_PAGEDOWN = 152;
-
-// --- Fonts: a TrueType face as a value the caller holds ---
-//
-// `load_font` reads a TrueType file and answers a `Font`: the tables the metrics need, parsed
-// once, held by the caller and gone when the caller lets it go.  No table hides behind a
-// number, so a font works the same on every target, the browser included.  The metrics are the
-// font's own: `ascent` and `line_height` from OS/2's typographic metrics when the font asks for
-// them (its USE_TYPO_METRICS flag), else from `hhea`; `measure` adds each glyph's advance and the
-// `kern` table's adjustment between neighbours.
-
-// One run of the character map: `first..=last` maps to `glyph`, `glyph + 1`, ….
-struct CmapRange {
-  first: integer,
-  last: integer,
-  glyph: integer,
-}
-
-// One kerning pair, keyed by `(left glyph << 16) | right glyph`, its value in font units.
-struct KernPair {
-  key: integer,
-  value: integer,
-}
-
-// A TrueType face.  Obtain one from `load_font`; its fields are the font's own numbers, in font
-// units (`units_per_em` of them to the em).
-pub struct Font {
-  pub units_per_em: integer,
-  pub ascender: integer,
-  pub descender: integer,
-  pub line_gap: integer,
-  advances: vector<integer>,
-  cmap: vector<CmapRange>,
-  kern: hash<KernPair[key]>,
-  // The whole file, kept for the glyph outlines a rasterizer reads.
-  data: vector<u8>,
-}
-
-fn tt_u8(b: const vector<u8>, at: integer) -> integer {
-  (b[at] ?? 0) as integer
-}
-fn tt_u16(b: const vector<u8>, at: integer) -> integer {
-  tt_u8(b, at)*256 + tt_u8(b, at + 1)
-}
-fn tt_i16(b: const vector<u8>, at: integer) -> integer {
-  v = tt_u16(b, at);
-  if v >= 32768 { v - 65536 } else { v }
-}
-fn tt_u32(b: const vector<u8>, at: integer) -> integer {
-  tt_u16(b, at)*65536 + tt_u16(b, at + 2)
-}
-
-// The offset of table `tag` in the file, or -1 when the font has none.
-fn tt_table(b: const vector<u8>, tag: text) -> integer {
-  want = 0;
-  for i in 0..4 { want = want * 256 + tag.byte_at(i); }
-  for i in 0..tt_u16(b, 4) {
-    rec = 12 + 16 * i;
-    if tt_u32(b, rec) == want { return tt_u32(b, rec + 8); }
-  }
-  -1
-}
-
-// The ranges of one `cmap` subtable at `sub` (formats 4 and 12); empty for any other format.
-fn tt_cmap_ranges(b: const vector<u8>, sub: integer) -> vector<CmapRange> {
-  out: vector<CmapRange> = [];
-  format = tt_u16(b, sub);
-  if format == 12 {
-    for i in 0..tt_u32(b, sub + 12) {
-      g = sub + 16 + 12 * i;
-      out += [
-        CmapRange { first: tt_u32(b, g), last: tt_u32(b, g + 4), glyph: tt_u32(b, g + 8) },
-      ];
-    }
-  } else if format == 4 {
-    seg_x2 = tt_u16(b, sub + 6);
-    ends = sub + 14;
-    starts = ends + seg_x2 + 2;
-    deltas = starts + seg_x2;
-    offsets = deltas + seg_x2;
-    for i in 0..seg_x2 / 2 {
-      last = tt_u16(b, ends + 2 * i);
-      first = tt_u16(b, starts + 2 * i);
-      delta = tt_u16(b, deltas + 2 * i);
-      ro = tt_u16(b, offsets + 2 * i);
-      if first > last || first == 65535 { continue; }
-      if ro == 0 {
-        // glyph = (c + delta) mod 65536: one run, split where the sum wraps.
-        g0 = (first + delta) % 65536;
-        wrap_at = first + (65536 - g0);
-        if wrap_at <= last {
-          out += [
-            CmapRange { first: first, last: wrap_at - 1, glyph: g0 },
-          ];
-          out += [
-            CmapRange { first: wrap_at, last: last, glyph: 0 },
-          ];
-        } else { out += [
-          CmapRange { first: first, last: last, glyph: g0 },
-        ]; }
-      } else {
-        for c in first..last + 1 {
-          g = tt_u16(b, offsets + 2 * i + ro + 2 * (c - first));
-          if g != 0 {
-            out += [
-              CmapRange { first: c, last: c, glyph: (g + delta) % 65536 },
-            ];
-          }
-        }
-      }
-    }
-  }
-  out
-}
-
-// Read a TrueType font file.  Null when the file is missing or is not a TrueType font.
-// A relative path resolves against the program's own directory (`source_dir()`), as
-// `gl_load_font` does, so a bundled font travels with the program.
-pub fn load_font(path: text) -> Font? {
-  full = path;
-  if !path.starts_with("/") {
-    dir = source_dir();
-    if dir != "" { full = "{dir}/{path}"; }
-  }
-  b = read_bytes(full) ?? return null;
-  head = tt_table(b, "head");
-  hhea = tt_table(b, "hhea");
-  hmtx = tt_table(b, "hmtx");
-  cmap = tt_table(b, "cmap");
-  if head < 0 || hhea < 0 || hmtx < 0 || cmap < 0 { return null; }
-  upem = tt_u16(b, head + 18);
-  if upem == 0 { return null; }
-  f = Font {
-    units_per_em: upem,
-    ascender: tt_i16(b, hhea + 4),
-    descender: tt_i16(b, hhea + 6),
-    line_gap: tt_i16(b, hhea + 8),
-  };
-  os2 = tt_table(b, "OS/2");
-  if os2 >= 0 && (tt_u16(b, os2 + 62) & 128) != 0 {
-    f.ascender = tt_i16(b, os2 + 68);
-    f.descender = tt_i16(b, os2 + 70);
-    f.line_gap = tt_i16(b, os2 + 72);
-  }
-  for i in 0..tt_u16(b, hhea + 34) { f.advances += [tt_u16(b, hmtx + 4 * i)]; }
-  // The best Unicode map: a full-range format 12 if the font has one, else a BMP format 4.
-  best = -1;
-  best_rank = 0;
-  for i in 0..tt_u16(b, cmap + 2) {
-    rec = cmap + 4 + 8 * i;
-    platform = tt_u16(b, rec);
-    encoding = tt_u16(b, rec + 2);
-    sub = cmap + tt_u32(b, rec + 4);
-    unicode = platform == 0 || (platform == 3 && (encoding == 1 || encoding == 10));
-    format = tt_u16(b, sub);
-    rank = if !unicode { 0 } else if format == 12 { 2 } else if format == 4 { 1 } else { 0 };
-    if rank > best_rank {
-      best = sub; best_rank = rank;
-    }
-  }
-  if best >= 0 { f.cmap = tt_cmap_ranges(b, best); }
-  kern = tt_table(b, "kern");
-  if kern >= 0 && tt_u16(b, kern) == 0 {
-    at = kern + 4;
-    for _ in 0..tt_u16(b, kern + 2) {
-      length = tt_u16(b, at + 2);
-      coverage = tt_u16(b, at + 4);
-      // A horizontal format 0 subtable that adjusts advances (no minimum, no cross-stream).
-      if coverage / 256 == 0 && (coverage & 7) == 1 {
-        for p in 0..tt_u16(b, at + 6) {
-          e = at + 14 + 6 * p;
-          f.kern += [
-            KernPair { key: tt_u16(b, e)*65536 + tt_u16(b, e + 2), value: tt_i16(b, e + 4) },
-          ];
-        }
-      }
-      at += length;
-    }
-  }
-  f.data = b;
-  f
-}
-
-// The glyph `c` maps to; 0 (the missing-glyph box) when the font has no glyph for it.
-fn glyph_of(self: const Font, c: character) -> integer {
-  code = c as integer;
-  lo = 0;
-  hi = len(self.cmap) - 1;
-  while lo <= hi {
-    mid = (lo + hi) / 2;
-    r = self.cmap[mid];
-    if code < r.first { hi = mid - 1; }
-    else if code > r.last { lo = mid + 1; }
-    else { return (r.glyph + (code - r.first)) ?? 0; }
-  }
-  0
-}
-
-// The advance of glyph `g` in font units: glyphs past the metrics table share its last advance.
-fn advance_of(self: const Font, g: integer) -> integer {
-  n = len(self.advances);
-  if n == 0 { return 0; }
-  self.advances[if g < n { g } else { n - 1 }] ?? 0
-}
-
-// The kerning between glyphs `left` and `right` in font units; 0 when the pair has none.
-fn kern_of(self: const Font, left: integer, right: integer) -> integer {
-  p = self.kern[left * 65536 + right];
-  if p == null { 0 } else { p.value }
-}
-
-// The width of `content` in pixels at `size` pixels to the em: each glyph's advance plus the
-// kerning between neighbours, as text drawn at that size lays out.
-pub fn measure(self: const Font, content: text, size: float) -> float {
-  scale = (size / self.units_per_em as float) ?? 0.0;
-  width = 0.0;
-  prev = -1;
-  for c in content {
-    g = self.glyph_of(c);
-    if prev >= 0 { width += self.kern_of(prev, g) as float * scale; }
-    width += self.advance_of(g) as float * scale;
-    prev = g;
-  }
-  width ?? 0.0
-}
-
-// The distance in pixels from the baseline up to the top of the glyphs at `size` pixels to the
-// em.  Text drawn top-anchored at `y` has its baseline at `y + ascent(size)`.
-pub fn ascent(self: const Font, size: float) -> float {
-  (self.ascender as float * size / self.units_per_em as float) ?? 0.0
-}
-
-// The distance in pixels from one baseline to the next at `size` pixels to the em: ascent,
-// descent and line gap, rounded up to whole pixels.
-pub fn line_height(self: const Font, size: float) -> integer {
-  h = (self.ascender - self.descender + self.line_gap) as float * size / self.units_per_em as float;
-  (h.ceil() ?? 0.0) as integer
-}
-
-// --- Glyph outlines and coverage: text rasterized in loft ---
-//
-// A glyph's quadratic outline is read from `glyf` (simple and composite glyphs, the walk
-// ttf-parser 0.21 makes), split into straight edges, and its coverage accumulated per pixel — the
-// algorithm and the 32-bit float arithmetic of fontdue 0.9.3, which 0.9 rasterized with, so the
-// same glyph at the same size answers the same bytes.  Every number below is a `single` on
-// purpose: that is what makes it the same.
-
-// One edge of an outline in font units, and the stepping state fontdue derives from it.
-struct OlLine {
-  x0: single,
-  y0: single,
-  x1: single,
-  y1: single,
-  nsx: integer, // 1: the start x is stepped down before it is truncated (a "ceil" nudge)
-  nsy: integer,
-  nex: integer,
-  ney: integer,
-  adjx: single,
-  adjy: single,
-  tdx: single,
-  tdy: single,
-  dx: single,
-  dy: single,
-}
-
-// Edges collected from an outline: vertical ones apart, as fontdue keeps them.
-struct Outliner {
-  v: vector<OlLine>,
-  m: vector<OlLine>,
-  xmin: single,
-  xmax: single,
-  ymin: single,
-  ymax: single,
-  sx: single, // the contour's start point
-  sy: single,
-  px: single, // the previous point
-  py: single,
-  area: single,
-  max_area: single,
-}
-
-// The pen ttf-parser drives over a glyph's points: implied on-curve midpoints, a transform for a
-// composite's component.
-struct TtPen {
-  ta: single,
-  tb: single,
-  tc: single,
-  td: single,
-  te: single,
-  tf: single,
-  plain: boolean,
-  on: boolean, // a first on-curve point is known
-  fx: single,
-  fy: single,
-  first_off: boolean,
-  ox: single,
-  oy: single,
-  last_off: boolean,
-  lx: single,
-  ly: single,
-}
-
-// The coverage of one glyph at one size: `width` x `height` bytes 0-255 from its top-left, placed
-// `xmin` right of the pen and its bottom `ymin` above the baseline.
-pub struct Glyph {
-  pub xmin: integer,
-  pub ymin: integer,
-  pub width: integer,
-  pub height: integer,
-  pub advance: single,
-  pub coverage: vector<u8>,
-}
-
-fn ol_line(x0: single, y0: single, x1: single, y1: single) -> OlLine {
-  dx = x1 - x0;
-  dy = y1 - y0;
-  OlLine {
-    x0: x0,
-    y0: y0,
-    x1: x1,
-    y1: y1,
-    nsx: if x1 >= x0 { 0 } else { 1 },
-    nsy: if y1 >= y0 { 0 } else { 1 },
-    nex: if x1 > x0 { 1 } else { 0 },
-    ney: if y1 > y0 { 1 } else { 0 },
-    adjx: if x1 >= x0 { 1.0f } else { 0.0f },
-    adjy: if y1 >= y0 { 1.0f } else { 0.0f },
-    tdx: if dx == 0.0f { 0.0f } else { (1.0f / dx) ?? 0.0f },
-    tdy: (1.0f / dy) ?? 0.0f,
-    dx: dx,
-    dy: dy,
-  }
-}
-
-fn ol_new(upem: integer) -> Outliner {
-  Outliner {
-    v: [],
-    m: [],
-    xmin: 3.4028235e38f,
-    xmax: -3.4028235e38f,
-    ymin: 3.4028235e38f,
-    ymax: -3.4028235e38f,
-    sx: 0.0f,
-    sy: 0.0f,
-    px: 0.0f,
-    py: 0.0f,
-    area: 0.0f,
-    max_area: 3.0f * 2.0f * ((upem as single / 40.0f) ?? 0.0f),
-  }
-}
-
-fn ol_push(self: Outliner, x0: single, y0: single, x1: single, y1: single) {
-  if y0 == y1 { return; }
-  self.area += (y1 - y0)*(x1 + x0);
-  if x0 == x1 { self.v += [ol_line(x0, y0, x1, y1)]; } else { self.m += [ol_line(x0, y0, x1, y1)]; }
-  for k in 0..2 {
-    x = if k == 0 { x0 } else { x1 };
-    y = if k == 0 { y0 } else { y1 };
-    if x < self.xmin { self.xmin = x; }
-    if x > self.xmax { self.xmax = x; }
-    if y < self.ymin { self.ymin = y; }
-    if y > self.ymax { self.ymax = y; }
-  }
-}
-
-fn ol_move(self: Outliner, x: single, y: single) {
-  self.sx = x;
-  self.sy = y;
-  self.px = x;
-  self.py = y;
-}
-
-fn ol_lineto(self: Outliner, x: single, y: single) {
-  self.ol_push(self.px, self.py, x, y);
-  self.px = x;
-  self.py = y;
-}
-
-// A quadratic from the previous point through (cx, cy) to (x, y), split where the triangle under a
-// segment is larger than `max_area` — the second half first, as fontdue's stack pops it.
-fn ol_quad(self: Outliner, cx: single, cy: single, x: single, y: single) {
-  ax = self.px;
-  ay = self.py;
-  sa: vector<single> = [0.0f];
-  sc: vector<single> = [1.0f];
-  while len(sa) > 0 {
-    at = sa[len(sa) - 1];
-    ct = sc[len(sc) - 1];
-    sa = sa[0..len(sa) - 1];
-    sc = sc[0..len(sc) - 1];
-    bt = (at + ct)*0.5f;
-    bx = ol_qpoint(ax, cx, x, bt);
-    by = ol_qpoint(ay, cy, y, bt);
-    pax = ol_qpoint(ax, cx, x, at);
-    pay = ol_qpoint(ay, cy, y, at);
-    pcx = ol_qpoint(ax, cx, x, ct);
-    pcy = ol_qpoint(ay, cy, y, ct);
-    area = (bx - pax)*(pcy - pay) - (pcx - pax)*(by - pay);
-    if area.abs() > self.max_area {
-      sa += [at];
-      sc += [bt];
-      sa += [bt];
-      sc += [ct];
-    } else { self.ol_push(pax, pay, pcx, pcy); }
-  }
-  self.px = x;
-  self.py = y;
-}
-
-// One coordinate of the quadratic a-b-c at `t`: (1-t)^2 a + 2(1-t)t b + t^2 c, in that order.
-fn ol_qpoint(a: single, b: single, c: single, t: single) -> single {
-  tm = 1.0f - t;
-  tm * tm * a + 2.0f * tm * t * b + t * t * c
-}
-
-fn ol_close(self: Outliner) {
-  if self.sx != self.px || self.sy != self.py { self.ol_push(self.px, self.py, self.sx, self.sy); }
-  self.px = self.sx;
-  self.py = self.sy;
-}
-
-fn tt_apply_x(self: const TtPen, x: single, y: single) -> single {
-  if self.plain { x } else { self.ta * x + self.tc * y + self.te }
-}
-
-fn tt_apply_y(self: const TtPen, x: single, y: single) -> single {
-  if self.plain { y } else { self.tb * x + self.td * y + self.tf }
-}
-
-fn tt_move(self: const TtPen, o: Outliner, x: single, y: single) {
-  o.ol_move(self.tt_apply_x(x, y), self.tt_apply_y(x, y));
-}
-
-fn tt_line(self: const TtPen, o: Outliner, x: single, y: single) {
-  o.ol_lineto(self.tt_apply_x(x, y), self.tt_apply_y(x, y));
-}
-
-fn tt_quad(self: const TtPen, o: Outliner, cx: single, cy: single, x: single, y: single) {
-  o.ol_quad(
-    self.tt_apply_x(cx, cy),
-    self.tt_apply_y(cx, cy),
-    self.tt_apply_x(x, y),
-    self.tt_apply_y(x, y)
-  );
-}
-
-// One point of a contour (ttf-parser's `Builder::push_point`).
-fn tt_point(self: TtPen, o: Outliner, x: single, y: single, on_curve: boolean, last: boolean) {
-  if !self.on {
-    if on_curve {
-      self.on = true;
-      self.fx = x;
-      self.fy = y;
-      self.tt_move(o, x, y);
-    } else if self.first_off {
-      mx = self.ox + 0.5f * (x - self.ox);
-      my = self.oy + 0.5f * (y - self.oy);
-      self.on = true;
-      self.fx = mx;
-      self.fy = my;
-      self.last_off = true;
-      self.lx = x;
-      self.ly = y;
-      self.tt_move(o, mx, my);
-    } else {
-      self.first_off = true;
-      self.ox = x;
-      self.oy = y;
-    }
-  } else if self.last_off && on_curve {
-    self.last_off = false;
-    self.tt_quad(o, self.lx, self.ly, x, y);
-  } else if self.last_off {
-    px = self.lx;
-    py = self.ly;
-    self.lx = x;
-    self.ly = y;
-    self.tt_quad(o, px, py, px + 0.5f * (x - px), py + 0.5f * (y - py));
-  } else if on_curve { self.tt_line(o, x, y); } else {
-    self.last_off = true;
-    self.lx = x;
-    self.ly = y;
-  }
-  if last { self.tt_finish(o); }
-}
-
-fn tt_finish(self: TtPen, o: Outliner) {
-  if self.first_off && self.last_off {
-    self.last_off = false;
-    self.tt_quad(
-      o,
-      self.lx,
-      self.ly,
-      self.lx + 0.5f * (self.ox - self.lx),
-      self.ly + 0.5f * (self.oy - self.ly)
-    );
-  }
-  if self.on && self.first_off { self.tt_quad(o, self.ox, self.oy, self.fx, self.fy); } else if self.on && self.last_off {
-    self.tt_quad(o, self.lx, self.ly, self.fx, self.fy);
-  } else if self.on { self.tt_line(o, self.fx, self.fy); }
-  self.on = false;
-  self.first_off = false;
-  self.last_off = false;
-  o.ol_close();
-}
-
-// Where glyph `g` lives in `glyf`, and its end: equal when it has no outline.
-fn tt_glyph_range(self: const Font, g: integer) -> vector<integer> {
-  head = tt_table(self.data, "head");
-  loca = tt_table(self.data, "loca");
-  glyf = tt_table(self.data, "glyf");
-  if head < 0 || loca < 0 || glyf < 0 { return [0, 0]; }
-  if tt_i16(self.data, head + 50) == 0 {
-    [glyf + 2 * tt_u16(self.data, loca + 2 * g), glyf + 2 * tt_u16(self.data, loca + 2 * g + 2)]
-  } else { [glyf + tt_u32(self.data, loca + 4 * g), glyf + tt_u32(self.data, loca + 4 * g + 4)] }
-}
-
-fn tt_f2dot14(b: const vector<u8>, at: integer) -> single {
-  (tt_i16(b, at) as single / 16384.0f) ?? 0.0f
-}
-
-// How many outlines one glyph may enter, its components and theirs included.  The nesting cap
-// alone does not bound the walk: a component may be named twice at every level, and thirty
-// levels of that name a billion outlines.  Real composites (an accented letter, a ligature)
-// enter a handful.
-const TT_OUTLINE_BUDGET = 256;
-
-// Walk glyph `g`'s outline into `o` through a pen transformed by `pen` (ttf-parser's
-// `outline_impl`: composites recurse up to 32 deep), within `TT_OUTLINE_BUDGET`: `walked` counts
-// the outlines this glyph has entered so far, its components included.
-fn tt_outline(self: const Font, g: integer, pen: TtPen, o: Outliner, depth: integer, walked: &integer) {
-  if depth >= 32 || walked >= TT_OUTLINE_BUDGET { return; }
-  walked += 1;
-  range = self.tt_glyph_range(g);
-  start = range[0];
-  if range[1] <= start { return; }
-  b = self.data;
-  contours = tt_i16(b, start);
-  at = start + 10;
-  if contours > 0 {
-    ends: vector<integer> = [];
-    for i in 0..contours { ends += [tt_u16(b, at + 2 * i)]; }
-    total = (ends[contours - 1] ?? 0)+1;
-    if total == 1 { return; }
-    at += 2 * contours;
-    at += 2 + tt_u16(b, at);
-    flags: vector<integer> = [];
-    while len(flags) < total {
-      flag = tt_u8(b, at);
-      at += 1;
-      flags += [flag];
-      if (flag & 8) != 0 {
-        rep = tt_u8(b, at);
-        at += 1;
-        for _ in 0..rep { flags += [flag]; }
-      }
-    }
-    xs: vector<integer> = [];
-    x = 0;
-    for fl in flags {
-      if (fl & 2) != 0 {
-        d = tt_u8(b, at);
-        at += 1;
-        x += if (fl & 16) != 0 { d } else { -d };
-      } else if (fl & 16) == 0 {
-        x += tt_i16(b, at);
-        at += 2;
-      }
-      x = ((x + 32768) & 65535) - 32768;
-      xs += [x];
-    }
-    y = 0;
-    contour = 0;
-    left = ends[0] ?? 0;
-    for i in 0..total {
-      fl = flags[i] ?? 0;
-      if (fl & 4) != 0 {
-        d = tt_u8(b, at);
-        at += 1;
-        y += if (fl & 32) != 0 { d } else { -d };
-      } else if (fl & 32) == 0 {
-        y += tt_i16(b, at);
-        at += 2;
-      }
-      y = ((y + 32768) & 65535) - 32768;
-      // ttf-parser's endpoint walk: a contour ends when its count of points runs out
-      last = false;
-      if left == 0 {
-        last = true;
-        contour += 1;
-        if contour < contours {
-          prev = ends[contour - 1] ?? 0;
-          end = ends[contour] ?? 0;
-          left = if end > prev { end - prev - 1 } else { 0 };
-        }
-      } else { left -= 1; }
-      pen.tt_point(o, (xs[i] ?? 0) as single, y as single, (fl & 1) != 0, last);
-    }
-  } else if contours < 0 {
-    more = true;
-    while more {
-      fl = tt_u16(b, at);
-      comp = tt_u16(b, at + 2);
-      at += 4;
-      e = 0.0f;
-      f = 0.0f;
-      if (fl & 2) != 0 {
-        if (fl & 1) != 0 {
-          e = tt_i16(b, at) as single;
-          f = tt_i16(b, at + 2) as single;
-          at += 4;
-        } else {
-          e = (((tt_u8(b, at)+128) & 255) - 128) as single;
-          f = (((tt_u8(b, at + 1)+128) & 255) - 128) as single;
-          at += 2;
-        }
-      }
-      a = 1.0f;
-      bb = 0.0f;
-      c = 0.0f;
-      d = 1.0f;
-      if (fl & 128) != 0 {
-        a = tt_f2dot14(b, at);
-        bb = tt_f2dot14(b, at + 2);
-        c = tt_f2dot14(b, at + 4);
-        d = tt_f2dot14(b, at + 6);
-        at += 8;
-      } else if (fl & 64) != 0 {
-        a = tt_f2dot14(b, at);
-        d = tt_f2dot14(b, at + 2);
-        at += 4;
-      } else if (fl & 8) != 0 {
-        a = tt_f2dot14(b, at);
-        d = a;
-        at += 2;
-      }
-      // the component's pen: this pen's transform combined with the component's
-      sub = TtPen {
-        ta: pen.ta * a + pen.tc * bb,
-        tb: pen.tb * a + pen.td * bb,
-        tc: pen.ta * c + pen.tc * d,
-        td: pen.tb * c + pen.td * d,
-        te: pen.ta * e + pen.tc * f + pen.te,
-        tf: pen.tb * e + pen.td * f + pen.tf,
-        plain: false,
-        on: false,
-        fx: 0.0f,
-        fy: 0.0f,
-        first_off: false,
-        ox: 0.0f,
-        oy: 0.0f,
-        last_off: false,
-        lx: 0.0f,
-        ly: 0.0f,
-      };
-      sub.plain = sub.ta == 1.0f && sub.tb == 0.0f && sub.tc == 0.0f && sub.td == 1.0f && sub.te == 0.0f && sub.tf == 0.0f;
-      self.tt_outline(comp, sub, o, depth + 1, walked);
-      more = (fl & 32) != 0;
-    }
-  }
-}
-
-// fontdue's `Line::reposition`: into the glyph's box, y downwards, reversed for a clockwise
-// outline.
-fn ol_reposition(l: const OlLine, o: const Outliner, reverse: boolean) -> OlLine {
-  x0 = if reverse { l.x1 } else { l.x0 };
-  y0 = if reverse { l.y1 } else { l.y0 };
-  x1 = if reverse { l.x0 } else { l.x1 };
-  y1 = if reverse { l.y0 } else { l.y1 };
-  ol_line(x0 - o.xmin, (y0 - o.ymax).abs(), x1 - o.xmin, (y1 - o.ymax).abs())
-}
-
-fn ol_trunc(v: single) -> single {
-  (v as integer) as single
-}
-
-fn ol_fract(v: single) -> single {
-  v - ol_trunc(v)
-}
-
-// `trunc`, after fontdue's nudge: a ceil nudge steps the value to the float below it first, so a
-// whole number lands one lower.
-fn ol_nudged(v: single, nudge: integer) -> single {
-  t = ol_trunc(v);
-  if nudge == 1 && t == v { t - 1.0f } else { t }
-}
-
-fn ol_sign(v: single) -> single {
-  if v < 0.0f { -1.0f } else { 1.0f }
-}
-
-fn ol_add(a: vector<single>, index: integer, height: single, mid_x: single) {
-  m = height * mid_x;
-  // the indices lie inside the buffer (fontdue sizes it w * h + 3 for the step past the end)
-  a[index] = (a[index] ?? 0.0f)+(height - m);
-  a[index + 1] = (a[index + 1] ?? 0.0f)+m;
-}
-
-// The coverage of glyph `g` at `size` pixels to the em — fontdue's `rasterize_indexed`.
-fn raster_glyph(self: const Font, g: integer, size: float) -> Glyph {
-  o = ol_new(self.units_per_em);
-  pen = TtPen {
-    ta: 1.0f,
-    tb: 0.0f,
-    tc: 0.0f,
-    td: 1.0f,
-    te: 0.0f,
-    tf: 0.0f,
-    plain: true,
-    on: false,
-    fx: 0.0f,
-    fy: 0.0f,
-    first_off: false,
-    ox: 0.0f,
-    oy: 0.0f,
-    last_off: false,
-    lx: 0.0f,
-    ly: 0.0f,
-  };
-  walked = 0;
-  self.tt_outline(g, pen, o, 0, walked);
-  scale = (size as single / self.units_per_em as single) ?? 0.0f;
-  advance = scale * self.advance_of(g) as single;
-  if len(o.v) == 0 && len(o.m) == 0 {
-    return Glyph { xmin: 0, ymin: 0, width: 0, height: 0, advance: advance, coverage: [] };
-  }
-  reverse = o.area > 0.0f;
-  bx = o.xmin * scale;
-  by = o.ymin * scale;
-  bw = (o.xmax - o.xmin)*scale;
-  bh = (o.ymax - o.ymin)*scale;
-  offx = ol_fract(bx + 0.0f);
-  offy = ol_fract(1.0f - ol_fract(bh) - ol_fract(by));
-  if offx < 0.0f { offx += 1.0f; }
-  if offy < 0.0f { offy += 1.0f; }
-  w = (bw + offx).ceil() as integer;
-  h = (bh + offy).ceil() as integer;
-  gl = Glyph {
-    xmin: bx.floor() as integer,
-    ymin: by.floor() as integer,
-    width: w,
-    height: h,
-    advance: advance,
-    coverage: [],
-  };
-  if size <= 0.0 { return gl; }
-  acc: vector<single> = [];
-  for _ in 0..w * h + 3 { acc += [0.0f]; }
-  wf = w as single;
-  for raw in o.v {
-    l = ol_reposition(raw, o, reverse);
-    x0 = l.x0 * scale + offx;
-    y0 = l.y0 * scale + offy;
-    y1 = l.y1 * scale + offy;
-    start_x = ol_nudged(x0, l.nsx);
-    start_y = ol_nudged(y0, l.nsy);
-    end_x = ol_nudged(l.x1 * scale + offx, l.nex);
-    end_y = ol_nudged(y1, l.ney);
-    target_y = start_y + l.adjy;
-    sy = ol_sign(y1 - y0);
-    y_prev = y0;
-    index = (start_x + start_y * wf) as integer;
-    step = if sy < 0.0f { -w } else { w };
-    dist = (start_y - end_y).abs() as integer;
-    mid_x = ol_fract(x0);
-    while dist > 0 {
-      dist -= 1;
-      ol_add(acc, index, y_prev - target_y, mid_x);
-      index += step;
-      y_prev = target_y;
-      target_y += sy;
-    }
-    ol_add(acc, (end_x + end_y * wf) as integer, y_prev - y1, mid_x);
-  }
-  inv = (1.0f / scale) ?? 0.0f;
-  for raw in o.m {
-    l = ol_reposition(raw, o, reverse);
-    x0 = l.x0 * scale + offx;
-    y0 = l.y0 * scale + offy;
-    x1 = l.x1 * scale + offx;
-    y1 = l.y1 * scale + offy;
-    start_x = ol_nudged(x0, l.nsx);
-    start_y = ol_nudged(y0, l.nsy);
-    end_x = ol_nudged(x1, l.nex);
-    end_y = ol_nudged(y1, l.ney);
-    tdx = l.tdx * inv;
-    tdy = l.tdy * inv;
-    dx = l.dx * scale;
-    dy = l.dy * scale;
-    target_x = start_x + l.adjx;
-    target_y = start_y + l.adjy;
-    sx = ol_sign(tdx);
-    sy = ol_sign(tdy);
-    tmx = tdx * (target_x - x0);
-    tmy = tdy * (target_y - y0);
-    tdx = tdx.abs();
-    tdy = tdy.abs();
-    x_prev = x0;
-    y_prev = y0;
-    index = (start_x + start_y * wf) as integer;
-    step_x = if sx < 0.0f { -1 } else { 1 };
-    step_y = if sy < 0.0f { -w } else { w };
-    dist = ((start_x - end_x).abs()+(start_y - end_y).abs()) as integer;
-    while dist > 0 {
-      dist -= 1;
-      prev_index = index;
-      y_next = 0.0f;
-      x_next = 0.0f;
-      if tmx < tmy {
-        y_next = tmx * dy + y0;
-        x_next = target_x;
-        tmx += tdx;
-        target_x += sx;
-        index += step_x;
-      } else {
-        y_next = target_y;
-        x_next = tmy * dx + x0;
-        tmy += tdy;
-        target_y += sy;
-        index += step_y;
-      }
-      ol_add(acc, prev_index, y_prev - y_next, ol_fract(((x_prev + x_next) / 2.0f) ?? 0.0f));
-      x_prev = x_next;
-      y_prev = y_next;
-    }
-    ol_add(
-      acc,
-      (end_x + end_y * wf) as integer,
-      y_prev - y1,
-      ol_fract(((x_prev + x1) / 2.0f) ?? 0.0f)
-    );
-  }
-  // fontdue's SSE prefix sum: four at a time — a lane adds its left neighbour, then the one two to
-  // its left, then the running total of the group before — so the sums round as it rounds them.
-  n = w * h;
-  carry = 0.0f;
-  i = 0;
-  while i < n {
-    a0 = acc[i] ?? 0.0f;
-    a1 = acc[i + 1] ?? 0.0f;
-    a2 = acc[i + 2] ?? 0.0f;
-    a3 = acc[i + 3] ?? 0.0f;
-    s1 = a1 + a0;
-    s2 = a2 + a1;
-    s3 = a3 + a2;
-    t2 = s2 + a0;
-    t3 = s3 + s1;
-    lanes = [a0 + carry, s1 + carry, t2 + carry, t3 + carry];
-    for k in 0..4 {
-      if i + k < n {
-        c = (lanes[k] * 255.9f).abs();
-        gl.coverage += [if c >= 255.0f { 255 } else { (c as integer) & 255 }];
-      }
-    }
-    carry = lanes[3];
-    i += 4;
-  }
-  gl
-}
-
-// The coverage of character `c` at `size` pixels to the em.
-pub fn rasterize(self: const Font, c: character, size: float) -> Glyph {
-  self.raster_glyph(self.glyph_of(c), size)
-}
-
-// `content` as one coverage bitmap, `width` x `height` from its top-left: glyphs on one baseline
-// (`ascent` down), each kerned against the one before it — the layout 0.9 drew text with.
-pub fn rasterize_text(self: const Font, content: text, size: float) -> Glyph {
-  scale = (size as single / self.units_per_em as single) ?? 0.0f;
-  glyphs: vector<Glyph> = [];
-  kerns: vector<single> = [];
-  pen = 0.0f;
-  prev = -1;
-  for ch in content {
-    g = self.glyph_of(ch);
-    kern = if prev >= 0 { self.kern_of(prev, g) as single * scale } else { 0.0f };
-    pen += kern;
-    gl = self.raster_glyph(g, size);
-    pen += gl.advance;
-    kerns += [kern];
-    glyphs += [gl];
-    prev = g;
-  }
-  total = pen.ceil() as integer;
-  out = Glyph { xmin: 0, ymin: 0, width: 0, height: 0, advance: pen, coverage: [] };
-  max_h = 0;
-  for each in glyphs {
-    if each.height > max_h { max_h = each.height; }
-  }
-  if total <= 0 || max_h == 0 { return out; }
-  lines = (self.ascender - self.descender + self.line_gap) as single * scale;
-  line_h = lines.ceil() as integer;
-  baseline = (self.ascender as single * scale).round() as integer;
-  if lines <= 0.0f {
-    line_h = (size as single * 1.2f).ceil() as integer;
-    baseline = (size as single * 0.8f).round() as integer;
-  }
-  px: vector<u8> = [0 as u8; total * line_h];
-  x_pen = 0.0f;
-  for k in 0..len(glyphs) {
-    gl = glyphs[k];
-    x_pen += kerns[k];
-    x_cursor = if x_pen > 0.0f { x_pen as integer } else { 0 };
-    y_off = baseline - gl.height - gl.ymin;
-    if y_off < 0 { y_off = 0; }
-    for gy in 0..gl.height {
-      for gx in 0..gl.width {
-        dx = x_cursor + gx;
-        dy = y_off + gy;
-        if dx < total && dy < line_h {
-          src = gl.coverage[gy * gl.width + gx] ?? 0;
-          at = dy * total + dx;
-          if src > (px[at] ?? 0) { px[at] = src; }
-        }
-      }
-    }
-    x_pen += gl.advance;
-  }
-  out.width = total;
-  out.height = line_h;
-  out.coverage = px;
-  out
-}
-
-// Draw `content` with `font` at `size` pixels to the em, its top-left at (x, y), blending `color`
-// by each pixel's coverage.
-pub fn draw_text(
-  self: Canvas,
-  font: const Font,
-  content: text,
-  size: float,
-  x: integer,
-  y: integer,
-  color: u32
-) {
-  t = font.rasterize_text(content, size);
-  cr = color_r(color);
-  cg = color_g(color);
-  cb = color_b(color);
-  for by in 0..t.height {
-    for bx in 0..t.width {
-      a = t.coverage[by * t.width + bx] ?? 0;
-      if a > 0 { self.blend_pixel(x + bx, y + by, rgba(cr, cg, cb, a)); }
-    }
-  }
-}
-
-// --- The shader sources `Painter` and `Sprites` compile ---
-
-// Vertex shader for textured 2D quads. Uses the unit quad positions (0-1)
-// to interpolate UVs between uU0,uV0 and uU1,uV1.
-SPRITE_VERT = `
-#version 330 core
-layout (location = 0) in vec3 aPos;
-uniform mat4 uMVP;
-uniform float uU0;
-uniform float uV0;
-uniform float uU1;
-uniform float uV1;
-out vec2 vUV;
-void main() {{
-    gl_Position = uMVP * vec4(aPos, 1.0);
-    vUV = vec2(mix(uU0, uU1, aPos.x), mix(uV0, uV1, aPos.y));
-}}
-`;
-
-// Fragment shader — samples the atlas texture.
-SPRITE_FRAG = `
-#version 330 core
-in vec2 vUV;
-uniform sampler2D uTex;
-out vec4 FragColor;
-void main() {{
-    vec4 c = texture(uTex, vUV);
-    if (c.a < 0.01) discard;
-    FragColor = c;
-}}
-`;
-
-// SPIR-V of SPRITE_VERT with SPRITE_FRAG (vertex), as graphics hands them on, written by gpu_vulkan/spirv.py: do not edit.
-const SPRITE_VERT_SPV: text = `AwIjBwADAQALAAgAQAAAAAAAAAARAAIAAQAAAAsABgABAAAAR0xTTC5zdGQuNDUwAAAAAA4AAwAA
-AAAAAQAAAA8ACAAAAAAABAAAAG1haW4AAAAADQAAABkAAAAlAAAARwADAAsAAAACAAAASAAFAAsA
-AAAAAAAACwAAAAAAAABIAAUACwAAAAEAAAALAAAAAQAAAEgABQALAAAAAgAAAAsAAAADAAAASAAF
-AAsAAAADAAAACwAAAAQAAABHAAMAEQAAAAIAAABIAAQAEQAAAAAAAAAFAAAASAAFABEAAAAAAAAA
-BwAAABAAAABIAAUAEQAAAAAAAAAjAAAAAAAAAEgABQARAAAAAQAAACMAAABAAAAASAAFABEAAAAC
-AAAAIwAAAEQAAABIAAUAEQAAAAMAAAAjAAAASAAAAEgABQARAAAABAAAACMAAABMAAAARwAEABMA
-AAAhAAAAAAAAAEcABAATAAAAIgAAAAAAAABHAAQAGQAAAB4AAAAAAAAARwAEACUAAAAeAAAAAAAA
-AEcABAA/AAAAIQAAAAEAAABHAAQAPwAAACIAAAAAAAAAEwACAAIAAAAhAAMAAwAAAAIAAAAWAAMA
-BgAAACAAAAAXAAQABwAAAAYAAAAEAAAAFQAEAAgAAAAgAAAAAAAAACsABAAIAAAACQAAAAEAAAAc
-AAQACgAAAAYAAAAJAAAAHgAGAAsAAAAHAAAABgAAAAoAAAAKAAAAIAAEAAwAAAADAAAACwAAADsA
-BAAMAAAADQAAAAMAAAAVAAQADgAAACAAAAABAAAAKwAEAA4AAAAPAAAAAAAAABgABAAQAAAABwAA
-AAQAAAAeAAcAEQAAABAAAAAGAAAABgAAAAYAAAAGAAAAIAAEABIAAAACAAAAEQAAADsABAASAAAA
-EwAAAAIAAAAgAAQAFAAAAAIAAAAQAAAAFwAEABcAAAAGAAAAAwAAACAABAAYAAAAAQAAABcAAAA7
-AAQAGAAAABkAAAABAAAAKwAEAAYAAAAbAAAAAACAPyAABAAhAAAAAwAAAAcAAAAXAAQAIwAAAAYA
-AAACAAAAIAAEACQAAAADAAAAIwAAADsABAAkAAAAJQAAAAMAAAArAAQADgAAACYAAAABAAAAIAAE
-ACcAAAACAAAABgAAACsABAAOAAAAKgAAAAMAAAArAAQACAAAAC0AAAAAAAAAIAAEAC4AAAABAAAA
-BgAAACsABAAOAAAAMgAAAAIAAAArAAQADgAAADUAAAAEAAAAGQAJADwAAAAGAAAAAQAAAAAAAAAA
-AAAAAAAAAAEAAAAAAAAAGwADAD0AAAA8AAAAIAAEAD4AAAAAAAAAPQAAADsABAA+AAAAPwAAAAAA
-AAA2AAUAAgAAAAQAAAAAAAAAAwAAAPgAAgAFAAAAQQAFABQAAAAVAAAAEwAAAA8AAAA9AAQAEAAA
-ABYAAAAVAAAAPQAEABcAAAAaAAAAGQAAAFEABQAGAAAAHAAAABoAAAAAAAAAUQAFAAYAAAAdAAAA
-GgAAAAEAAABRAAUABgAAAB4AAAAaAAAAAgAAAFAABwAHAAAAHwAAABwAAAAdAAAAHgAAABsAAACR
-AAUABwAAACAAAAAWAAAAHwAAAEEABQAhAAAAIgAAAA0AAAAPAAAAPgADACIAAAAgAAAAQQAFACcA
-AAAoAAAAEwAAACYAAAA9AAQABgAAACkAAAAoAAAAQQAFACcAAAArAAAAEwAAACoAAAA9AAQABgAA
-ACwAAAArAAAAQQAFAC4AAAAvAAAAGQAAAC0AAAA9AAQABgAAADAAAAAvAAAADAAIAAYAAAAxAAAA
-AQAAAC4AAAApAAAALAAAADAAAABBAAUAJwAAADMAAAATAAAAMgAAAD0ABAAGAAAANAAAADMAAABB
-AAUAJwAAADYAAAATAAAANQAAAD0ABAAGAAAANwAAADYAAABBAAUALgAAADgAAAAZAAAACQAAAD0A
-BAAGAAAAOQAAADgAAAAMAAgABgAAADoAAAABAAAALgAAADQAAAA3AAAAOQAAAFAABQAjAAAAOwAA
-ADEAAAA6AAAAPgADACUAAAA7AAAA/QABADgAAQA=`;
-
-// SPIR-V of SPRITE_VERT with SPRITE_FRAG (fragment), as graphics hands them on, written by gpu_vulkan/spirv.py: do not edit.
-const SPRITE_FRAG_SPV: text = `AwIjBwADAQALAAgAJgAAAAAAAAARAAIAAQAAAAsABgABAAAAR0xTTC5zdGQuNDUwAAAAAA4AAwAA
-AAAAAQAAAA8ABwAEAAAABAAAAG1haW4AAAAAEQAAACAAAAAQAAMABAAAAAcAAABHAAQADQAAACEA
-AAABAAAARwAEAA0AAAAiAAAAAAAAAEcABAARAAAAHgAAAAAAAABHAAQAIAAAAB4AAAAAAAAARwAD
-ACMAAAACAAAASAAEACMAAAAAAAAABQAAAEgABQAjAAAAAAAAAAcAAAAQAAAASAAFACMAAAAAAAAA
-IwAAAAAAAABIAAUAIwAAAAEAAAAjAAAAQAAAAEgABQAjAAAAAgAAACMAAABEAAAASAAFACMAAAAD
-AAAAIwAAAEgAAABIAAUAIwAAAAQAAAAjAAAATAAAAEcABAAlAAAAIQAAAAAAAABHAAQAJQAAACIA
-AAAAAAAAEwACAAIAAAAhAAMAAwAAAAIAAAAWAAMABgAAACAAAAAXAAQABwAAAAYAAAAEAAAAIAAE
-AAgAAAAHAAAABwAAABkACQAKAAAABgAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAABsAAwALAAAA
-CgAAACAABAAMAAAAAAAAAAsAAAA7AAQADAAAAA0AAAAAAAAAFwAEAA8AAAAGAAAAAgAAACAABAAQ
-AAAAAQAAAA8AAAA7AAQAEAAAABEAAAABAAAAFQAEABQAAAAgAAAAAAAAACsABAAUAAAAFQAAAAMA
-AAAgAAQAFgAAAAcAAAAGAAAAKwAEAAYAAAAZAAAACtcjPBQAAgAaAAAAIAAEAB8AAAADAAAABwAA
-ADsABAAfAAAAIAAAAAMAAAAYAAQAIgAAAAcAAAAEAAAAHgAHACMAAAAiAAAABgAAAAYAAAAGAAAA
-BgAAACAABAAkAAAAAgAAACMAAAA7AAQAJAAAACUAAAACAAAANgAFAAIAAAAEAAAAAAAAAAMAAAD4
-AAIABQAAADsABAAIAAAACQAAAAcAAAA9AAQACwAAAA4AAAANAAAAPQAEAA8AAAASAAAAEQAAAFcA
-BQAHAAAAEwAAAA4AAAASAAAAPgADAAkAAAATAAAAQQAFABYAAAAXAAAACQAAABUAAAA9AAQABgAA
-ABgAAAAXAAAAuAAFABoAAAAbAAAAGAAAABkAAAD3AAMAHQAAAAAAAAD6AAQAGwAAABwAAAAdAAAA
-+AACABwAAAD8AAEA+AACAB0AAAA9AAQABwAAACEAAAAJAAAAPgADACAAAAAhAAAA/QABADgAAQA=`;
-
-// `Painter`'s shaders: the unit quad at z = 0, mapped by `uMVP` onto pixel positions (origin
-// top-left, y down).
-
-// Flat-color vertex shader — transforms the unit quad by uMVP.
-FLAT_VERT_2D = `
-#version 330 core
-layout (location = 0) in vec3 aPos;
-uniform mat4 uMVP;
-void main() {{ gl_Position = uMVP * vec4(aPos, 1.0); }}
-`;
-
-// Flat-color fragment shader — the colour and its alpha as one `vec4` uniform.  Not a `vec3` and a
-// `float`: llvmpipe (Mesa 26.2) compiles `vec4(uColor, uAlpha)` from those two as `uColor.yzxx`
-// when the vertex stage reads one `vec3` input, so a rectangle came out in the wrong colour.
-FLAT_FRAG_2D = `
-#version 330 core
-uniform vec4 uColor;
-out vec4 FragColor;
-void main() {{ FragColor = uColor; }}
-`;
-
-// SPIR-V of FLAT_VERT_2D with FLAT_FRAG_2D (vertex), as graphics hands them on, written by gpu_vulkan/spirv.py: do not edit.
-const FLAT_VERT_2D_SPV: text = `AwIjBwADAQALAAgAIwAAAAAAAAARAAIAAQAAAAsABgABAAAAR0xTTC5zdGQuNDUwAAAAAA4AAwAA
-AAAAAQAAAA8ABwAAAAAABAAAAG1haW4AAAAADQAAABkAAABHAAMACwAAAAIAAABIAAUACwAAAAAA
-AAALAAAAAAAAAEgABQALAAAAAQAAAAsAAAABAAAASAAFAAsAAAACAAAACwAAAAMAAABIAAUACwAA
-AAMAAAALAAAABAAAAEcAAwARAAAAAgAAAEgABAARAAAAAAAAAAUAAABIAAUAEQAAAAAAAAAHAAAA
-EAAAAEgABQARAAAAAAAAACMAAAAAAAAASAAFABEAAAABAAAAIwAAAEAAAABHAAQAEwAAACEAAAAA
-AAAARwAEABMAAAAiAAAAAAAAAEcABAAZAAAAHgAAAAAAAAATAAIAAgAAACEAAwADAAAAAgAAABYA
-AwAGAAAAIAAAABcABAAHAAAABgAAAAQAAAAVAAQACAAAACAAAAAAAAAAKwAEAAgAAAAJAAAAAQAA
-ABwABAAKAAAABgAAAAkAAAAeAAYACwAAAAcAAAAGAAAACgAAAAoAAAAgAAQADAAAAAMAAAALAAAA
-OwAEAAwAAAANAAAAAwAAABUABAAOAAAAIAAAAAEAAAArAAQADgAAAA8AAAAAAAAAGAAEABAAAAAH
-AAAABAAAAB4ABAARAAAAEAAAAAcAAAAgAAQAEgAAAAIAAAARAAAAOwAEABIAAAATAAAAAgAAACAA
-BAAUAAAAAgAAABAAAAAXAAQAFwAAAAYAAAADAAAAIAAEABgAAAABAAAAFwAAADsABAAYAAAAGQAA
-AAEAAAArAAQABgAAABsAAAAAAIA/IAAEACEAAAADAAAABwAAADYABQACAAAABAAAAAAAAAADAAAA
-+AACAAUAAABBAAUAFAAAABUAAAATAAAADwAAAD0ABAAQAAAAFgAAABUAAAA9AAQAFwAAABoAAAAZ
-AAAAUQAFAAYAAAAcAAAAGgAAAAAAAABRAAUABgAAAB0AAAAaAAAAAQAAAFEABQAGAAAAHgAAABoA
-AAACAAAAUAAHAAcAAAAfAAAAHAAAAB0AAAAeAAAAGwAAAJEABQAHAAAAIAAAABYAAAAfAAAAQQAF
-ACEAAAAiAAAADQAAAA8AAAA+AAMAIgAAACAAAAD9AAEAOAABAA==`;
-
-// SPIR-V of FLAT_VERT_2D with FLAT_FRAG_2D (fragment), as graphics hands them on, written by gpu_vulkan/spirv.py: do not edit.
-const FLAT_FRAG_2D_SPV: text = `AwIjBwADAQALAAgAEwAAAAAAAAARAAIAAQAAAAsABgABAAAAR0xTTC5zdGQuNDUwAAAAAA4AAwAA
-AAAAAQAAAA8ABgAEAAAABAAAAG1haW4AAAAACQAAABAAAwAEAAAABwAAAEcABAAJAAAAHgAAAAAA
-AABHAAMACwAAAAIAAABIAAQACwAAAAAAAAAFAAAASAAFAAsAAAAAAAAABwAAABAAAABIAAUACwAA
-AAAAAAAjAAAAAAAAAEgABQALAAAAAQAAACMAAABAAAAARwAEAA0AAAAhAAAAAAAAAEcABAANAAAA
-IgAAAAAAAAATAAIAAgAAACEAAwADAAAAAgAAABYAAwAGAAAAIAAAABcABAAHAAAABgAAAAQAAAAg
-AAQACAAAAAMAAAAHAAAAOwAEAAgAAAAJAAAAAwAAABgABAAKAAAABwAAAAQAAAAeAAQACwAAAAoA
-AAAHAAAAIAAEAAwAAAACAAAACwAAADsABAAMAAAADQAAAAIAAAAVAAQADgAAACAAAAABAAAAKwAE
-AA4AAAAPAAAAAQAAACAABAAQAAAAAgAAAAcAAAA2AAUAAgAAAAQAAAAAAAAAAwAAAPgAAgAFAAAA
-QQAFABAAAAARAAAADQAAAA8AAAA9AAQABwAAABIAAAARAAAAPgADAAkAAAASAAAA/QABADgAAQA=`;
-
-// Textured quad vertex shader — samples the full texture with identity UV.
-// `glTexImage2D` stores canvas-top at TC.y=0 and the 2D ortho projection
-// maps top-left screen coords onto clip-space, so no per-shader V flip is
-// needed.  PNG-loaded textures sample the same way.
-TEX_VERT_2D = `
-#version 330 core
-layout (location = 0) in vec3 aPos;
-uniform mat4 uMVP;
-out vec2 vUV;
-void main() {{
-    gl_Position = uMVP * vec4(aPos, 1.0);
-    vUV = vec2(aPos.x, aPos.y);
-}}
-`;
-
-// Textured quad fragment shader — alpha-discards fully transparent pixels.
-TEX_FRAG_2D = `
-#version 330 core
-in vec2 vUV;
-uniform sampler2D uTex;
-out vec4 FragColor;
-void main() {{
-    vec4 c = texture(uTex, vUV);
-    if (c.a < 0.01) discard;
-    FragColor = c;
-}}
-`;
-
-// SPIR-V of TEX_VERT_2D with TEX_FRAG_2D (vertex), as graphics hands them on, written by gpu_vulkan/spirv.py: do not edit.
-const TEX_VERT_2D_SPV: text = `AwIjBwADAQALAAgAMQAAAAAAAAARAAIAAQAAAAsABgABAAAAR0xTTC5zdGQuNDUwAAAAAA4AAwAA
-AAAAAQAAAA8ACAAAAAAABAAAAG1haW4AAAAADQAAABkAAAAlAAAARwADAAsAAAACAAAASAAFAAsA
-AAAAAAAACwAAAAAAAABIAAUACwAAAAEAAAALAAAAAQAAAEgABQALAAAAAgAAAAsAAAADAAAASAAF
-AAsAAAADAAAACwAAAAQAAABHAAMAEQAAAAIAAABIAAQAEQAAAAAAAAAFAAAASAAFABEAAAAAAAAA
-BwAAABAAAABIAAUAEQAAAAAAAAAjAAAAAAAAAEcABAATAAAAIQAAAAAAAABHAAQAEwAAACIAAAAA
-AAAARwAEABkAAAAeAAAAAAAAAEcABAAlAAAAHgAAAAAAAABHAAQAMAAAACEAAAABAAAARwAEADAA
-AAAiAAAAAAAAABMAAgACAAAAIQADAAMAAAACAAAAFgADAAYAAAAgAAAAFwAEAAcAAAAGAAAABAAA
-ABUABAAIAAAAIAAAAAAAAAArAAQACAAAAAkAAAABAAAAHAAEAAoAAAAGAAAACQAAAB4ABgALAAAA
-BwAAAAYAAAAKAAAACgAAACAABAAMAAAAAwAAAAsAAAA7AAQADAAAAA0AAAADAAAAFQAEAA4AAAAg
-AAAAAQAAACsABAAOAAAADwAAAAAAAAAYAAQAEAAAAAcAAAAEAAAAHgADABEAAAAQAAAAIAAEABIA
-AAACAAAAEQAAADsABAASAAAAEwAAAAIAAAAgAAQAFAAAAAIAAAAQAAAAFwAEABcAAAAGAAAAAwAA
-ACAABAAYAAAAAQAAABcAAAA7AAQAGAAAABkAAAABAAAAKwAEAAYAAAAbAAAAAACAPyAABAAhAAAA
-AwAAAAcAAAAXAAQAIwAAAAYAAAACAAAAIAAEACQAAAADAAAAIwAAADsABAAkAAAAJQAAAAMAAAAr
-AAQACAAAACYAAAAAAAAAIAAEACcAAAABAAAABgAAABkACQAtAAAABgAAAAEAAAAAAAAAAAAAAAAA
-AAABAAAAAAAAABsAAwAuAAAALQAAACAABAAvAAAAAAAAAC4AAAA7AAQALwAAADAAAAAAAAAANgAF
-AAIAAAAEAAAAAAAAAAMAAAD4AAIABQAAAEEABQAUAAAAFQAAABMAAAAPAAAAPQAEABAAAAAWAAAA
-FQAAAD0ABAAXAAAAGgAAABkAAABRAAUABgAAABwAAAAaAAAAAAAAAFEABQAGAAAAHQAAABoAAAAB
-AAAAUQAFAAYAAAAeAAAAGgAAAAIAAABQAAcABwAAAB8AAAAcAAAAHQAAAB4AAAAbAAAAkQAFAAcA
-AAAgAAAAFgAAAB8AAABBAAUAIQAAACIAAAANAAAADwAAAD4AAwAiAAAAIAAAAEEABQAnAAAAKAAA
-ABkAAAAmAAAAPQAEAAYAAAApAAAAKAAAAEEABQAnAAAAKgAAABkAAAAJAAAAPQAEAAYAAAArAAAA
-KgAAAFAABQAjAAAALAAAACkAAAArAAAAPgADACUAAAAsAAAA/QABADgAAQA=`;
-
-// SPIR-V of TEX_VERT_2D with TEX_FRAG_2D (fragment), as graphics hands them on, written by gpu_vulkan/spirv.py: do not edit.
-const TEX_FRAG_2D_SPV: text = `AwIjBwADAQALAAgAJgAAAAAAAAARAAIAAQAAAAsABgABAAAAR0xTTC5zdGQuNDUwAAAAAA4AAwAA
-AAAAAQAAAA8ABwAEAAAABAAAAG1haW4AAAAAEQAAACAAAAAQAAMABAAAAAcAAABHAAQADQAAACEA
-AAABAAAARwAEAA0AAAAiAAAAAAAAAEcABAARAAAAHgAAAAAAAABHAAQAIAAAAB4AAAAAAAAARwAD
-ACMAAAACAAAASAAEACMAAAAAAAAABQAAAEgABQAjAAAAAAAAAAcAAAAQAAAASAAFACMAAAAAAAAA
-IwAAAAAAAABHAAQAJQAAACEAAAAAAAAARwAEACUAAAAiAAAAAAAAABMAAgACAAAAIQADAAMAAAAC
-AAAAFgADAAYAAAAgAAAAFwAEAAcAAAAGAAAABAAAACAABAAIAAAABwAAAAcAAAAZAAkACgAAAAYA
-AAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAbAAMACwAAAAoAAAAgAAQADAAAAAAAAAALAAAAOwAE
-AAwAAAANAAAAAAAAABcABAAPAAAABgAAAAIAAAAgAAQAEAAAAAEAAAAPAAAAOwAEABAAAAARAAAA
-AQAAABUABAAUAAAAIAAAAAAAAAArAAQAFAAAABUAAAADAAAAIAAEABYAAAAHAAAABgAAACsABAAG
-AAAAGQAAAArXIzwUAAIAGgAAACAABAAfAAAAAwAAAAcAAAA7AAQAHwAAACAAAAADAAAAGAAEACIA
-AAAHAAAABAAAAB4AAwAjAAAAIgAAACAABAAkAAAAAgAAACMAAAA7AAQAJAAAACUAAAACAAAANgAF
-AAIAAAAEAAAAAAAAAAMAAAD4AAIABQAAADsABAAIAAAACQAAAAcAAAA9AAQACwAAAA4AAAANAAAA
-PQAEAA8AAAASAAAAEQAAAFcABQAHAAAAEwAAAA4AAAASAAAAPgADAAkAAAATAAAAQQAFABYAAAAX
-AAAACQAAABUAAAA9AAQABgAAABgAAAAXAAAAuAAFABoAAAAbAAAAGAAAABkAAAD3AAMAHQAAAAAA
-AAD6AAQAGwAAABwAAAAdAAAA+AACABwAAAD8AAEA+AACAB0AAAA9AAQABwAAACEAAAAJAAAAPgAD
-ACAAAAAhAAAA/QABADgAAQA=`;
-
-// Build an MVP = proj * translate(x, y, 0) * scale(w, h, 1) without going
-// through the generic math::mat4_mul path. The model matrix is sparse, so
-// this collapses to 4 column updates on the 16-float projection.
-fn build_mvp_2d(proj: const vector<float>, x: float, y: float, w: float, h: float) -> vector<float> {
-  bmn_mvp = [
-    // column 0 = proj.col0 * w
-    proj[0] * w,
-    proj[1] * w,
-    proj[2] * w,
-    proj[3] * w,
-    // column 1 = proj.col1 * h
-    proj[4] * h,
-    proj[5] * h,
-    proj[6] * h,
-    proj[7] * h,
-    // column 2 = proj.col2 (z untouched)
-    proj[8],
-    proj[9],
-    proj[10],
-    proj[11],
-    // column 3 = proj.col0 * x + proj.col1 * y + proj.col3
-    proj[0] * x + proj[4] * y + proj[12],
-    proj[1] * x + proj[5] * y + proj[13],
-    proj[2] * x + proj[6] * y + proj[14],
-    proj[3] * x + proj[7] * y + proj[15]
-  ];
-  bmn_mvp
-}

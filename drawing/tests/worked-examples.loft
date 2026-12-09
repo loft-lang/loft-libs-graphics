@@ -5,7 +5,7 @@
 // contract the signatures cannot state, cited from the function it explains with
 // `// Example: @DRW-00N`.
 use drawing::*;
-use graphics::*;
+use canvas::*;
 
 // @DRW-001 — coordinates are FRACTIONS of the paper, so `size` is the only pixel count in a
 // scene.  The same marks at two sizes parse to the same points and measure the same element
@@ -20,8 +20,8 @@ fn test_coordinates_are_fractions_of_the_paper() {
   a = render(small);
   b = render(large);
   assert(a.width == 16 && b.width == 32, "only the canvas follows `size`");
-  assert(graphics::color_a(a.get_pixel(8, 8)) == 255 && graphics::color_a(b.get_pixel(16, 16)) == 255, "the centre is inked at both");
-  assert(graphics::color_a(a.get_pixel(1, 1)) == 0 && graphics::color_a(b.get_pixel(2, 2)) == 0, "the corner is clear at both");
+  assert(canvas::color_a(a.get_pixel(8, 8)) == 255 && canvas::color_a(b.get_pixel(16, 16)) == 255, "the centre is inked at both");
+  assert(canvas::color_a(a.get_pixel(1, 1)) == 0 && canvas::color_a(b.get_pixel(2, 2)) == 0, "the corner is clear at both");
 }
 
 // @DRW-002 — a scene that is short of a mark SAYS so.  A line no command accepts lands in

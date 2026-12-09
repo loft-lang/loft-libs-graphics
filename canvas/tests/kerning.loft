@@ -2,12 +2,12 @@
 // Before the fix, `gl_measure_text("AV")` == `measure("A")+measure("V")`
 // exactly (no kern table consulted in measure_text / rasterize_text); A–V is
 // a textbook negative-kern pair, so the kerned measure must be strictly less.
-use graphics::*;
+use canvas::*;
 
 fn test_kerning_pair_narrows_measure() {
   // #255: the path is program-relative (resolved against THIS test file's dir),
   // so the fixture at the package root's examples/ is "../examples/".
-  loaded = graphics::load_font("../examples/LiberationSansNarrow-Bold.ttf");
+  loaded = canvas::load_font("../examples/LiberationSansNarrow-Bold.ttf");
   // NOT a graceful skip — see font_ascent.loft.  A missing font must fail here,
   // otherwise the kerning guard below silently never runs.
   assert(loaded != null, "the bundled fixture font must load");

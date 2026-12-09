@@ -10,7 +10,7 @@
 // is the corpus gate in miniature: it needs no Python to run, and it fails the
 // moment any stage of the pipeline stops agreeing.
 use drawing::*;
-use graphics::*;
+use canvas::*;
 
 const HEX_DIGITS = "0123456789abcdef";
 
@@ -21,12 +21,12 @@ fn byte_hex(v: integer) -> text {
 }
 
 /// The canvas as Pillow lays an RGBA image out in memory: R, G, B, A per pixel.
-fn rgba_hex(cv: const graphics::Canvas) -> text {
+fn rgba_hex(cv: const canvas::Canvas) -> text {
   h = "";
   for i in 0..(cv.width * cv.height) {
     c = cv.data[i]?;
-    h += byte_hex(graphics::color_r(c)) + byte_hex(graphics::color_g(c))
-       + byte_hex(graphics::color_b(c)) + byte_hex(graphics::color_a(c));
+    h += byte_hex(canvas::color_r(c)) + byte_hex(canvas::color_g(c))
+       + byte_hex(canvas::color_b(c)) + byte_hex(canvas::color_a(c));
   }
   h
 }

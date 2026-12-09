@@ -9,7 +9,7 @@
 // is reported rather than dropped.  These pin the parts of that a renderer can
 // get wrong without the picture obviously breaking.
 use drawing::*;
-use graphics::*;
+use canvas::*;
 
 fn source() -> text {
   `
@@ -48,11 +48,11 @@ fn test_five_marks_five_ops() {
 fn test_rgb_is_a_fill_and_stroke_is_a_pen_colour() {
   sc = parse_scene(source());
   fill_c = sc.ops[0]?.paint.c1;
-  assert(graphics::color_r(fill_c) == 190 && graphics::color_g(fill_c) == 60
-         && graphics::color_b(fill_c) == 50, "rgb=190,60,50");
-  assert(graphics::color_a(fill_c) == 255, "a fill colour is opaque");
+  assert(canvas::color_r(fill_c) == 190 && canvas::color_g(fill_c) == 60
+         && canvas::color_b(fill_c) == 50, "rgb=190,60,50");
+  assert(canvas::color_a(fill_c) == 255, "a fill colour is opaque");
   pen = sc.ops[3]?.color;
-  assert(graphics::color_r(pen) == 250 && graphics::color_b(pen) == 60,
+  assert(canvas::color_r(pen) == 250 && canvas::color_b(pen) == 60,
          "stroke=250,240,60 colours the pen, it does not fill");
   assert(sc.ops[3]?.paint.pk == Stroked, "…and leaves the mark unfilled");
 }
@@ -60,9 +60,9 @@ fn test_rgb_is_a_fill_and_stroke_is_a_pen_colour() {
 fn test_an_uncoloured_mark_takes_the_default_ink() {
   sc = parse_scene(source());
   ink = sc.ops[2]?.color;
-  assert(graphics::color_r(ink) == drawing::DEFAULT_INK_R
-         && graphics::color_g(ink) == drawing::DEFAULT_INK_G
-         && graphics::color_b(ink) == drawing::DEFAULT_INK_B, "the dark default ink");
+  assert(canvas::color_r(ink) == drawing::DEFAULT_INK_R
+         && canvas::color_g(ink) == drawing::DEFAULT_INK_G
+         && canvas::color_b(ink) == drawing::DEFAULT_INK_B, "the dark default ink");
 }
 
 fn test_circle_takes_its_segment_count_and_closes_itself() {
@@ -104,8 +104,8 @@ fn test_a_gradient_fill_parses_with_its_own_spec() {
   spec = sc.ops[0]?.paint.spec;
   assert(len(spec) == 3 && spec[0]? == 0.5 && spec[1]? == 0.5 && spec[2]? == 0.3,
          "and carries its at= centre and radius");
-  assert(graphics::color_g(sc.ops[0]?.paint.c1) == 20
-         && graphics::color_g(sc.ops[0]?.paint.c2) == 50, "both stops");
+  assert(canvas::color_g(sc.ops[0]?.paint.c1) == 20
+         && canvas::color_g(sc.ops[0]?.paint.c2) == 50, "both stops");
 }
 
 fn test_radial_beats_grad_beats_rgb() {
@@ -165,14 +165,14 @@ fn test_topc_is_not_top() {
   // one and the sky comes out monochrome.
   sc = parse_scene("size 8x8\nBackground topc=30,36,64 botc=92,80,104\n");
   assert(len(sc.ops) == 1 && sc.ops[0]?.kind == Sky, "one sky op");
-  assert(graphics::color_b(sc.ops[0]?.color) == 64, "the top colour is the colour, not a grey");
-  assert(graphics::color_r(sc.ops[0]?.color2) == 92, "and the bottom colour is read too");
+  assert(canvas::color_b(sc.ops[0]?.color) == 64, "the top colour is the colour, not a grey");
+  assert(canvas::color_r(sc.ops[0]?.color2) == 92, "and the bottom colour is read too");
 }
 
 fn test_grey_rounds_half_to_even() {
   // Python's `round`, which `draw.py` uses here.  `0.5 * 255` is 127.5 and the
   // even neighbour is 128 — one level, and a byte diff finds it.
-  assert(graphics::color_r(drawing::grey(0.5)) == 128, "fill=0.5 is 128");
-  assert(graphics::color_r(drawing::grey(0.0)) == 0, "fill=0 is black");
-  assert(graphics::color_r(drawing::grey(1.0)) == 255, "fill=1 is white");
+  assert(canvas::color_r(drawing::grey(0.5)) == 128, "fill=0.5 is 128");
+  assert(canvas::color_r(drawing::grey(0.0)) == 0, "fill=0 is black");
+  assert(canvas::color_r(drawing::grey(1.0)) == 255, "fill=1 is white");
 }

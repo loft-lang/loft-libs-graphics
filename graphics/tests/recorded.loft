@@ -37,13 +37,12 @@ fn lines_with(log: text, word: text) -> integer {
   n
 }
 
-fn test_a_frame_is_passes_that_close_and_nothing_refused() {
+// A frame's 3-D half on passes and materials: each pass begins cleared and ends, a draw of copies
+// is one draw, and a clear inside a scissor is a draw of its own.
+fn test_a_frame_on_passes_asks_gpu_the_same() {
   gpu_record::reset();
   w = graphics::open_window_on(gpu_record::table(), 64, 48, "recorded") ?? return assert(false, "the recorder opens with no display");
-  assert(w.backend() == "gpu_record", "on the recorder: {w.backend()}");
   s = w.shader(V, F) ?? return assert(false, "a shader given as GLSL runs on the recorder");
-  s.set_mat4("uMVP", identity());
-  s.set_vec3("uTint", 1.0, 0.5, 0.25);
   mesh = w.upload([-1.0f, -1.0f, 0.0f, 1.0f, -1.0f, 0.0f, 0.0f, 1.0f, 0.0f], 3);
   mesh.instance_attrib(1, 1, 0);
   records = w.instances([0.0f, 0.5f, -0.5f]);
@@ -51,39 +50,81 @@ fn test_a_frame_is_passes_that_close_and_nothing_refused() {
   colour = w.texture(32, 24);
   depth = w.depth_texture(32, 24);
   target = w.framebuffer_with_depth(colour, depth);
-  p = w.painter() ?? return assert(false, "the painter's shaders run on the recorder");
+  m = s.material();
+  m.set_mat4("uMVP", identity());
+  m.set_vec3("uTint", 1.0, 0.5, 0.25);
+  m.texture("uTex", image);
   log_before = gpu_record::log();
-  // into a framebuffer: a clear, three copies with depth
-  w.render_to(target);
-  w.clear(0xFF000000);
-  w.enable(graphics::GL_DEPTH_TEST);
-  mesh.draw_instanced(w, s, records, 3, 0, image);
-  // onto the window: a clear, a clear inside a scissor, a blended rectangle, the framebuffer's image
-  w.render_to_window();
-  w.clear(0xFF202020);
-  w.enable(graphics::GL_SCISSOR_TEST);
-  w.scissor(8, 8, 16, 16);
-  w.clear(0xFFFF0000);
-  w.disable(graphics::GL_SCISSOR_TEST);
-  w.disable(graphics::GL_DEPTH_TEST);
-  w.enable(graphics::GL_BLEND);
-  w.blend(graphics::BLEND_SRC_ALPHA, graphics::BLEND_ONE_MINUS_SRC_ALPHA);
-  p.rect(w, 2.0, 2.0, 10.0, 10.0, 1.0, 1.0, 1.0, 0.5);
-  p.image(w, colour, 20.0, 2.0, 16.0, 12.0);
-  w.swap();
+  { p = w.pass_into(target, 0xFF000000); p.draw_instanced(mesh, m, records, 3); }
+  {
+    p = w.pass(0xFF202020);
+    p.scissor(8, 8, 16, 16);
+    p.clear(0xFFFF0000);
+    p.no_scissor();
+  }
+  w.present();
   log = gpu_record::log();
   frame = log[log_before.size()..];
   assert(len(w.refusals()) == 0, "nothing is refused: {w.refusals()}");
-  // two passes, each closed, then one present
   assert(lines_with(frame, "begin ") == 2 && lines_with(frame, "end") == 2, "two passes, both closed:\n{frame}");
   assert(lines_with(frame, "present") == 1, "one present:\n{frame}");
   assert(frame.find("begin 0 clear ff202020") != null, "the window's pass starts cleared to the colour asked:\n{frame}");
-  // five draws: the framebuffer's clear, the three copies, the clear inside the scissor, the
-  // rectangle and the image
-  assert(lines_with(frame, "draw ") == 5, "five draws:\n{frame}");
+  assert(lines_with(frame, "draw ") == 2, "the copies and the scissored clear:\n{frame}");
   assert(frame.find("draw from 0 count 3 copies 3") != null, "three copies of the three vertices:\n{frame}");
   assert(frame.find("scissor 8,8 16x16") != null && frame.find("scissor off") != null, "the scissor is set and let go:\n{frame}");
-  // the rectangle and the image blend (source alpha over), the 3-D draw does not
-  assert(lines_with(frame, "state shape 0 depth 0 blend 20") == 2, "the two painter draws blend, with no depth test:\n{frame}");
-  assert(frame.find("state shape 0 depth 2 blend 0 cull 0 into 2") != null, "the copies are drawn with a depth test into colour and depth:\n{frame}");
+  assert(frame.find("state shape 0 depth 2 blend 0 cull 0 into 2") != null, "the copies test and write depth into colour and depth, unblended:\n{frame}");
+  // a pass left open is refused by the present after it
+  p = w.pass_keep();
+  w.present();
+  assert(len(w.refusals()) == 1, "a present inside a pass is refused: {w.refusals()}");
+}
+
+// A pass bound again (`p = w.pass_keep()` after `p = w.pass_into(…)`) begins after the first
+// has ended: the new value is made before the old one ends, so the window ends the open pass
+// first.  A call on a pass a later one ended is refused, not drawn into the later pass.
+fn test_a_pass_bound_again_ends_the_one_before() {
+  gpu_record::reset();
+  w = graphics::open_window_on(gpu_record::table(), 64, 48, "recorded") ?? return assert(false, "the recorder opens");
+  s = w.shader(V, F) ?? return assert(false, "a shader");
+  mesh = w.upload([-1.0f, -1.0f, 0.0f, 1.0f, -1.0f, 0.0f, 0.0f, 1.0f, 0.0f], 3);
+  colour = w.texture(32, 24);
+  target = w.framebuffer(colour);
+  m = s.material();
+  m.texture("uTex", colour);
+  first = w.texture(8, 8);
+  log_before = gpu_record::log();
+  p = w.pass_into(target, 0xFF000000);
+  p.viewport(0, 0, 32, 24);
+  p = w.pass_keep();
+  p.draw(mesh, m);
+  older = w.pass_into(w.framebuffer(first), 0);
+  p.draw(mesh, m);
+  older.clear(0xFF00FF00);
+  log = gpu_record::log();
+  frame = log[log_before.size()..];
+  assert(lines_with(frame, "begin ") == 3 && lines_with(frame, "end") == 2, "three passes, the two before the last ended:\n{frame}");
+  assert(lines_with(frame, "draw ") == 2, "the draw in the window's pass and the clear, not the refused draw:\n{frame}");
+  got = w.refusals();
+  assert(got == ["draw: this pass has ended — a later pass began"], "the ended pass's draw is refused, nothing else: {got}");
+}
+
+// A decal's material asks `gpu` for a pipeline that tests depth, writes none, blends and moves
+// its depth by the bias; the same material without a bias is another pipeline.
+fn test_a_decal_material_asks_for_a_bias() {
+  gpu_record::reset();
+  w = graphics::open_window_on(gpu_record::table(), 64, 48, "recorded") ?? return assert(false, "the recorder opens");
+  s = w.shader(V, F) ?? return assert(false, "a shader");
+  mesh = w.upload([-1.0f, -1.0f, 0.0f, 1.0f, -1.0f, 0.0f, 0.0f, 1.0f, 0.0f], 3);
+  image = w.texture_from(graphics::canvas(4, 4, 0xFFFFFFFF));
+  decal = s.material();
+  decal.texture("uTex", image);
+  decal.depth = graphics::Depth.Test;
+  decal.blend = graphics::Blend.Alpha;
+  decal.bias = 2;
+  before = gpu_record::log();
+  { p = w.pass(0xFF000000); p.draw(mesh, decal); decal.bias = 0; p.draw(mesh, decal); }
+  frame = gpu_record::log()[before.size()..];
+  assert(frame.find("state shape 0 depth 1 blend 20 cull 0 into 0 bias 2\n") != null, "the decal's pipeline:\n{frame}");
+  assert(frame.find("state shape 0 depth 1 blend 20 cull 0 into 0\n") != null, "and the same without a bias, a pipeline of its own:\n{frame}");
+  assert(len(w.refusals()) == 0, "nothing refused: {w.refusals()}");
 }

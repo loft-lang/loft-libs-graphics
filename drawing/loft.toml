@@ -1,6 +1,6 @@
 [package]
 name = "drawing"
-version = "0.6.0"
+version = "0.6.1"
 loft    = ">=2026.12.20261207"
 repository = "loft-libs-graphics"
 description = "Render a .draw scene — a sprite authored as lines of text — pixel-identically to the Python renderer it replaces"
@@ -31,7 +31,7 @@ data_compatible_with = "0.6.0"   # its colour fields are `u32`
 width32 = true   # its tests pass in a 32-bit program (loft --width 32); the library CI runs them there
 
 [dependencies]
-graphics = ">=0.15.0"
+canvas = ">=0.1.0"
 imaging  = ">=0.6.0"   # `Brush … file=`: a PNG footprint decoded to pixels
 
 [library]

@@ -1,0 +1,25 @@
+// Copyright (c) 2026 Jurjen Stellingwerff
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+// The canvas half is the `canvas` package, and graphics passes every name of it on (`pub use
+// canvas::*`): a program written against graphics 0.15's canvas names keeps them, through a glob
+// import and qualified alike, and its values are canvas' own, so a canvas made through graphics
+// goes to a function written against `canvas`.  No window is needed.
+use graphics;
+use canvas;
+
+fn green_total(c: const canvas::Canvas) -> integer {
+  n = 0;
+  for p in c.data { n += canvas::color_g(p); }
+  n
+}
+
+fn test_the_canvas_names_are_graphics_names_too() {
+  cv = graphics::canvas(4, 2, graphics::rgb(0, 10, 0));
+  cv.fill_rect(0, 0, 2, 2, graphics::rgba(0, 200, 0, 255));
+  assert(cv.get_pixel(1, 1) == graphics::rgb(0, 200, 0), "drawn through graphics' names: {cv.get_pixel(1, 1):x}");
+  assert(green_total(cv) == 4 * 200 + 4 * 10, "a graphics canvas is a canvas: {green_total(cv)}");
+  f = graphics::load_font("../examples/LiberationSansNarrow-Bold.ttf") ?? return assert(false, "the font loads");
+  g: canvas::Font = f;
+  assert(g.measure("AV", 18.0) > 0.0, "a graphics font is a canvas font");
+}

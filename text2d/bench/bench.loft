@@ -18,7 +18,7 @@
 // repetition's input differs in VALUE, never in the amount of work — a colour, an origin,
 // a rotated key list, a letter shift — so no backend can hoist the op out of the loop, and
 // each timed loop folds its result into a `sink` the last line carries.
-use graphics::*;
+use canvas::*;
 use text2d::*;
 
 /// One measured routine.
@@ -104,7 +104,7 @@ const WT_SCALE = 2;
 const WT_W = 480;    // 40 columns of 6 px at scale 2
 const WT_H = 800;    // 50 rows of 16 px; line l lands on row l % 50
 
-fn write_all(cv: graphics::Canvas, lines: const vector<text>, colour: u32) -> integer {
+fn write_all(cv: canvas::Canvas, lines: const vector<text>, colour: u32) -> integer {
   wa_sum = 0;
   for l in 0..len(lines) {
     wa_sum += text2d::write_text(cv, lines[l]?, 0, (l % 50) * 16, colour, WT_SCALE);
@@ -114,7 +114,7 @@ fn write_all(cv: graphics::Canvas, lines: const vector<text>, colour: u32) -> in
 
 /// How many pixels the glyph of `code` lights at scale 1, measured through the library.
 fn lit_bits(code: integer) -> integer {
-  lb_cv = graphics::canvas(6, 7, 0);
+  lb_cv = canvas::canvas(6, 7, 0);
   _ = text2d::write_text(lb_cv, chr(code), 0, 0, 1, 1);
   lb_n = 0;
   for v in lb_cv.data { if v == 1 { lb_n += 1; } }
@@ -123,14 +123,14 @@ fn lit_bits(code: integer) -> integer {
 
 fn bench_write_text(n: integer) -> Row {
   bw_lines = gen_lines(WT_LINES, WT_COLS);
-  bw_cv = graphics::canvas(WT_W, WT_H, 0);
+  bw_cv = canvas::canvas(WT_W, WT_H, 0);
   bw_t0 = ticks();
   bw_sink = 0;
   for r in 0..n {
     bw_sink += write_all(bw_cv, bw_lines, 0xFF203040 + (r & 1));
   }
   bw_us = ticks() - bw_t0;
-  bw_one = graphics::canvas(WT_W, WT_H, 0);
+  bw_one = canvas::canvas(WT_W, WT_H, 0);
   _ = write_all(bw_one, bw_lines, 0xFF203040);
   bw_calls = 0;
   for s in bw_lines {
@@ -257,7 +257,7 @@ fn bench_draw_quads(n: integer) -> Row {
   bd_at = warm_atlas(DQ_SCALE);
   bd_quads: vector<text2d::Quad> = [];
   for l in 0..DQ_LINES { bd_quads += bd_at.layout(gen_line(l, DQ_COLS), 0, l * 16); }
-  bd_cv = graphics::canvas(WT_W, WT_H, 0);
+  bd_cv = canvas::canvas(WT_W, WT_H, 0);
   bd_t0 = ticks();
   bd_sink = 0;
   for r in 0..n {
@@ -265,7 +265,7 @@ fn bench_draw_quads(n: integer) -> Row {
     bd_sink += bd_cv.get_pixel(3, 3);
   }
   bd_us = ticks() - bd_t0;
-  bd_one = graphics::canvas(WT_W, WT_H, 0);
+  bd_one = canvas::canvas(WT_W, WT_H, 0);
   text2d::draw_quads(bd_one, bd_at, bd_quads, 0xFF405060);
   bd_texels = len(bd_quads) * 5 * DQ_SCALE * 7 * DQ_SCALE;
   Row { name: "draw_quads", iters: n, us: bd_us, px: bd_texels, hash: fnv32(FNV_OFFSET, bd_one.data),

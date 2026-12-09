@@ -1,0 +1,13 @@
+// Copyright (c) 2026 Jurjen Stellingwerff
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+// `use graphics::*` brings the canvas half's names in as it did when graphics declared them:
+// a function, a method, a constant colour helper and a struct, with no `use canvas`.
+use graphics::*;
+
+fn test_the_canvas_names_come_in_with_a_glob() {
+  cv = canvas(3, 3, rgb(1, 2, 3));
+  cv.set_pixel(1, 1, rgba(9, 8, 7, 255));
+  at: Coord = Coord { px: 1, py: 1 };
+  assert(color_r(cv.get_pixel(at.px, at.py)) == 9 && color_b(cv.get_pixel(0, 0)) == 3, "the glob reaches the canvas half");
+}

@@ -1,11 +1,11 @@
 // @P340/#252 regression: a font's line height is its real one (ascent + descent + line gap,
 // rounded up to whole pixels), not a `size * 1.2` guess.  Paired with its ascent — a line is
 // sensibly taller than the ascent and grows with the requested size.
-use graphics::*;
+use canvas::*;
 
 fn test_text_height_uses_real_metrics() {
   // The bundled fixture, program-relative (#255), and NOT a graceful skip — see font_ascent.loft.
-  loaded = graphics::load_font("../examples/LiberationSansNarrow-Bold.ttf");
+  loaded = canvas::load_font("../examples/LiberationSansNarrow-Bold.ttf");
   assert(loaded != null, "the bundled fixture font must load");
   f = loaded ?? return;
   h_small = f.line_height(20.0);
