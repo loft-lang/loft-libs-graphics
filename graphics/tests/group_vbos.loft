@@ -6,7 +6,7 @@
 use graphics::*;
 
 fn test_a_new_set_holds_no_groups() {
-  set = group_meshes(10, DRAW_TRIANGLES);
+  set = group_meshes(10);
   assert(set.count() == 0, "a new set holds no groups, got {set.count()}");
   assert(!set.has(7), "and no group 7");
 }

@@ -30,68 +30,6 @@ fn at(c: const Canvas, x: integer, y: integer) -> u32 {
   (c.data[y * 64 + x] ?? return 0) | 0xFF000000
 }
 
-fn test_rectangles_land_on_their_pixels() {
-  wo = open_window(64, 48, "g5-painter");
-  if !display() { return; }
-  w = wo ?? return assert(false, "a display is set and no window opened");
-  p = w.painter() ?? return assert(false, "the painter's shaders compile");
-  w.clear(BLACK);
-  p.rect(w, 8.0, 4.0, 16.0, 10.0, 1.0, 0.0, 0.0, 1.0);
-  c = w.capture();
-  assert(at(c, 8, 4) == RED && at(c, 23, 13) == RED, "the corners (8, 4) and (23, 13)");
-  assert(at(c, 24, 4) == BLACK && at(c, 8, 14) == BLACK && at(c, 7, 4) == BLACK, "and no further");
-  p.resize(32, 24);
-  w.clear(BLACK);
-  p.rect(w, 0.0, 0.0, 16.0, 12.0, 0.0, 1.0, 0.0, 1.0);
-  c = w.capture();
-  assert(
-    at(c, 31, 23) == GREEN && at(c, 32, 24) == BLACK,
-    "after resize(32, 24) a pixel unit is two"
-  );
-}
-
-fn test_an_image_keeps_its_rows_and_skips_the_transparent() {
-  wo = open_window(64, 48, "g5-image");
-  if !display() { return; }
-  w = wo ?? return assert(false, "no window");
-  p = w.painter() ?? return assert(false, "painter");
-  img = canvas(2, 2, 0);
-  img.set_pixel(0, 0, RED);
-  img.set_pixel(1, 0, GREEN);
-  img.set_pixel(0, 1, BLUE);
-  img.set_pixel(1, 1, 0x00FFFFFF);
-  t = w.texture_from(img);
-  t.filter(true);
-  w.clear(BLACK);
-  p.image(w, t, 32.0, 0.0, 32.0, 48.0);
-  c = w.capture();
-  assert(
-    at(c, 40, 10) == RED && at(c, 56, 10) == GREEN,
-    "canvas row 0 on top: {at(c, 40, 10):x} {at(c, 56, 10):x}"
-  );
-  assert(at(c, 40, 40) == BLUE, "canvas row 1 below: {at(c, 40, 40):x}");
-  assert(at(c, 56, 40) == BLACK, "a transparent texel is not drawn: {at(c, 56, 40):x}");
-  assert(at(c, 16, 24) == BLACK, "nothing left of the image");
-}
-
-fn test_a_sprite_shows_its_cell() {
-  wo = open_window(64, 48, "g5-sprite");
-  if !display() { return; }
-  w = wo ?? return assert(false, "no window");
-  p = w.painter() ?? return assert(false, "painter");
-  atlas = canvas(4, 2, RED);
-  for y in 0..2 {
-    atlas.set_pixel(2, y, GREEN); atlas.set_pixel(3, y, GREEN);
-  }
-  sheet = w.sprites(atlas, 2, 1) ?? return assert(false, "sprite shader");
-  w.clear(BLACK);
-  p.sprite(w, sheet, 0.0, 0.0, 32.0, 48.0, 1);
-  p.sprite(w, sheet, 32.0, 0.0, 32.0, 48.0, 0);
-  c = w.capture();
-  assert(at(c, 16, 24) == GREEN, "sprite 1 is the right cell: {at(c, 16, 24):x}");
-  assert(at(c, 48, 24) == RED, "sprite 0 the left: {at(c, 48, 24):x}");
-}
-
 const FLAT_V: text = `
 #version 330 core
 layout(location = 0) in vec3 pos;
@@ -134,28 +72,6 @@ fn band(x0: float, x1: float) -> vector<single> {
   out
 }
 
-fn test_groups_reupload_on_their_own() {
-  wo = open_window(64, 48, "g5-groups");
-  if !display() { return; }
-  w = wo ?? return assert(false, "no window");
-  s = w.shader_of(FLAT_V, FLAT_F, [gpu::source("spirv", FLAT_V_SPV, FLAT_F_SPV)]) ?? return assert(false, "shader");
-  set = group_meshes(3, DRAW_TRIANGLES);
-  z = 0.0 as single;
-  set.upsert(w, 1, band(-1.0, -0.5), z, z, z, z);
-  set.upsert(w, 2, band(0.5, 1.0), z, z, z, z);
-  w.clear(BLACK);
-  set.draw_all(w, s);
-  c = w.capture();
-  got = [at(c, 8, 24), at(c, 24, 24), at(c, 40, 24), at(c, 56, 24)];
-  assert(got == [WHITE, BLACK, BLACK, WHITE], "groups 1 and 2: {got}");
-  set.upsert(w, 1, band(-0.5, 0.0), z, z, z, z);
-  w.clear(BLACK);
-  set.draw_all(w, s);
-  c = w.capture();
-  got = [at(c, 8, 24), at(c, 24, 24), at(c, 40, 24), at(c, 56, 24)];
-  assert(got == [BLACK, WHITE, BLACK, WHITE], "group 1 moved, group 2 kept: {got}");
-}
-
 // A text texture is the text with a 2-pixel margin, as 0.9's `create_text_texture` made it.
 fn test_a_text_texture_holds_its_text() {
   wo = open_window(64, 48, "g7-text-texture");
@@ -178,42 +94,10 @@ fn near_quad() -> vector<single> {
   out
 }
 
-// ⚠ A PAINTER DRAWS IN CALL ORDER.  The window opens with depth testing on and every painter quad
-// sits at one depth, so under the test the FIRST of two overlapping rectangles would stay on top,
-// and a HUD would hide behind any 3-D drawn nearer.  Over a frame whose depth holds a near quad:
-// green (8, 4)-(24, 14), then red (16, 4)-(32, 14), then sprite 1 (green) at (40, 20)-(56, 36).
-fn test_a_painter_draws_in_call_order_over_a_3d_frame() {
-  wo = open_window(64, 48, "g9-order");
-  if !display() { return; }
-  w = wo ?? return assert(false, "no window");
-  p = w.painter() ?? return assert(false, "painter");
-  near = w.shader_of(FLAT_V, FLAT_F, [gpu::source("spirv", FLAT_V_SPV, FLAT_F_SPV)]) ?? return assert(false, "the near quad's shader compiles");
-  full = w.upload(near_quad(), 3);
-  atlas = canvas(4, 2, RED);
-  for y in 0..2 {
-    atlas.set_pixel(2, y, GREEN); atlas.set_pixel(3, y, GREEN);
-  }
-  sheet = w.sprites(atlas, 2, 1) ?? return assert(false, "sprite shader");
-  assert(w.enabled(GL_DEPTH_TEST), "the window opened with depth testing on");
-  w.clear(BLACK);
-  full.draw(w, near);
-  p.rect(w, 8.0, 4.0, 16.0, 10.0, 0.0, 1.0, 0.0, 1.0);
-  p.rect(w, 16.0, 4.0, 16.0, 10.0, 1.0, 0.0, 0.0, 1.0);
-  p.sprite(w, sheet, 40.0, 20.0, 16.0, 16.0, 1);
-  c = w.capture();
-  assert(at(c, 10, 8) == GREEN, "the rectangle is not hidden behind the 3-D quad: {at(c, 10, 8):x}");
-  assert(at(c, 20, 8) == RED, "the later rectangle covers the earlier: {at(c, 20, 8):x}");
-  assert(at(c, 48, 28) == GREEN, "the sprite is not hidden either: {at(c, 48, 28):x}");
-  assert(at(c, 4, 40) == WHITE, "and the 3-D quad shows around them: {at(c, 4, 40):x}");
-  assert(w.enabled(GL_DEPTH_TEST), "the painter handed depth testing back on");
-}
-
-// ── The same pixels painted on a pass (@PLN223 B2) ──
-//
 // A pass paints through `gpu_paint`'s painter, sized to its target: what `resize` said is the
 // size of the target the pass draws into.
 
-fn test_rectangles_land_on_their_pixels_on_a_pass() {
+fn test_rectangles_land_on_their_pixels() {
   wo = open_window(64, 48, "b2-painter");
   if !display() { return; }
   w = wo ?? return assert(false, "a display is set and no window opened");
@@ -226,7 +110,7 @@ fn test_rectangles_land_on_their_pixels_on_a_pass() {
   // order), so the picture shows upside down: the green 16 x 12 at its top left lands at the
   // window's bottom left, 32 x 24 pixels.
   small = w.texture(32, 24);
-  small.filter(true);
+  small.nearest(true);
   into = w.framebuffer(small);
   { p = w.pass_into(into, BLACK); p.rect(0.0, 0.0, 16.0, 12.0, GREEN); }
   { p = w.pass(BLACK); p.image(small, 0.0, 0.0, 64.0, 48.0); }
@@ -235,7 +119,7 @@ fn test_rectangles_land_on_their_pixels_on_a_pass() {
   assert(at(c, 32, 24) == BLACK && at(c, 31, 23) == BLACK, "and no further: {at(c, 32, 24):x} {at(c, 31, 23):x}");
 }
 
-fn test_an_image_keeps_its_rows_and_skips_the_transparent_on_a_pass() {
+fn test_an_image_keeps_its_rows_and_skips_the_transparent() {
   wo = open_window(64, 48, "b2-image");
   if !display() { return; }
   w = wo ?? return assert(false, "no window");
@@ -245,7 +129,7 @@ fn test_an_image_keeps_its_rows_and_skips_the_transparent_on_a_pass() {
   img.set_pixel(0, 1, BLUE);
   img.set_pixel(1, 1, 0x00FFFFFF);
   t = w.texture_from(img);
-  t.filter(true);
+  t.nearest(true);
   { p = w.pass(BLACK); p.image(t, 32.0, 0.0, 32.0, 48.0); }
   c = w.capture();
   assert(at(c, 40, 10) == RED && at(c, 56, 10) == GREEN, "canvas row 0 on top: {at(c, 40, 10):x} {at(c, 56, 10):x}");
@@ -254,7 +138,7 @@ fn test_an_image_keeps_its_rows_and_skips_the_transparent_on_a_pass() {
   assert(at(c, 16, 24) == BLACK, "nothing left of the image");
 }
 
-fn test_a_sprite_shows_its_cell_on_a_pass() {
+fn test_a_sprite_shows_its_cell() {
   wo = open_window(64, 48, "b2-sprite");
   if !display() { return; }
   w = wo ?? return assert(false, "no window");
@@ -274,13 +158,13 @@ fn test_a_sprite_shows_its_cell_on_a_pass() {
   assert(at(c, 48, 24) == RED, "sprite 0 the left: {at(c, 48, 24):x}");
 }
 
-fn test_groups_reupload_on_their_own_on_a_pass() {
+fn test_groups_reupload_on_their_own() {
   wo = open_window(64, 48, "b2-groups");
   if !display() { return; }
   w = wo ?? return assert(false, "no window");
   s = w.shader_of(FLAT_V, FLAT_F, [gpu::source("spirv", FLAT_V_SPV, FLAT_F_SPV)]) ?? return assert(false, "shader");
   m = s.material();
-  set = group_meshes(3, DRAW_TRIANGLES);
+  set = group_meshes(3);
   z = 0.0 as single;
   set.upsert(w, 1, band(-1.0, -0.5), z, z, z, z);
   set.upsert(w, 2, band(0.5, 1.0), z, z, z, z);
@@ -296,7 +180,7 @@ fn test_groups_reupload_on_their_own_on_a_pass() {
 }
 
 // Painting on a pass is in call order over a 3-D frame whose depth holds a near quad.
-fn test_painting_is_in_call_order_over_a_3d_frame_on_a_pass() {
+fn test_painting_is_in_call_order_over_a_3d_frame() {
   wo = open_window(64, 48, "b2-order");
   if !display() { return; }
   w = wo ?? return assert(false, "no window");

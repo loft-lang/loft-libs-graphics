@@ -42,6 +42,8 @@ use gpu_host;
 use gpu_paint;
 // A sprite sheet is `gpu_paint`'s (`sprites` below).
 pub use gpu_paint::Sprites;
+pub use gpu::Texture;
+pub use gpu::Target;
 use shader_rewrite::*;
 use on_gpu::*;
 
@@ -888,24 +890,13 @@ pub fn save_png(self: const Canvas, path: text) -> boolean {
 
 // --- The codes the window's calls take ---
 
-// Capabilities for `Window.enable` / `Window.disable`.
-pub const GL_DEPTH_TEST = 1;
-pub const GL_BLEND = 2;
-pub const GL_CULL_FACE = 3;
-pub const GL_SCISSOR_TEST = 4;
-
-// Blend factors for `Window.blend`.
+// Blend factors for `Blend::Factors`.
 pub const BLEND_ZERO = 0;
 pub const BLEND_ONE = 1;
 pub const BLEND_SRC_ALPHA = 2;
 pub const BLEND_ONE_MINUS_SRC_ALPHA = 3;
 pub const BLEND_DST_ALPHA = 4;
 pub const BLEND_ONE_MINUS_DST_ALPHA = 5;
-
-// Draw modes for `GpuMesh.draw_mode` and `draw_indexed`.
-pub const DRAW_TRIANGLES = 0;
-pub const DRAW_LINES = 1;
-pub const DRAW_POINTS = 2;
 
 // Key codes, as `Event`s carry them and `Window.key_down` takes them: ASCII lower-cased for a
 // character key, codes of their own for the named keys.
@@ -991,32 +982,21 @@ pub enum Event {
 //   w = open_window(800, 600, "game") ?? return;
 //   while w.poll() {
 //     for ev in w.events() { match ev { Resize { width, height } => relayout(width, height), _ => {} } }
-//     w.clear(rgba(0, 0, 0, 255));
-//     w.swap();
+//     { p = w.pass(rgba(0, 0, 0, 255)); p.draw(mesh, world); p.rect(8.0, 8.0, 120.0, 20.0, HUD); }
+//     w.present();
 //   }                              // the window closes here, when `w` dies
 //
 // A window answers null where none can open: no display, or no GPU this library draws on.  It
 // is used from the thread that opened it.  It cannot be copied — move it, or pass it as an
 // argument.
 //
-// A window HOLDS STATE, and every call that reads or changes it has the window in its hand:
-// what `enable`, `blend`, `cull`, `viewport` and `scissor` said, and the frame being drawn.  So
-// a draw names its window (`mesh.draw(w, shader)`), and a function that draws takes a `Window`,
-// not a `const Window`.  Nothing here draws through OpenGL itself: the window is a `gpu` device,
-// and the calls below say this library's in `gpu`'s terms (src/on_gpu.loft).
+// A window holds no setting a draw reads: a draw is `pass.draw(mesh, material)`, and the pass
+// and the material hold all of it.  Nothing here draws through OpenGL itself: the window is a
+// `gpu` device, and the calls below say this library's in `gpu`'s terms (src/on_gpu.loft).
 
 // An open window.  `close` ends it early; otherwise it closes when its owner dies.
 pub struct Window {
   dev: gpu::Device,
-  // What the window was told and keeps between draws.
-  kept: Kept,
-  // The frame so far, as `gpu` passes.
-  frame: Frame,
-  // What the open pass draws into, and its size: `gpu::INTO_WINDOW`, or the framebuffer
-  // `render_to` named.
-  into: integer,
-  into_w: integer,
-  into_h: integer,
   // For a `clear` in the middle of a pass: a frame-filling quad, and a pipeline for each kind
   // of target it was needed in.
   wipe_quad: vector<gpu::Buffer>,
@@ -1093,7 +1073,7 @@ pub fn open_window(width: integer, height: integer, title: text) -> Window? {
     return on_named(named, width, height, title);
   }
   dev = gpu::open(gpu_gl::table(), width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
+  Window { dev: dev, wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
 }
 
 // Open a window through the backend whose table is `table` (a backend library's `table()`).
@@ -1101,13 +1081,13 @@ pub fn open_window(width: integer, height: integer, title: text) -> Window? {
 // display.  Null when the table is none or the window does not open.
 pub fn open_window_on(table: i64, width: integer, height: integer, title: text) -> Window? {
   dev = gpu::open(table, width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
+  Window { dev: dev, wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
 }
 
 // A window on the backend `named` alone.
 fn on_named(named: text, width: integer, height: integer, title: text) -> Window? {
   dev = gpu_host::open_on(named, width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
+  Window { dev: dev, wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
 }
 
 // Open a window on the backend this machine has (Metal on a Mac, OpenGL or Vulkan elsewhere;
@@ -1115,19 +1095,19 @@ fn on_named(named: text, width: integer, height: integer, title: text) -> Window
 // that backend (`shader_of`): a shader given as GLSL alone compiles on OpenGL only.
 pub fn open_window_native(width: integer, height: integer, title: text) -> Window? {
   dev = gpu_host::open(width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
+  Window { dev: dev, wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
 }
 
 // Open a borderless window covering the screen; read its size with `width()` and `height()`.
 pub fn open_fullscreen(title: text) -> Window? {
   dev = gpu::open_fullscreen(gpu_gl::table(), title) ?? return null;
-  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
+  Window { dev: dev, wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
 }
 
 // `open_fullscreen` on the backend this machine has, as `open_window_native`.
 pub fn open_fullscreen_native(title: text) -> Window? {
   dev = gpu_host::open_fullscreen(title) ?? return null;
-  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
+  Window { dev: dev, wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
 }
 
 // What the backend was asked and refused since the window opened, oldest first: a draw with a
@@ -1183,7 +1163,6 @@ pub fn events(self: Window) -> vector<Event> {
       out += [TouchEnd { id: a, x: b as float, y: c as float }];
     } else if tag == EV_RESIZE {
       out += [Resize { width: a, height: b }];
-      self.kept.framed = false;
     }
   }
   out
@@ -1219,47 +1198,6 @@ pub fn height(self: const Window) -> integer {
   self.dev.height()
 }
 
-// The area and the pass a draw into what the window draws into now needs; a pass into a
-// framebuffer was opened by `render_to` and stays open until the window is drawn into again.
-fn ready(self: Window) {
-  if self.into == gpu::INTO_WINDOW {
-    enter(self.dev, self.frame, self.kept, null, self.dev.width(), self.dev.height());
-  }
-}
-
-// Every draw so far is done and a waiting `clear` has cleared; what follows draws into the
-// window.
-fn settled(self: Window) {
-  if self.into == gpu::INTO_WINDOW {
-    settle(self.dev, self.frame, self.kept, null, self.dev.width(), self.dev.height());
-  } else {
-    leave(self.dev, self.frame);
-    self.into = gpu::INTO_WINDOW;
-    self.into_w = self.dev.width();
-    self.into_h = self.dev.height();
-  }
-}
-
-// Clear what the window draws into to `color` (0xAARRGGBB), and its depth to the far end.
-// While `GL_SCISSOR_TEST` is on, only inside the scissor.
-pub fn clear(self: Window, color: u32) {
-  if !self.frame.open && !self.kept.scissoring && self.into == gpu::INTO_WINDOW {
-    wiped(self.dev, self.frame, color);
-    return;
-  }
-  // In the middle of a pass, inside a scissor, or in a framebuffer (whose pass began when
-  // `render_to` named it: the window does not hold a framebuffer): a quad over the whole
-  // target that writes its colour and the far depth without a test, which is what a clear
-  // does there.
-  self.ready();
-  wipe_into(self, self.into, self.into_w, self.into_h, color);
-  if self.kept.framed {
-    self.dev.viewport(self.kept.frame_x, self.kept.frame_y, self.kept.frame_w, self.kept.frame_h);
-  } else {
-    self.dev.viewport(0, 0, self.dev.width(), self.dev.height());
-  }
-}
-
 // A clear inside a pass: a quad over the whole target (`width` x `height`, of kind `into`) that
 // writes `color` and the far depth without a test.  It leaves the viewport on the whole target.
 fn wipe_into(self: Window, into: integer, width: integer, height: integer, color: u32) {
@@ -1288,107 +1226,54 @@ fn wipe_into(self: Window, into: integer, width: integer, height: integer, color
   self.dev.draw(0, 6);
 }
 
-// Show the frame drawn.
-pub fn swap(self: Window) {
-  self.settled();
-  self.dev.present();
+// Clear the whole window to `color` (0xAARRGGBB) and the far depth: a pass of its own, which
+// ends at once.  A pass still open ends first.
+pub fn clear(self: Window, color: u32) {
+  if self.open_pass != 0 {
+    self.dev.end();
+    self.open_pass = 0;
+  }
+  self.dev.begin_window(gpu::CLEAR, color);
+  self.dev.end();
 }
 
-// The window's frame as it is drawn so far, the top row first.  Read it before `swap`.  A read
-// ends drawing into a framebuffer: name it again with `render_to` to go on.
+// The window's frame as it is drawn so far, the top row first: read it once the passes ended,
+// before `present`.
 pub fn capture(self: Window) -> Canvas {
-  self.settled();
   Canvas { width: self.dev.width(), height: self.dev.height(), data: self.dev.capture() }
 }
 
 // Close the window now.
 pub fn close(self: Window) {
-  leave(self.dev, self.frame);
+  if self.open_pass != 0 {
+    self.dev.end();
+    self.open_pass = 0;
+  }
   self.wipes = [];
   self.wipe_quad = [];
-  self.kept = Kept { depth_test: false, depth_write: false };
+  self.kits = [];
   self.dev.close();
-}
-
-// --- Render state: what the next draws do with depth, blending, faces and the frame's area ---
-//
-// `GL_DEPTH_TEST`, `GL_BLEND`, `GL_CULL_FACE`, `GL_SCISSOR_TEST` for `enable`/`disable`, the
-// `BLEND_*` factors for `blend`.  A window opens with the depth test on.  The window keeps what
-// it is told until it is told otherwise.
-
-// Turn a capability on: `GL_DEPTH_TEST`, `GL_BLEND`, `GL_CULL_FACE` or `GL_SCISSOR_TEST`.
-pub fn enable(self: Window, cap: integer) {
-  switch(self.kept, cap, true);
-  if cap == GL_SCISSOR_TEST && self.frame.open {
-    self.dev.scissor(self.kept.cut_x, self.kept.cut_y, self.kept.cut_w, self.kept.cut_h);
-  }
-}
-
-// And off.
-pub fn disable(self: Window, cap: integer) {
-  switch(self.kept, cap, false);
-  if cap == GL_SCISSOR_TEST && self.frame.open { self.dev.no_scissor(); }
-}
-
-// Whether a capability is on — for code that changes one and hands the window back as it
-// found it.
-pub fn enabled(self: const Window, cap: integer) -> boolean {
-  switched(self.kept, cap)
-}
-
-// How a blended draw combines with the frame: `w.blend(BLEND_SRC_ALPHA, BLEND_ONE_MINUS_SRC_ALPHA)`.
-pub fn blend(self: Window, src: integer, dst: integer) {
-  self.kept.blend_source = src;
-  self.kept.blend_destination = dst;
-}
-
-// Which faces `GL_CULL_FACE` drops: 0 the back (counter-clockwise is the front), 1 the front.
-pub fn cull(self: Window, face: integer) {
-  self.kept.cull_front = face == 1;
-}
-
-// Whether draws write the depth buffer (they still test it while `GL_DEPTH_TEST` is on).
-pub fn depth_write(self: Window, on: boolean) {
-  self.kept.depth_write = on;
-}
-
-// The rectangle draws map onto, origin bottom-left.  A resize puts it back to the whole window.
-pub fn viewport(self: Window, x: integer, y: integer, width: integer, height: integer) {
-  self.kept.framed = true;
-  self.kept.frame_x = x;
-  self.kept.frame_y = y;
-  self.kept.frame_w = width;
-  self.kept.frame_h = height;
-  if self.frame.open { self.dev.viewport(x, y, width, height); }
-}
-
-// The rectangle `GL_SCISSOR_TEST` clips to, origin bottom-left.
-pub fn scissor(self: Window, x: integer, y: integer, width: integer, height: integer) {
-  self.kept.cut_x = x;
-  self.kept.cut_y = y;
-  self.kept.cut_w = width;
-  self.kept.cut_h = height;
-  if self.frame.open && self.kept.scissoring { self.dev.scissor(x, y, width, height); }
 }
 
 // --- Shaders and GPU meshes ---
 //
 //   s = w.shader(VERTEX, FRAGMENT) ?? return;     // GLSL 3.30
 //   m = w.upload(vertices, 6);                    // 6 floats a vertex: a position and a normal
-//   s.set_mat4("uMVP", mvp);
-//   m.draw(w, s);
+//   world = s.material();
+//   world.set_mat4("uMVP", mvp);
+//   { p = w.pass(SKY); p.draw(m, world); }
 //
-// A shader's uniforms are declared one by one in its source and set by name; the values are
-// the shader's own, kept until set again.  A shader, a mesh and a texture are freed when their
-// owner lets them go.
+// A shader's uniforms are declared one by one in its source and set by name on a material; the
+// shader itself never changes once it is made.  A shader, a mesh and a texture are freed when
+// their owner lets them go.
 
-// A GLSL program, and the values its uniforms hold.
+// A compiled GLSL program and where each named uniform went.
 pub struct Shader {
   vertex: text,
   fragment: text,
   uniforms: vector<Uniform>,
+  // The block every material of it starts from: no uniform set.
   block: gpu::Block,
-  units: vector<integer>,
   // Its text for the backends that do not read GLSL, as the program gave it (`shader_of`).
   others: vector<gpu::Source>,
   // The pipelines made of it so far: one for each render state, mesh layout and kind of target
@@ -1446,7 +1331,6 @@ pub fn shader_of(self: Window, vertex: text, fragment: text, sources: const vect
     vertex: r.vertex,
     fragment: r.fragment,
     uniforms: r.uniforms,
-    units: [],
     others: [for o in sources { gpu::source(o.tag, o.vertex, o.fragment) }],
   }
 }
@@ -1470,37 +1354,6 @@ pub fn rewritten(vertex: text, fragment: text) -> vector<text> {
     return [];
   }
   [numbered_in_order(r.vertex), r.fragment]
-}
-
-/// Set a `float` uniform `name` of this shader; a name the program does not declare is ignored,
-/// and so is a value that is not the uniform's size.
-pub fn set_float(self: Shader, name: text, v: float) {
-  put_floats(self.block, self.uniforms, name, [v]);
-}
-
-/// Set a `vec2` uniform `name` of this shader; an undeclared or differently sized uniform is ignored.
-pub fn set_vec2(self: Shader, name: text, x: float, y: float) {
-  put_floats(self.block, self.uniforms, name, [x, y]);
-}
-
-/// Set a `vec3` uniform `name` of this shader; an undeclared or differently sized uniform is ignored.
-pub fn set_vec3(self: Shader, name: text, x: float, y: float, z: float) {
-  put_floats(self.block, self.uniforms, name, [x, y, z]);
-}
-
-/// Set a `vec4` uniform `name` of this shader; an undeclared or differently sized uniform is ignored.
-pub fn set_vec4(self: Shader, name: text, x: float, y: float, z: float, w: float) {
-  put_floats(self.block, self.uniforms, name, [x, y, z, w]);
-}
-
-/// Set a column-major `mat4` uniform `name` from the first 16 floats of `m`; fewer than 16 floats is ignored.
-pub fn set_mat4(self: Shader, name: text, m: const vector<float>) {
-  if len(m) >= 16 { put_floats(self.block, self.uniforms, name, m[0..16]); }
-}
-
-// Set an `int` uniform.  A sampler takes none: a draw is given its textures.
-pub fn set_int(self: Shader, name: text, v: integer) {
-  put_int(self.block, self.uniforms, self.units, name, v);
 }
 
 // Vertices on the GPU, `stride` floats each: position (location 0); from 6 floats a normal (1);
@@ -1597,38 +1450,6 @@ pub fn update(self: InstanceBuffer, data: const vector<single>) {
   self.buffer.update(data);
 }
 
-// Draw every vertex of this mesh as triangles with `shader`, into what `w` draws into, with
-// the render state `w` was told.  `t0` and `t1` are the textures the shader's first and second
-// sampler read.
-pub fn draw(self: const GpuMesh, w: Window, shader: Shader, t0: const Texture? = null, t1: const Texture? = null) {
-  drawn(self, w, shader, DRAW_TRIANGLES, false, false, null, 0, 0, t0, t1);
-}
-
-// The same as `mode`: `DRAW_TRIANGLES`, `DRAW_LINES` or `DRAW_POINTS`.
-pub fn draw_mode(self: const GpuMesh, w: Window, shader: Shader, mode: integer, t0: const Texture? = null, t1: const Texture? = null) {
-  drawn(self, w, shader, mode, false, false, null, 0, 0, t0, t1);
-}
-
-// Draw through the list `indices` gave.
-pub fn draw_indexed(self: const GpuMesh, w: Window, shader: Shader, mode: integer, t0: const Texture? = null, t1: const Texture? = null) {
-  drawn(self, w, shader, mode, false, true, null, 0, 0, t0, t1);
-}
-
-// Draw the mesh `copies` times, each copy reading its record of `records` from float `first` on,
-// by the inputs `instance_attrib` declared.
-pub fn draw_instanced(
-  self: const GpuMesh,
-  w: Window,
-  shader: Shader,
-  records: const InstanceBuffer,
-  copies: integer,
-  first: integer = 0,
-  t0: const Texture? = null,
-  t1: const Texture? = null
-) {
-  drawn(self, w, shader, DRAW_TRIANGLES, false, false, records, first, copies, t0, t1);
-}
-
 // The per-copy inputs of a mesh as a program lists them (in the order of their offsets), and
 // the moves that put the shader's own locations where `gpu` numbers them: after the per-vertex
 // inputs.
@@ -1647,35 +1468,9 @@ fn copies_of(self: const GpuMesh, kinds: vector<integer>, moves: vector<integer>
   }
 }
 
-// One draw, as `gpu` has it: the pipeline for this shader with the window's render state, this
-// mesh's layout and the target's kind (made the first time it is needed); a pass that is open;
-// and everything the draw reads named inside it.
-fn drawn(
-  mesh: const GpuMesh,
-  w: Window,
-  shader: Shader,
-  mode: integer,
-  over: boolean,
-  indexed: boolean,
-  records: const InstanceBuffer?,
-  first: integer,
-  copies: integer,
-  t0: const Texture?,
-  t1: const Texture?
-) {
-  state = state_of(w.kept, mode, w.into, over);
-  found = pipe_of(mesh, w.dev, shader, state, records != null);
-  if found < 0 { return; }
-  w.ready();
-  bind_with(w.dev, shader, found, shader.block);
-  if t0 != null { w.dev.sample(0, t0.t); }
-  if t1 != null { w.dev.sample(1, t1.t); }
-  run_mesh(w.dev, mesh, indexed, records, first, copies);
-}
-
 // The pipeline of `shader` for `state`, this mesh's layout and, with `per_copy`, the inputs
 // `instance_attrib` declared: its place in `shader.made`, made the first time it is needed; -1
-// when the backend makes none.  Both ways of drawing come here (`drawn`, `Pass.draw`).
+// when the backend makes none.
 fn pipe_of(mesh: const GpuMesh, dev: gpu::Device, shader: Shader, state: const gpu::State, per_copy: boolean) -> integer {
   state_key = key_of(state);
   copies: i64 = if per_copy { mesh.copies } else { 0 };
@@ -1730,8 +1525,7 @@ fn run_mesh(dev: gpu::Device, mesh: const GpuMesh, indexed: boolean, records: co
 //
 // Everything a draw depends on is in the pass it is drawn in and its two arguments: a material
 // holds its shader, the values of the shader's uniforms, its textures by sampler name, and how it
-// tests and writes depth, blends, culls and which shape its vertices make.  The window's own
-// switches (`enable`, `blend`, `cull`, `depth_write`) are not read by these draws.
+// tests and writes depth, blends, culls and which shape its vertices make.
 
 // How a material's draws test and write the depth: not at all, test only, test and write (a
 // window's start), or write without a test.
@@ -1766,7 +1560,7 @@ pub struct Material {
 // A texture a material samples, at the slot of the sampler that names it.
 struct Bound {
   at: integer,
-  t: reference<Texture>,
+  t: reference<gpu::Texture>,
 }
 
 // A material of this shader: no uniform set, no texture, depth tested and written, no blending,
@@ -1810,13 +1604,12 @@ pub fn set_mat4(self: Material, name: text, m: const vector<float>) {
 
 /// Set an `int` uniform of this material (a sampler takes a texture instead: `texture`).
 pub fn set_int(self: Material, name: text, v: integer) {
-  units: vector<integer> = [];
-  put_int(self.block, self.shader.uniforms, units, name, v);
+  put_int(self.block, self.shader.uniforms, name, v);
 }
 
 // The texture the sampler `sampler` of the shader reads.  A name the shader declares as no
 // sampler is ignored.  The texture must last as long as the material.
-pub fn texture(self: Material, sampler: text, t: Texture) {
+pub fn texture(self: Material, sampler: text, t: gpu::Texture) {
   for u in self.shader.uniforms {
     if u.name == sampler && u.floats == 0 {
       for b in self.textures {
@@ -1889,29 +1682,21 @@ pub fn pass_keep(self: Window) -> Pass {
 }
 
 // A pass into `target`, cleared to `colour` and the far depth.
-pub fn pass_into(self: Window, target: const Framebuffer, colour: u32) -> Pass {
-  self.passing(target.target, target.into, target.w, target.h, gpu::CLEAR, colour)
+pub fn pass_into(self: Window, target: const gpu::Target, colour: u32) -> Pass {
+  self.passing(target, target.kind(), target.width(), target.height(), gpu::CLEAR, colour)
 }
 
 // A pass into `target` that keeps what it holds.
-pub fn pass_into_keep(self: Window, target: const Framebuffer) -> Pass {
-  self.passing(target.target, target.into, target.w, target.h, gpu::KEEP, 0)
+pub fn pass_into_keep(self: Window, target: const gpu::Target) -> Pass {
+  self.passing(target, target.kind(), target.width(), target.height(), gpu::KEEP, 0)
 }
 
-// What the window drew its own way is finished first; then the pass begins, on the whole
-// target.
+// The pass begins on the whole target, once a pass still open has ended.
 fn passing(self: Window, target: const gpu::Target?, into: integer, width: integer, height: integer, load: integer, colour: u32) -> Pass {
-  // a `clear` of the window nothing was drawn after is this pass's own load, not a pass of its own
-  if target == null && load == gpu::KEEP && self.into == gpu::INTO_WINDOW && self.frame.wipe && !self.frame.open {
-    self.frame.wipe = false;
-    load = gpu::CLEAR;
-    colour = self.frame.colour;
-  }
   if self.open_pass != 0 {
     self.dev.end();
     self.open_pass = 0;
   }
-  self.settled();
   if target == null {
     self.dev.begin_window(load, colour);
   } else {
@@ -1927,7 +1712,7 @@ pub fn draw(self: Pass, mesh: const GpuMesh, m: Material) {
   self.drawn_with(mesh, m, false, null, 0, 0);
 }
 
-// Draw through the list `indices` gave.
+// Draw through the list the mesh's `indices` gave.
 pub fn draw_indexed(self: Pass, mesh: const GpuMesh, m: Material) {
   self.drawn_with(mesh, m, true, null, 0, 0);
 }
@@ -1949,7 +1734,7 @@ fn drawn_with(self: Pass, mesh: const GpuMesh, m: Material, indexed: boolean, re
   found = pipe_of(mesh, dev, m.shader, m.state_for(self.into), records != null);
   if found < 0 { return; }
   bind_with(dev, m.shader, found, m.block);
-  for b in m.textures { dev.sample(b.at, b.t.t); }
+  for b in m.textures { dev.sample(b.at, b.t); }
   run_mesh(dev, mesh, indexed, records, first, copies);
 }
 
@@ -2005,13 +1790,13 @@ pub fn rect(self: Pass, x: float, y: float, wide: float, high: float, colour: u3
 
 // A texture stretched over (x, y) of `wide` x `high` pixels; fully transparent texels are not
 // drawn.
-pub fn image(self: Pass, t: const Texture, x: float, y: float, wide: float, high: float) {
+pub fn image(self: Pass, t: const gpu::Texture, x: float, y: float, wide: float, high: float) {
   if !self.live("image") { return; }
   at = kit_of(self.win, self.into, self.width, self.height);
   k = &self.win.kits[at];
   if k == null { return; }
   k.paint.blend = self.blend;
-  k.paint.image(self.win.dev, t.t, x, y, wide, high);
+  k.paint.image(self.win.dev, t, x, y, wide, high);
 }
 
 // Sprite `index` of `sheet` over (x, y) of `wide` x `high` pixels.
@@ -2054,93 +1839,43 @@ fn kit_of(w: Window, into: integer, width: integer, height: integer) -> integer 
 
 // Show the frame drawn: no pass may be open.
 pub fn present(self: Window) {
-  self.swap();
+  self.dev.present();
 }
 
-// --- Textures and framebuffers: images on the GPU, and drawing into them ---
-
-// An image on the GPU.
-pub struct Texture {
-  t: gpu::Texture,
-}
+// --- Textures and targets: images on the GPU, and drawing into them ---
+//
+// `Texture` and `Target` are `gpu`'s own (`pub use` at the top): a texture's `width`, `height`,
+// `put`, `nearest` and `mipmaps` are `gpu`'s calls, and a pass draws into a target
+// (`w.pass_into(target, colour)`).
 
 // An empty colour texture, sampled between its pixels and clamped at its edges.
 pub fn texture(self: Window, width: integer, height: integer) -> Texture {
-  Texture { t: self.dev.texture(width, height) }
+  self.dev.texture(width, height)
 }
 
-// An empty depth texture: the depth of a framebuffer, or a shadow map.
+// An empty depth texture: the depth of a target, or a shadow map.
 pub fn depth_texture(self: Window, width: integer, height: integer) -> Texture {
-  Texture { t: self.dev.depth_texture(width, height) }
+  self.dev.depth_texture(width, height)
 }
 
 // A canvas as a colour texture, its top row at texture coordinate 0.
 pub fn texture_from(self: Window, image: const Canvas) -> Texture {
-  Texture { t: self.dev.texture_from(image.data, image.width, image.height) }
+  self.dev.texture_from(image.data, image.width, image.height)
 }
 
-/// The texture's width in pixels.
-pub fn width(self: const Texture) -> integer {
-  self.t.width()
+// A target that draws into `colour`, with no depth.
+pub fn framebuffer(self: Window, colour: const Texture) -> Target {
+  self.dev.colour_target(colour)
 }
 
-/// The texture's height in pixels.
-pub fn height(self: const Texture) -> integer {
-  self.t.height()
+// A target that draws into `colour` and keeps its depth in `depth`, of one size.
+pub fn framebuffer_with_depth(self: Window, colour: const Texture, depth: const Texture) -> Target {
+  self.dev.target(colour, depth)
 }
 
-// Write `image` into the texture with its top-left at (x, y).
-pub fn put(self: const Texture, x: integer, y: integer, image: const Canvas) {
-  self.t.put(x, y, image.data, image.width, image.height);
-}
-
-// Sample the nearest pixel (`true`) or between pixels.
-pub fn filter(self: const Texture, nearest: boolean) {
-  self.t.nearest(nearest);
-}
-
-// Build the smaller copies a shrunk texture is sampled from.
-pub fn mipmaps(self: const Texture) {
-  self.t.mipmaps();
-}
-
-// Something to draw into other than the window: a colour texture, a colour and a depth
-// texture, or a depth texture alone.
-pub struct Framebuffer {
-  target: gpu::Target,
-  into: integer,
-  w: integer,
-  h: integer,
-}
-
-// A framebuffer that draws into `colour`, with no depth.
-pub fn framebuffer(self: Window, colour: const Texture) -> Framebuffer {
-  Framebuffer { target: self.dev.colour_target(colour.t), into: gpu::INTO_COLOUR, w: colour.t.width(), h: colour.t.height() }
-}
-
-// A framebuffer that draws into `colour` and keeps its depth in `depth`, of one size.
-pub fn framebuffer_with_depth(self: Window, colour: const Texture, depth: const Texture) -> Framebuffer {
-  Framebuffer { target: self.dev.target(colour.t, depth.t), into: gpu::INTO_COLOUR_DEPTH, w: colour.t.width(), h: colour.t.height() }
-}
-
-// A framebuffer of a depth texture alone: no colour is drawn.
-pub fn depth_framebuffer(self: Window, depth: const Texture) -> Framebuffer {
-  Framebuffer { target: self.dev.depth_target(depth.t), into: gpu::INTO_DEPTH, w: depth.t.width(), h: depth.t.height() }
-}
-
-// Draw into `target` from now on, keeping what it holds, until `render_to_window`, `swap` or
-// `capture`.  The viewport stays the one the window was told, or the window's own size.
-pub fn render_to(self: Window, target: const Framebuffer) {
-  self.settled();
-  self.into = target.into;
-  self.into_w = target.w;
-  self.into_h = target.h;
-  enter(self.dev, self.frame, self.kept, target.target, self.dev.width(), self.dev.height());
-}
-
-// Draw into the window again.
-pub fn render_to_window(self: Window) {
-  self.settled();
+// A target of a depth texture alone: no colour is drawn.
+pub fn depth_framebuffer(self: Window, depth: const Texture) -> Target {
+  self.dev.depth_target(depth)
 }
 
 // Load a PNG file as a colour texture (filtered linearly, clamped at its edges), its top row at
@@ -2160,114 +1895,12 @@ pub fn load_texture(self: Window, path: text) -> Texture? {
 }
 
 // `content` drawn with `font` at `size` pixels to the em, in `color`, as a texture: the text with
-// 2 pixels of transparent margin around it, for `Painter.image`.
+// 2 pixels of transparent margin around it, for `Pass.image`.
 pub fn text_texture(self: Window, font: const Font, content: text, size: float, color: u32) -> Texture {
   pad = 2;
   cv = canvas(font.measure(content, size) as integer + pad * 2 + 1, font.line_height(size) + pad * 2, 0);
   cv.draw_text(font, content, size, pad, pad, color);
   self.texture_from(cv)
-}
-
-// --- 2D drawing on a window: rectangles, images and sprites at pixel positions ---
-//
-//   p = w.painter() ?? return;              // origin top-left, y down, sized to the window
-//   p.rect(w, 10.0, 10.0, 100.0, 20.0, 1.0, 0.5, 0.0, 1.0);
-//   p.image(w, icon, 120.0, 10.0, 32.0, 32.0);
-//   for ev in w.events() { match ev { Resize { width, height } => p.resize(width, height), _ => {} } }
-//
-// A painter draws in call order over whatever the frame holds: its draws are not tested against
-// the depth that is there, so a later rectangle covers an earlier one and a HUD is never hidden
-// behind a 3-D scene.
-
-// Shaders and a unit quad for drawing at pixel positions.
-pub struct Painter {
-  flat: Shader,
-  // The textured-quad shader and the unit quad, for a program that draws its own textured quad
-  // through them (`uMVP`, `uTex`).
-  pub tex: Shader,
-  pub quad: GpuMesh,
-  proj: vector<float>,
-}
-
-// The orthographic projection of a `width` x `height` target, origin top-left.
-fn pixel_projection(width: integer, height: integer) -> vector<float> {
-  [
-    2.0 / width as float ?? 0.0, 0.0, 0.0, 0.0, 0.0, -2.0 / height as float ?? 0.0, 0.0, 0.0, 0.0,
-    0.0, -1.0, 0.0, -1.0, 1.0, 0.0, 1.0,
-  ]
-}
-
-// The unit quad (0, 0)-(1, 1) as two triangles.
-fn unit_quad() -> vector<single> {
-  [
-    0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f,
-    1.0f, 0.0f,
-  ]
-}
-
-// A painter for this window, sized to it.  Null when its shaders do not compile.
-pub fn painter(self: Window) -> Painter? {
-  flat = self.shader_of(FLAT_VERT_2D, FLAT_FRAG_2D, [gpu::source("spirv", FLAT_VERT_2D_SPV, FLAT_FRAG_2D_SPV)]) ?? return null;
-  tex = self.shader_of(TEX_VERT_2D, TEX_FRAG_2D, [gpu::source("spirv", TEX_VERT_2D_SPV, TEX_FRAG_2D_SPV)]) ?? return null;
-  Painter {
-    flat: flat,
-    tex: tex,
-    quad: self.upload(unit_quad(), 3),
-    proj: pixel_projection(self.width(), self.height()),
-  }
-}
-
-// Draw for a target of `width` x `height` pixels from now on — after a `Resize`.
-pub fn resize(self: Painter, width: integer, height: integer) {
-  self.proj = pixel_projection(width, height);
-}
-
-// A filled rectangle at (x, y) of `wide` x `high` pixels, channels 0.0-1.0; the alpha blends
-// where the window has `GL_BLEND` on.
-pub fn rect(
-  self: Painter,
-  w: Window,
-  x: float,
-  y: float,
-  wide: float,
-  high: float,
-  r: float,
-  g: float,
-  b: float,
-  a: float
-) {
-  self.flat.set_mat4("uMVP", build_mvp_2d(self.proj, x, y, wide, high));
-  self.flat.set_vec4("uColor", r, g, b, a);
-  drawn(self.quad, w, self.flat, DRAW_TRIANGLES, true, false, null, 0, 0, null, null);
-}
-
-// A texture stretched over (x, y) of `wide` x `high` pixels; fully transparent texels are not
-// drawn.
-pub fn image(self: Painter, w: Window, t: const Texture, x: float, y: float, wide: float, high: float) {
-  self.tex.set_mat4("uMVP", build_mvp_2d(self.proj, x, y, wide, high));
-  drawn(self.quad, w, self.tex, DRAW_TRIANGLES, true, false, null, 0, 0, t, null);
-}
-
-// Sprite `index` of `sheet` over (x, y) of `wide` x `high` pixels.
-pub fn sprite(
-  self: Painter,
-  w: Window,
-  sheet: const Sprites,
-  x: float,
-  y: float,
-  wide: float,
-  high: float,
-  index: integer
-) {
-  // drawn by the pass painting's painter, sized as this painter is told
-  w.ready();
-  at = kit_of(w, w.into, w.into_w, w.into_h);
-  k = &w.kits[at];
-  if k == null { return; }
-  k.paint.blend = w.kept.blending;
-  k.paint.resize(((2.0 / self.proj[0]) ?? 0.0) as integer, ((-2.0 / self.proj[5]) ?? 0.0) as integer);
-  k.width = -1;
-  k.paint.sprite(w.dev, sheet, x, y, wide, high, index);
 }
 
 // `Sprites` (`pub use` at the top): a picture on the GPU cut into a grid of `cols` x `rows`
@@ -2282,12 +1915,12 @@ pub fn sprites(self: Window, atlas: const Canvas, cols: integer, rows: integer) 
 
 // A mesh in groups, each re-uploaded on its own: after an edit only the groups whose geometry
 // changed go to the GPU again (`upsert`), every other keeps its buffer.  All groups share one
-// vertex layout (`stride` floats) and one draw mode.  Each group records its world XZ bounds.
+// vertex layout (`stride` floats); a material says what shape they make.  Each group records its
+// world XZ bounds.
 pub struct GroupMeshes {
   slots: hash<GroupSlot[gk]>,
   meshes: vector<GpuMesh>,
   pub const stride: integer,
-  pub const mode: integer,
 }
 
 // Where group `gk` lives in `meshes`, and its bounds.
@@ -2300,9 +1933,9 @@ struct GroupSlot {
   max_z: single,
 }
 
-// An empty set for vertices of `stride` floats, drawn as `mode` (`DRAW_TRIANGLES`, …).
-pub fn group_meshes(stride: integer, mode: integer) -> GroupMeshes {
-  GroupMeshes { slots: [], meshes: [], stride: stride, mode: mode }
+// An empty set for vertices of `stride` floats.
+pub fn group_meshes(stride: integer) -> GroupMeshes {
+  GroupMeshes { slots: [], meshes: [], stride: stride }
 }
 
 // Upload group `gk`'s vertices — a new group, or new geometry for one already there (its buffer is
@@ -2349,11 +1982,6 @@ pub fn has(self: const GroupMeshes, gk: i64) -> boolean {
 // How many groups the set holds.
 pub fn count(self: const GroupMeshes) -> integer {
   len(self.meshes)
-}
-
-// Draw every group with `shader`.
-pub fn draw_all(self: const GroupMeshes, w: Window, shader: Shader) {
-  for m in self.meshes { m.draw_mode(w, shader, self.mode); }
 }
 
 // --- Event tags, modifiers and the named keys ---
@@ -3331,233 +2959,4 @@ pub fn draw_text(
       if a > 0 { self.blend_pixel(x + bx, y + by, rgba(cr, cg, cb, a)); }
     }
   }
-}
-
-// --- The shader sources `Painter` and `Sprites` compile ---
-
-// Vertex shader for textured 2D quads. Uses the unit quad positions (0-1)
-// to interpolate UVs between uU0,uV0 and uU1,uV1.
-SPRITE_VERT = `
-#version 330 core
-layout (location = 0) in vec3 aPos;
-uniform mat4 uMVP;
-uniform float uU0;
-uniform float uV0;
-uniform float uU1;
-uniform float uV1;
-out vec2 vUV;
-void main() {{
-    gl_Position = uMVP * vec4(aPos, 1.0);
-    vUV = vec2(mix(uU0, uU1, aPos.x), mix(uV0, uV1, aPos.y));
-}}
-`;
-
-// Fragment shader — samples the atlas texture.
-SPRITE_FRAG = `
-#version 330 core
-in vec2 vUV;
-uniform sampler2D uTex;
-out vec4 FragColor;
-void main() {{
-    vec4 c = texture(uTex, vUV);
-    if (c.a < 0.01) discard;
-    FragColor = c;
-}}
-`;
-
-// SPIR-V of SPRITE_VERT with SPRITE_FRAG (vertex), as graphics hands them on, written by gpu_vulkan/spirv.py: do not edit.
-const SPRITE_VERT_SPV: text = `AwIjBwADAQALAAgAQAAAAAAAAAARAAIAAQAAAAsABgABAAAAR0xTTC5zdGQuNDUwAAAAAA4AAwAA
-AAAAAQAAAA8ACAAAAAAABAAAAG1haW4AAAAADQAAABkAAAAlAAAARwADAAsAAAACAAAASAAFAAsA
-AAAAAAAACwAAAAAAAABIAAUACwAAAAEAAAALAAAAAQAAAEgABQALAAAAAgAAAAsAAAADAAAASAAF
-AAsAAAADAAAACwAAAAQAAABHAAMAEQAAAAIAAABIAAQAEQAAAAAAAAAFAAAASAAFABEAAAAAAAAA
-BwAAABAAAABIAAUAEQAAAAAAAAAjAAAAAAAAAEgABQARAAAAAQAAACMAAABAAAAASAAFABEAAAAC
-AAAAIwAAAEQAAABIAAUAEQAAAAMAAAAjAAAASAAAAEgABQARAAAABAAAACMAAABMAAAARwAEABMA
-AAAhAAAAAAAAAEcABAATAAAAIgAAAAAAAABHAAQAGQAAAB4AAAAAAAAARwAEACUAAAAeAAAAAAAA
-AEcABAA/AAAAIQAAAAEAAABHAAQAPwAAACIAAAAAAAAAEwACAAIAAAAhAAMAAwAAAAIAAAAWAAMA
-BgAAACAAAAAXAAQABwAAAAYAAAAEAAAAFQAEAAgAAAAgAAAAAAAAACsABAAIAAAACQAAAAEAAAAc
-AAQACgAAAAYAAAAJAAAAHgAGAAsAAAAHAAAABgAAAAoAAAAKAAAAIAAEAAwAAAADAAAACwAAADsA
-BAAMAAAADQAAAAMAAAAVAAQADgAAACAAAAABAAAAKwAEAA4AAAAPAAAAAAAAABgABAAQAAAABwAA
-AAQAAAAeAAcAEQAAABAAAAAGAAAABgAAAAYAAAAGAAAAIAAEABIAAAACAAAAEQAAADsABAASAAAA
-EwAAAAIAAAAgAAQAFAAAAAIAAAAQAAAAFwAEABcAAAAGAAAAAwAAACAABAAYAAAAAQAAABcAAAA7
-AAQAGAAAABkAAAABAAAAKwAEAAYAAAAbAAAAAACAPyAABAAhAAAAAwAAAAcAAAAXAAQAIwAAAAYA
-AAACAAAAIAAEACQAAAADAAAAIwAAADsABAAkAAAAJQAAAAMAAAArAAQADgAAACYAAAABAAAAIAAE
-ACcAAAACAAAABgAAACsABAAOAAAAKgAAAAMAAAArAAQACAAAAC0AAAAAAAAAIAAEAC4AAAABAAAA
-BgAAACsABAAOAAAAMgAAAAIAAAArAAQADgAAADUAAAAEAAAAGQAJADwAAAAGAAAAAQAAAAAAAAAA
-AAAAAAAAAAEAAAAAAAAAGwADAD0AAAA8AAAAIAAEAD4AAAAAAAAAPQAAADsABAA+AAAAPwAAAAAA
-AAA2AAUAAgAAAAQAAAAAAAAAAwAAAPgAAgAFAAAAQQAFABQAAAAVAAAAEwAAAA8AAAA9AAQAEAAA
-ABYAAAAVAAAAPQAEABcAAAAaAAAAGQAAAFEABQAGAAAAHAAAABoAAAAAAAAAUQAFAAYAAAAdAAAA
-GgAAAAEAAABRAAUABgAAAB4AAAAaAAAAAgAAAFAABwAHAAAAHwAAABwAAAAdAAAAHgAAABsAAACR
-AAUABwAAACAAAAAWAAAAHwAAAEEABQAhAAAAIgAAAA0AAAAPAAAAPgADACIAAAAgAAAAQQAFACcA
-AAAoAAAAEwAAACYAAAA9AAQABgAAACkAAAAoAAAAQQAFACcAAAArAAAAEwAAACoAAAA9AAQABgAA
-ACwAAAArAAAAQQAFAC4AAAAvAAAAGQAAAC0AAAA9AAQABgAAADAAAAAvAAAADAAIAAYAAAAxAAAA
-AQAAAC4AAAApAAAALAAAADAAAABBAAUAJwAAADMAAAATAAAAMgAAAD0ABAAGAAAANAAAADMAAABB
-AAUAJwAAADYAAAATAAAANQAAAD0ABAAGAAAANwAAADYAAABBAAUALgAAADgAAAAZAAAACQAAAD0A
-BAAGAAAAOQAAADgAAAAMAAgABgAAADoAAAABAAAALgAAADQAAAA3AAAAOQAAAFAABQAjAAAAOwAA
-ADEAAAA6AAAAPgADACUAAAA7AAAA/QABADgAAQA=`;
-
-// SPIR-V of SPRITE_VERT with SPRITE_FRAG (fragment), as graphics hands them on, written by gpu_vulkan/spirv.py: do not edit.
-const SPRITE_FRAG_SPV: text = `AwIjBwADAQALAAgAJgAAAAAAAAARAAIAAQAAAAsABgABAAAAR0xTTC5zdGQuNDUwAAAAAA4AAwAA
-AAAAAQAAAA8ABwAEAAAABAAAAG1haW4AAAAAEQAAACAAAAAQAAMABAAAAAcAAABHAAQADQAAACEA
-AAABAAAARwAEAA0AAAAiAAAAAAAAAEcABAARAAAAHgAAAAAAAABHAAQAIAAAAB4AAAAAAAAARwAD
-ACMAAAACAAAASAAEACMAAAAAAAAABQAAAEgABQAjAAAAAAAAAAcAAAAQAAAASAAFACMAAAAAAAAA
-IwAAAAAAAABIAAUAIwAAAAEAAAAjAAAAQAAAAEgABQAjAAAAAgAAACMAAABEAAAASAAFACMAAAAD
-AAAAIwAAAEgAAABIAAUAIwAAAAQAAAAjAAAATAAAAEcABAAlAAAAIQAAAAAAAABHAAQAJQAAACIA
-AAAAAAAAEwACAAIAAAAhAAMAAwAAAAIAAAAWAAMABgAAACAAAAAXAAQABwAAAAYAAAAEAAAAIAAE
-AAgAAAAHAAAABwAAABkACQAKAAAABgAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAABsAAwALAAAA
-CgAAACAABAAMAAAAAAAAAAsAAAA7AAQADAAAAA0AAAAAAAAAFwAEAA8AAAAGAAAAAgAAACAABAAQ
-AAAAAQAAAA8AAAA7AAQAEAAAABEAAAABAAAAFQAEABQAAAAgAAAAAAAAACsABAAUAAAAFQAAAAMA
-AAAgAAQAFgAAAAcAAAAGAAAAKwAEAAYAAAAZAAAACtcjPBQAAgAaAAAAIAAEAB8AAAADAAAABwAA
-ADsABAAfAAAAIAAAAAMAAAAYAAQAIgAAAAcAAAAEAAAAHgAHACMAAAAiAAAABgAAAAYAAAAGAAAA
-BgAAACAABAAkAAAAAgAAACMAAAA7AAQAJAAAACUAAAACAAAANgAFAAIAAAAEAAAAAAAAAAMAAAD4
-AAIABQAAADsABAAIAAAACQAAAAcAAAA9AAQACwAAAA4AAAANAAAAPQAEAA8AAAASAAAAEQAAAFcA
-BQAHAAAAEwAAAA4AAAASAAAAPgADAAkAAAATAAAAQQAFABYAAAAXAAAACQAAABUAAAA9AAQABgAA
-ABgAAAAXAAAAuAAFABoAAAAbAAAAGAAAABkAAAD3AAMAHQAAAAAAAAD6AAQAGwAAABwAAAAdAAAA
-+AACABwAAAD8AAEA+AACAB0AAAA9AAQABwAAACEAAAAJAAAAPgADACAAAAAhAAAA/QABADgAAQA=`;
-
-// `Painter`'s shaders: the unit quad at z = 0, mapped by `uMVP` onto pixel positions (origin
-// top-left, y down).
-
-// Flat-color vertex shader — transforms the unit quad by uMVP.
-FLAT_VERT_2D = `
-#version 330 core
-layout (location = 0) in vec3 aPos;
-uniform mat4 uMVP;
-void main() {{ gl_Position = uMVP * vec4(aPos, 1.0); }}
-`;
-
-// Flat-color fragment shader — the colour and its alpha as one `vec4` uniform.  Not a `vec3` and a
-// `float`: llvmpipe (Mesa 26.2) compiles `vec4(uColor, uAlpha)` from those two as `uColor.yzxx`
-// when the vertex stage reads one `vec3` input, so a rectangle came out in the wrong colour.
-FLAT_FRAG_2D = `
-#version 330 core
-uniform vec4 uColor;
-out vec4 FragColor;
-void main() {{ FragColor = uColor; }}
-`;
-
-// SPIR-V of FLAT_VERT_2D with FLAT_FRAG_2D (vertex), as graphics hands them on, written by gpu_vulkan/spirv.py: do not edit.
-const FLAT_VERT_2D_SPV: text = `AwIjBwADAQALAAgAIwAAAAAAAAARAAIAAQAAAAsABgABAAAAR0xTTC5zdGQuNDUwAAAAAA4AAwAA
-AAAAAQAAAA8ABwAAAAAABAAAAG1haW4AAAAADQAAABkAAABHAAMACwAAAAIAAABIAAUACwAAAAAA
-AAALAAAAAAAAAEgABQALAAAAAQAAAAsAAAABAAAASAAFAAsAAAACAAAACwAAAAMAAABIAAUACwAA
-AAMAAAALAAAABAAAAEcAAwARAAAAAgAAAEgABAARAAAAAAAAAAUAAABIAAUAEQAAAAAAAAAHAAAA
-EAAAAEgABQARAAAAAAAAACMAAAAAAAAASAAFABEAAAABAAAAIwAAAEAAAABHAAQAEwAAACEAAAAA
-AAAARwAEABMAAAAiAAAAAAAAAEcABAAZAAAAHgAAAAAAAAATAAIAAgAAACEAAwADAAAAAgAAABYA
-AwAGAAAAIAAAABcABAAHAAAABgAAAAQAAAAVAAQACAAAACAAAAAAAAAAKwAEAAgAAAAJAAAAAQAA
-ABwABAAKAAAABgAAAAkAAAAeAAYACwAAAAcAAAAGAAAACgAAAAoAAAAgAAQADAAAAAMAAAALAAAA
-OwAEAAwAAAANAAAAAwAAABUABAAOAAAAIAAAAAEAAAArAAQADgAAAA8AAAAAAAAAGAAEABAAAAAH
-AAAABAAAAB4ABAARAAAAEAAAAAcAAAAgAAQAEgAAAAIAAAARAAAAOwAEABIAAAATAAAAAgAAACAA
-BAAUAAAAAgAAABAAAAAXAAQAFwAAAAYAAAADAAAAIAAEABgAAAABAAAAFwAAADsABAAYAAAAGQAA
-AAEAAAArAAQABgAAABsAAAAAAIA/IAAEACEAAAADAAAABwAAADYABQACAAAABAAAAAAAAAADAAAA
-+AACAAUAAABBAAUAFAAAABUAAAATAAAADwAAAD0ABAAQAAAAFgAAABUAAAA9AAQAFwAAABoAAAAZ
-AAAAUQAFAAYAAAAcAAAAGgAAAAAAAABRAAUABgAAAB0AAAAaAAAAAQAAAFEABQAGAAAAHgAAABoA
-AAACAAAAUAAHAAcAAAAfAAAAHAAAAB0AAAAeAAAAGwAAAJEABQAHAAAAIAAAABYAAAAfAAAAQQAF
-ACEAAAAiAAAADQAAAA8AAAA+AAMAIgAAACAAAAD9AAEAOAABAA==`;
-
-// SPIR-V of FLAT_VERT_2D with FLAT_FRAG_2D (fragment), as graphics hands them on, written by gpu_vulkan/spirv.py: do not edit.
-const FLAT_FRAG_2D_SPV: text = `AwIjBwADAQALAAgAEwAAAAAAAAARAAIAAQAAAAsABgABAAAAR0xTTC5zdGQuNDUwAAAAAA4AAwAA
-AAAAAQAAAA8ABgAEAAAABAAAAG1haW4AAAAACQAAABAAAwAEAAAABwAAAEcABAAJAAAAHgAAAAAA
-AABHAAMACwAAAAIAAABIAAQACwAAAAAAAAAFAAAASAAFAAsAAAAAAAAABwAAABAAAABIAAUACwAA
-AAAAAAAjAAAAAAAAAEgABQALAAAAAQAAACMAAABAAAAARwAEAA0AAAAhAAAAAAAAAEcABAANAAAA
-IgAAAAAAAAATAAIAAgAAACEAAwADAAAAAgAAABYAAwAGAAAAIAAAABcABAAHAAAABgAAAAQAAAAg
-AAQACAAAAAMAAAAHAAAAOwAEAAgAAAAJAAAAAwAAABgABAAKAAAABwAAAAQAAAAeAAQACwAAAAoA
-AAAHAAAAIAAEAAwAAAACAAAACwAAADsABAAMAAAADQAAAAIAAAAVAAQADgAAACAAAAABAAAAKwAE
-AA4AAAAPAAAAAQAAACAABAAQAAAAAgAAAAcAAAA2AAUAAgAAAAQAAAAAAAAAAwAAAPgAAgAFAAAA
-QQAFABAAAAARAAAADQAAAA8AAAA9AAQABwAAABIAAAARAAAAPgADAAkAAAASAAAA/QABADgAAQA=`;
-
-// Textured quad vertex shader — samples the full texture with identity UV.
-// `glTexImage2D` stores canvas-top at TC.y=0 and the 2D ortho projection
-// maps top-left screen coords onto clip-space, so no per-shader V flip is
-// needed.  PNG-loaded textures sample the same way.
-TEX_VERT_2D = `
-#version 330 core
-layout (location = 0) in vec3 aPos;
-uniform mat4 uMVP;
-out vec2 vUV;
-void main() {{
-    gl_Position = uMVP * vec4(aPos, 1.0);
-    vUV = vec2(aPos.x, aPos.y);
-}}
-`;
-
-// Textured quad fragment shader — alpha-discards fully transparent pixels.
-TEX_FRAG_2D = `
-#version 330 core
-in vec2 vUV;
-uniform sampler2D uTex;
-out vec4 FragColor;
-void main() {{
-    vec4 c = texture(uTex, vUV);
-    if (c.a < 0.01) discard;
-    FragColor = c;
-}}
-`;
-
-// SPIR-V of TEX_VERT_2D with TEX_FRAG_2D (vertex), as graphics hands them on, written by gpu_vulkan/spirv.py: do not edit.
-const TEX_VERT_2D_SPV: text = `AwIjBwADAQALAAgAMQAAAAAAAAARAAIAAQAAAAsABgABAAAAR0xTTC5zdGQuNDUwAAAAAA4AAwAA
-AAAAAQAAAA8ACAAAAAAABAAAAG1haW4AAAAADQAAABkAAAAlAAAARwADAAsAAAACAAAASAAFAAsA
-AAAAAAAACwAAAAAAAABIAAUACwAAAAEAAAALAAAAAQAAAEgABQALAAAAAgAAAAsAAAADAAAASAAF
-AAsAAAADAAAACwAAAAQAAABHAAMAEQAAAAIAAABIAAQAEQAAAAAAAAAFAAAASAAFABEAAAAAAAAA
-BwAAABAAAABIAAUAEQAAAAAAAAAjAAAAAAAAAEcABAATAAAAIQAAAAAAAABHAAQAEwAAACIAAAAA
-AAAARwAEABkAAAAeAAAAAAAAAEcABAAlAAAAHgAAAAAAAABHAAQAMAAAACEAAAABAAAARwAEADAA
-AAAiAAAAAAAAABMAAgACAAAAIQADAAMAAAACAAAAFgADAAYAAAAgAAAAFwAEAAcAAAAGAAAABAAA
-ABUABAAIAAAAIAAAAAAAAAArAAQACAAAAAkAAAABAAAAHAAEAAoAAAAGAAAACQAAAB4ABgALAAAA
-BwAAAAYAAAAKAAAACgAAACAABAAMAAAAAwAAAAsAAAA7AAQADAAAAA0AAAADAAAAFQAEAA4AAAAg
-AAAAAQAAACsABAAOAAAADwAAAAAAAAAYAAQAEAAAAAcAAAAEAAAAHgADABEAAAAQAAAAIAAEABIA
-AAACAAAAEQAAADsABAASAAAAEwAAAAIAAAAgAAQAFAAAAAIAAAAQAAAAFwAEABcAAAAGAAAAAwAA
-ACAABAAYAAAAAQAAABcAAAA7AAQAGAAAABkAAAABAAAAKwAEAAYAAAAbAAAAAACAPyAABAAhAAAA
-AwAAAAcAAAAXAAQAIwAAAAYAAAACAAAAIAAEACQAAAADAAAAIwAAADsABAAkAAAAJQAAAAMAAAAr
-AAQACAAAACYAAAAAAAAAIAAEACcAAAABAAAABgAAABkACQAtAAAABgAAAAEAAAAAAAAAAAAAAAAA
-AAABAAAAAAAAABsAAwAuAAAALQAAACAABAAvAAAAAAAAAC4AAAA7AAQALwAAADAAAAAAAAAANgAF
-AAIAAAAEAAAAAAAAAAMAAAD4AAIABQAAAEEABQAUAAAAFQAAABMAAAAPAAAAPQAEABAAAAAWAAAA
-FQAAAD0ABAAXAAAAGgAAABkAAABRAAUABgAAABwAAAAaAAAAAAAAAFEABQAGAAAAHQAAABoAAAAB
-AAAAUQAFAAYAAAAeAAAAGgAAAAIAAABQAAcABwAAAB8AAAAcAAAAHQAAAB4AAAAbAAAAkQAFAAcA
-AAAgAAAAFgAAAB8AAABBAAUAIQAAACIAAAANAAAADwAAAD4AAwAiAAAAIAAAAEEABQAnAAAAKAAA
-ABkAAAAmAAAAPQAEAAYAAAApAAAAKAAAAEEABQAnAAAAKgAAABkAAAAJAAAAPQAEAAYAAAArAAAA
-KgAAAFAABQAjAAAALAAAACkAAAArAAAAPgADACUAAAAsAAAA/QABADgAAQA=`;
-
-// SPIR-V of TEX_VERT_2D with TEX_FRAG_2D (fragment), as graphics hands them on, written by gpu_vulkan/spirv.py: do not edit.
-const TEX_FRAG_2D_SPV: text = `AwIjBwADAQALAAgAJgAAAAAAAAARAAIAAQAAAAsABgABAAAAR0xTTC5zdGQuNDUwAAAAAA4AAwAA
-AAAAAQAAAA8ABwAEAAAABAAAAG1haW4AAAAAEQAAACAAAAAQAAMABAAAAAcAAABHAAQADQAAACEA
-AAABAAAARwAEAA0AAAAiAAAAAAAAAEcABAARAAAAHgAAAAAAAABHAAQAIAAAAB4AAAAAAAAARwAD
-ACMAAAACAAAASAAEACMAAAAAAAAABQAAAEgABQAjAAAAAAAAAAcAAAAQAAAASAAFACMAAAAAAAAA
-IwAAAAAAAABHAAQAJQAAACEAAAAAAAAARwAEACUAAAAiAAAAAAAAABMAAgACAAAAIQADAAMAAAAC
-AAAAFgADAAYAAAAgAAAAFwAEAAcAAAAGAAAABAAAACAABAAIAAAABwAAAAcAAAAZAAkACgAAAAYA
-AAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAbAAMACwAAAAoAAAAgAAQADAAAAAAAAAALAAAAOwAE
-AAwAAAANAAAAAAAAABcABAAPAAAABgAAAAIAAAAgAAQAEAAAAAEAAAAPAAAAOwAEABAAAAARAAAA
-AQAAABUABAAUAAAAIAAAAAAAAAArAAQAFAAAABUAAAADAAAAIAAEABYAAAAHAAAABgAAACsABAAG
-AAAAGQAAAArXIzwUAAIAGgAAACAABAAfAAAAAwAAAAcAAAA7AAQAHwAAACAAAAADAAAAGAAEACIA
-AAAHAAAABAAAAB4AAwAjAAAAIgAAACAABAAkAAAAAgAAACMAAAA7AAQAJAAAACUAAAACAAAANgAF
-AAIAAAAEAAAAAAAAAAMAAAD4AAIABQAAADsABAAIAAAACQAAAAcAAAA9AAQACwAAAA4AAAANAAAA
-PQAEAA8AAAASAAAAEQAAAFcABQAHAAAAEwAAAA4AAAASAAAAPgADAAkAAAATAAAAQQAFABYAAAAX
-AAAACQAAABUAAAA9AAQABgAAABgAAAAXAAAAuAAFABoAAAAbAAAAGAAAABkAAAD3AAMAHQAAAAAA
-AAD6AAQAGwAAABwAAAAdAAAA+AACABwAAAD8AAEA+AACAB0AAAA9AAQABwAAACEAAAAJAAAAPgAD
-ACAAAAAhAAAA/QABADgAAQA=`;
-
-// Build an MVP = proj * translate(x, y, 0) * scale(w, h, 1) without going
-// through the generic math::mat4_mul path. The model matrix is sparse, so
-// this collapses to 4 column updates on the 16-float projection.
-fn build_mvp_2d(proj: const vector<float>, x: float, y: float, w: float, h: float) -> vector<float> {
-  bmn_mvp = [
-    // column 0 = proj.col0 * w
-    proj[0] * w,
-    proj[1] * w,
-    proj[2] * w,
-    proj[3] * w,
-    // column 1 = proj.col1 * h
-    proj[4] * h,
-    proj[5] * h,
-    proj[6] * h,
-    proj[7] * h,
-    // column 2 = proj.col2 (z untouched)
-    proj[8],
-    proj[9],
-    proj[10],
-    proj[11],
-    // column 3 = proj.col0 * x + proj.col1 * y + proj.col3
-    proj[0] * x + proj[4] * y + proj[12],
-    proj[1] * x + proj[5] * y + proj[13],
-    proj[2] * x + proj[6] * y + proj[14],
-    proj[3] * x + proj[7] * y + proj[15]
-  ];
-  bmn_mvp
 }

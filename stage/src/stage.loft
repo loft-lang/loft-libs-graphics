@@ -1033,7 +1033,7 @@ pub struct StageGl {
     uploaded: boolean,        // whether `inst` holds the packed scene yet
     light: Shader,            // L2's composite shader
     full: GpuMesh,            // the fullscreen quad it draws with
-    target: Framebuffer,      // the offscreen target the world pass draws into
+    target: Target,           // the offscreen target the world pass draws into
     scene: Texture,           // its colour attachment
     fw: integer,              // what size that target was made at (0: not yet)
     fh: integer,

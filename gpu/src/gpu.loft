@@ -547,6 +547,22 @@ fn OpDrop(self: Target) {
   if self.handle != 0 { gp_release(self.table, self.handle); }
 }
 
+/// The width of what `self` draws into, in pixels.
+pub fn width(self: const Target) -> integer {
+  self.w
+}
+
+/// Its height in pixels.
+pub fn height(self: const Target) -> integer {
+  self.h
+}
+
+/// What it draws into: `INTO_COLOUR`, `INTO_COLOUR_DEPTH` or `INTO_DEPTH`, the kind of target a
+/// pipeline for it is built for (`State.into`).
+pub fn kind(self: const Target) -> integer {
+  self.into
+}
+
 /// A target of one colour texture.
 pub fn colour_target(self: const Device, colour: const Texture) -> Target {
   Target { table: self.table, handle: gp_target(self.table, self.handle, colour.handle, 0), into: INTO_COLOUR, w: colour.w, h: colour.h }

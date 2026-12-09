@@ -97,12 +97,12 @@ fn main() {
 
   sq = w.shader(SQUARE_V, SQUARE_F) ?? return report("shader", false, "does not compile");
   m = w.upload(square(), 3);
-  sq.set_mat4("model", [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -0.5, 0.0, 0.0, 1.0]);
-  sq.set_vec3("color", 0.4, 0.8, 1.2);
-  sq.set_float("k", 0.5);
-  sq.set_int("mode", 2);
-  w.clear(rgba(10, 20, 30, 255));
-  m.draw(w, sq);
+  look = sq.material();
+  look.set_mat4("model", [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -0.5, 0.0, 0.0, 1.0]);
+  look.set_vec3("color", 0.4, 0.8, 1.2);
+  look.set_float("k", 0.5);
+  look.set_int("mode", 2);
+  { p = w.pass(rgba(10, 20, 30, 255)); p.draw(m, look); }
   c = w.capture();
   report("uniforms", at(c, 16, 24) == rgba(51, 102, 153, 255) && at(c, 48, 24) == rgba(10, 20, 30, 255), "{at(c, 16, 24):x} {at(c, 48, 24):x}");
   report("edges", at(c, 31, 24) == rgba(51, 102, 153, 255) && at(c, 32, 24) == rgba(10, 20, 30, 255)
@@ -110,21 +110,20 @@ fn main() {
 
   flat = w.shader(FLAT_V, FLAT_F) ?? return report("flat shader", false, "does not compile");
   full = w.upload(points([-1.0, -1.0, 1.0, -1.0, 1.0, 1.0, -1.0, -1.0, 1.0, 1.0, -1.0, 1.0]), 3);
-  w.clear(BLUE);
-  w.enable(GL_BLEND);
-  w.blend(BLEND_SRC_ALPHA, BLEND_ONE_MINUS_SRC_ALPHA);
-  flat.set_vec4("color", 1.0, 0.0, 0.0, 0.6);
-  full.draw(w, flat);
-  w.disable(GL_BLEND);
+  over = flat.material();
+  over.blend = Blend::Alpha;
+  over.set_vec4("color", 1.0, 0.0, 0.0, 0.6);
+  { p = w.pass(BLUE); p.draw(full, over); }
   c = w.capture();
   report("blend", at(c, 16, 24) == rgba(153, 0, 102, 255), "{at(c, 16, 24):x}");
 
-  w.clear(BLUE);
-  w.enable(GL_SCISSOR_TEST);
-  w.scissor(0, 0, 32, 48);
-  flat.set_vec4("color", 0.0, 1.0, 0.0, 1.0);
-  full.draw(w, flat);
-  w.disable(GL_SCISSOR_TEST);
+  green = flat.material();
+  green.set_vec4("color", 0.0, 1.0, 0.0, 1.0);
+  {
+    p = w.pass(BLUE);
+    p.scissor(0, 0, 32, 48);
+    p.draw(full, green);
+  }
   c = w.capture();
   report("scissor", at(c, 31, 24) == GREEN && at(c, 32, 24) == BLUE, "");
 
@@ -135,10 +134,11 @@ fn main() {
   img.set_pixel(0, 1, BLUE);
   img.set_pixel(1, 1, WHITE);
   t = w.texture_from(img);
-  t.filter(true);
-  w.clear(BLACK);
+  t.nearest(true);
   quad = w.quad();
-  quad.draw(w, show, t);
+  pictured = show.material();
+  pictured.texture("image", t);
+  { p = w.pass(BLACK); p.draw(quad, pictured); }
   c = w.capture();
   report("texture", at(c, 16, 36) == RED && at(c, 48, 36) == GREEN && at(c, 16, 12) == BLUE && at(c, 48, 12) == WHITE,
     "{at(c, 16, 36):x} {at(c, 48, 36):x} {at(c, 16, 12):x} {at(c, 48, 12):x}");
@@ -146,46 +146,42 @@ fn main() {
   colour = w.texture(32, 32);
   depth = w.depth_texture(32, 32);
   target = w.framebuffer_with_depth(colour, depth);
-  w.render_to(target);
-  w.viewport(0, 0, 32, 32);
-  w.clear(RED);
   half = w.upload(points([-1.0, -1.0, 0.0, -1.0, 0.0, 1.0, -1.0, -1.0, 0.0, 1.0, -1.0, 1.0]), 3);
-  half.draw(w, flat);
-  w.render_to_window();
-  w.viewport(0, 0, 64, 48);
-  w.clear(BLUE);
-  colour.filter(true);
-  quad.draw(w, show, colour);
+  { p = w.pass_into(target, RED); p.draw(half, green); }
+  colour.nearest(true);
+  shown = show.material();
+  shown.texture("image", colour);
+  { p = w.pass(BLUE); p.draw(quad, shown); }
   c = w.capture();
   report("framebuffer", at(c, 31, 24) == GREEN && at(c, 32, 24) == RED, "{at(c, 31, 24):x} {at(c, 32, 24):x}");
 
   left = w.upload(points([-1.0, -1.0, 0.0, -1.0, 0.0, 1.0, -1.0, 1.0]), 3);
   left.indices(w, [0, 1, 2]);
-  w.clear(BLACK);
-  left.draw_indexed(w, flat, DRAW_TRIANGLES);
+  { p = w.pass(BLACK); p.draw_indexed(left, green); }
   c = w.capture();
   report("indices", at(c, 28, 40) == GREEN && at(c, 4, 4) == BLACK, "");
 
   strip = w.upload(points([-1.0, -1.0, -0.5, -1.0, -0.5, 1.0, -1.0, -1.0, -0.5, 1.0, -1.0, 1.0]), 3);
   ib = w.instances([0.0 as single, 1.0 as single]);
   strip.instance_attrib(5, 1, 0);
-  flat.set_float("shifted", 1.0);
-  w.clear(BLACK);
-  strip.draw_instanced(w, flat, ib, 2);
-  flat.set_float("shifted", 0.0);
+  shifted = flat.material();
+  shifted.set_vec4("color", 0.0, 1.0, 0.0, 1.0);
+  shifted.set_float("shifted", 1.0);
+  { p = w.pass(BLACK); p.draw_instanced(strip, shifted, ib, 2); }
   c = w.capture();
   report("instances", at(c, 8, 24) == GREEN && at(c, 24, 24) == BLACK && at(c, 40, 24) == GREEN && at(c, 56, 24) == BLACK, "");
 
-  p = w.painter() ?? return report("painter", false, "does not compile");
-  w.clear(BLACK);
-  p.rect(w, 8.0, 4.0, 16.0, 10.0, 1.0, 0.0, 0.0, 1.0);
+  {
+    p = w.pass(BLACK);
+    p.rect(8.0, 4.0, 16.0, 10.0, RED);
+  }
   c = w.capture();
   report("painter", at(c, 8, 4) == RED && at(c, 23, 13) == RED && at(c, 24, 4) == BLACK, "");
 
   broken = w.shader("#version 330 core\nvoid main() {{ nonsense }}\n", FLAT_F);
   report("broken shader", !broken, "");
 
-  for _ in 0..3 { w.swap(); }
+  for _ in 0..3 { w.present(); }
   report("frames", w.poll(), "presented three");
 
   // Input: the harness dispatches its events once it sees this line.
@@ -208,7 +204,7 @@ fn main() {
         _ => {}
       }
     }
-    w.swap();
+    w.present();
     frames += 1;
   }
   println("EVENTS {seen}");

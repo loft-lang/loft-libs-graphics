@@ -1,23 +1,17 @@
 // Copyright (c) 2026 Jurjen Stellingwerff
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
-// A program that draws its own textured quad with a painter's shader (crawler's view) reads the
-// painter's textured shader and unit quad, and reads a sprite sheet's texture (`gpu_paint`'s, a
-// `gpu::Texture`): those fields are
-// `pub`.  Building a painter needs a window, so the check is that this file COMPILES — outside the
-// file that declares it, a field without `pub` is refused.
+// A program that draws a sprite sheet's picture its own way (crawler's view) reads the sheet's
+// texture (`gpu_paint`'s, a `gpu::Texture`): that field is `pub`.  Building a sheet needs a
+// window, so the check is that this file COMPILES — outside the file that declares it, a field
+// without `pub` is refused.
 use graphics::*;
-
-fn quad_draw(w: Window, p: Painter, t: const Texture) {
-  p.quad.draw(w, p.tex, t);
-}
 
 fn sheet_texture(s: const Sprites) -> integer {
   s.texture.width()
 }
 
 fn test_a_custom_draw_reads_the_painter_and_sheet_objects() {
-  readers = [quad_draw];
   binders = [sheet_texture];
-  assert(len(readers) == 1 && len(binders) == 1, "every reader compiled");
+  assert(len(binders) == 1, "every reader compiled");
 }
