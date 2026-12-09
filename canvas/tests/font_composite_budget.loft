@@ -8,11 +8,11 @@
 // `fonts/composite-fanout.ttf` is that font: 'A' is glyph 1, each glyph 1..31 is two copies of
 // the next, and glyph 32 is one triangle.
 
-use graphics;
+use canvas;
 
 // Guards the finding written up in doc/security/2026-11-graphics-composite-glyph-fanout.md.
 fn test_a_composite_that_fans_out_is_walked_within_a_budget() {
-  loaded = graphics::load_font("fonts/composite-fanout.ttf");
+  loaded = canvas::load_font("fonts/composite-fanout.ttf");
   assert(loaded != null, "the fixture loads");
   font = loaded ?? return;
   g = font.rasterize('A', 16.0);

@@ -10,9 +10,9 @@
 // and a new string only re-lays-out quads over it.  `atlas_writes` counts sheet
 // changes, which is exactly what a GL consumer uploads on.
 use text2d::*;
-use graphics::*;
+use canvas::*;
 
-fn ink(cv: const graphics::Canvas, colour: u32) -> integer {
+fn ink(cv: const canvas::Canvas, colour: u32) -> integer {
   n = 0;
   for v in cv.data { if v == colour { n = n + 1; } }
   n
@@ -66,11 +66,11 @@ fn test_layout_places_one_quad_per_character() {
 // direct — one bit-walk, two paths, and they may not drift.
 fn test_the_sheet_reproduces_the_direct_blit() {
   s = "HELLO 42";
-  direct = graphics::canvas(80, 16, 0xff000000);
+  direct = canvas::canvas(80, 16, 0xff000000);
   _ = text2d::write_text(direct, s, 2, 3, 0xffffffff, 1);
 
   at = text2d::atlas_new(1, 64);
-  viaatlas = graphics::canvas(80, 16, 0xff000000);
+  viaatlas = canvas::canvas(80, 16, 0xff000000);
   text2d::draw_quads(viaatlas, at, at.layout(s, 2, 3), 0xffffffff);
 
   same = true;
@@ -87,7 +87,7 @@ fn test_a_full_sheet_refuses() {
   qs = at.layout("C", 0, 0);
   q = qs[0] ?? text2d::Quad { q_x: 0, q_y: 0, q_cell: 0 };
   assert(q.q_cell == -1, "the third glyph has no cell");
-  cv = graphics::canvas(16, 16, 0xff000000);
+  cv = canvas::canvas(16, 16, 0xff000000);
   text2d::draw_quads(cv, at, qs, 0xffffffff);
   assert(ink(cv, 0xffffffff) == 0, "and it draws nothing rather than the wrong glyph");
 }
@@ -95,9 +95,9 @@ fn test_a_full_sheet_refuses() {
 // Scale is a property of the sheet, so a scaled sheet reproduces the scaled blit.
 fn test_the_sheet_honours_its_scale() {
   at = text2d::atlas_new(2, 64);
-  viaatlas = graphics::canvas(64, 32, 0xff000000);
+  viaatlas = canvas::canvas(64, 32, 0xff000000);
   text2d::draw_quads(viaatlas, at, at.layout("7", 1, 1), 0xffffffff);
-  direct = graphics::canvas(64, 32, 0xff000000);
+  direct = canvas::canvas(64, 32, 0xff000000);
   _ = text2d::write_text(direct, "7", 1, 1, 0xffffffff, 2);
   assert(ink(viaatlas, 0xffffffff) == ink(direct, 0xffffffff) and ink(direct, 0xffffffff) > 0,
          "same ink at scale 2");

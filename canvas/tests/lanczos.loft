@@ -13,10 +13,10 @@
 // The eight cases exercise the axes that break a resampler: the oracle's exact 3x
 // downscale, non-integer ratios, a non-square image, a single-pixel axis, a
 // degenerate 3x1 output, and an UPSCALE (where the filter must not widen).
-use graphics::*;
+use canvas::*;
 
-fn from_rgba(fr: const vector<integer>, fw: integer, fh: integer) -> graphics::Canvas {
-  c = graphics::canvas(fw, fh, 0);
+fn from_rgba(fr: const vector<integer>, fw: integer, fh: integer) -> canvas::Canvas {
+  c = canvas::canvas(fw, fh, 0);
   d = &c.data;
   for i in 0..(fw * fh) {
     d[i] = rgba(fr[i * 4]?, fr[i * 4 + 1]?, fr[i * 4 + 2]?, fr[i * 4 + 3]?);
@@ -24,7 +24,7 @@ fn from_rgba(fr: const vector<integer>, fw: integer, fh: integer) -> graphics::C
   c
 }
 
-fn differing(dc: const graphics::Canvas, want: const vector<u32>) -> integer {
+fn differing(dc: const canvas::Canvas, want: const vector<u32>) -> integer {
   n = 0;
   for i in 0..len(want) { if dc.data[i]? != want[i]? { n += 1; } }
   n
@@ -107,7 +107,7 @@ fn test_lanczos_10x10_to_9x9() {
 // it cannot. A fully transparent black half beside an opaque white half must not
 // darken the white.
 fn test_a_transparent_neighbour_does_not_bleed_its_colour() {
-  c = graphics::canvas(8, 2, 0);
+  c = canvas::canvas(8, 2, 0);
   d = &c.data;
   for y in 0..2 {
     for x in 0..8 {
@@ -123,7 +123,7 @@ fn test_a_transparent_neighbour_does_not_bleed_its_colour() {
 
 // Degenerate sizes answer a canvas rather than a null or a crash.
 fn test_a_degenerate_target_is_still_a_canvas() {
-  c = graphics::canvas(4, 4, 0xFF102030);
+  c = canvas::canvas(4, 4, 0xFF102030);
   z = c.resize_lanczos(0, 0);
   assert(z.width == 1 && z.height == 1, "clamped to 1x1, not zero-sized");
 }

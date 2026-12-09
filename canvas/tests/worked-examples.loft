@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jurjen Stellingwerff
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
-// Worked examples for the `graphics` library (@PLN141).  Each `test_*` below is a
+// Worked examples for the `canvas` library (@PLN141).  Each `test_*` below is a
 // REAL, run-every-CI demonstration of a contract the signature cannot state; the
 // function documents itself by CITING the tag with `// Example: @GFX-00N`, and
 // `check_doc_drift.sh examples` fails if a citation goes dangling (no test carries
@@ -15,7 +15,7 @@
 // and where a span ends are all conventions a caller can only get from a call
 // site.  The `gl_*` half needs a window and has no CI demonstrator; it is a
 // recorded coverage gap rather than a tag against a test that cannot run.
-use graphics::*;
+use canvas::*;
 
 // The PNG IHDR colour-type byte sits at offset 25: 8 signature bytes, a 4-byte
 // chunk length, "IHDR", width, height, then one bit-depth byte.  2 = RGB,
@@ -42,24 +42,24 @@ fn png_colour_type(path: text) -> integer {
 // 8 bits rather than rejecting it, so an out-of-range channel wraps silently
 // instead of saturating.
 fn test_a_colour_carries_an_alpha_byte() {
-  red = graphics::rgb(255, 0, 0);
+  red = canvas::rgb(255, 0, 0);
   assert(red == 0xFFFF0000, "rgb() fills the alpha byte: the layout is 0xAARRGGBB");
-  assert(graphics::color_a(red) == 255, "so a constructed colour is opaque");
+  assert(canvas::color_a(red) == 255, "so a constructed colour is opaque");
 
   // The literal names the same three channels...
-  assert(graphics::color_r(0xFF0000) == 255, "0xFF0000 really is full red");
-  assert(graphics::color_g(0xFF0000) == 0 && graphics::color_b(0xFF0000) == 0, "and nothing else");
+  assert(canvas::color_r(0xFF0000) == 255, "0xFF0000 really is full red");
+  assert(canvas::color_g(0xFF0000) == 0 && canvas::color_b(0xFF0000) == 0, "and nothing else");
   // ...and no alpha at all.
-  assert(graphics::color_a(0xFF0000) == 0, "but its alpha byte is 0 — fully transparent");
+  assert(canvas::color_a(0xFF0000) == 0, "but its alpha byte is 0 — fully transparent");
   assert(0xFF0000 != red, "so the literal is not the colour rgb(255, 0, 0) makes");
 
   // Which is what every compositing path acts on.
-  black = graphics::rgb(0, 0, 0);
-  assert(graphics::blend(black, 0xFF0000) == black, "a literal red composites to nothing");
-  assert(graphics::blend(black, red) == red, "the constructed one replaces the destination");
+  black = canvas::rgb(0, 0, 0);
+  assert(canvas::blend(black, 0xFF0000) == black, "a literal red composites to nothing");
+  assert(canvas::blend(black, red) == red, "the constructed one replaces the destination");
 
   // Out-of-range channels are masked, not clamped and not refused.
-  assert(graphics::rgba(256, 0, 0, 255) == graphics::rgba(0, 0, 0, 255), "256 & 255 is 0");
+  assert(canvas::rgba(256, 0, 0, 255) == canvas::rgba(0, 0, 0, 255), "256 & 255 is 0");
 }
 
 // @GFX-002 — the solid primitives STORE a colour; only `blend_pixel` composites
@@ -72,16 +72,16 @@ fn test_a_colour_carries_an_alpha_byte() {
 // `save_png` — @GFX-005).  `blend_pixel` is the door that does what a caller
 // reaching for alpha usually meant.
 fn test_solid_primitives_store_alpha_rather_than_applying_it() {
-  half_white = graphics::rgba(255, 255, 255, 128);
-  black = graphics::rgb(0, 0, 0);
-  cv = graphics::canvas(4, 2, black);
+  half_white = canvas::rgba(255, 255, 255, 128);
+  black = canvas::rgb(0, 0, 0);
+  cv = canvas::canvas(4, 2, black);
 
   cv.set_pixel(0, 0, half_white);
   assert(cv.get_pixel(0, 0) == half_white, "set_pixel wrote the argument verbatim");
-  assert(graphics::color_a(cv.get_pixel(0, 0)) == 128, "alpha and all — the black underneath is gone");
+  assert(canvas::color_a(cv.get_pixel(0, 0)) == 128, "alpha and all — the black underneath is gone");
 
   cv.blend_pixel(1, 0, half_white);
-  assert(cv.get_pixel(1, 0) == graphics::rgba(128, 128, 128, 255),
+  assert(cv.get_pixel(1, 0) == canvas::rgba(128, 128, 128, 255),
          "blend_pixel composited: half of white over black is mid grey, and opaque");
 
   // Every span and shape primitive takes the set_pixel route.
@@ -100,9 +100,9 @@ fn test_solid_primitives_store_alpha_rather_than_applying_it() {
 // image: it silently declines an out-of-range coordinate, so a wrong index is
 // not a crash and not a message, it is simply a drawing that is missing something.
 fn test_zero_from_get_pixel_is_a_colour_not_a_bound() {
-  assert(graphics::rgba(0, 0, 0, 0) == 0, "transparent black IS the integer 0");
+  assert(canvas::rgba(0, 0, 0, 0) == 0, "transparent black IS the integer 0");
 
-  cv = graphics::canvas(4, 4, graphics::rgb(0, 0, 0));   // OPAQUE black
+  cv = canvas::canvas(4, 4, canvas::rgb(0, 0, 0));   // OPAQUE black
   cv.set_pixel(0, 0, 0);                                  // one transparent-black pixel
   by_colour = 0;
   by_bounds = 0;
@@ -115,7 +115,7 @@ fn test_zero_from_get_pixel_is_a_colour_not_a_bound() {
   assert(by_colour == 2, "but two answer 0 — the transparent pixel reads as 'outside'");
 
   // And a write off the canvas is declined in silence.
-  cv.set_pixel(9, 9, graphics::rgb(255, 0, 0));
+  cv.set_pixel(9, 9, canvas::rgb(255, 0, 0));
   assert(cv.data.len() == 16, "no growth, no error — the pixel simply never lands");
 }
 
@@ -129,8 +129,8 @@ fn test_zero_from_get_pixel_is_a_colour_not_a_bound() {
 // `draw_rect` is built from four of these spans, and its `(x, y, w, h)` covers
 // exactly `x .. x + w - 1` by `y .. y + h - 1`.
 fn test_spans_are_half_open_and_never_normalised() {
-  cv = graphics::canvas(8, 4, 0);
-  mark = graphics::rgb(0, 255, 0);
+  cv = canvas::canvas(8, 4, 0);
+  mark = canvas::rgb(0, 255, 0);
   cv.hline(1, 6, 0, mark);
   assert(cv.get_pixel(0, 0) == 0, "before the span");
   assert(cv.get_pixel(1, 0) == mark, "x0 is included");
@@ -142,14 +142,14 @@ fn test_spans_are_half_open_and_never_normalised() {
   assert(cv.get_pixel(2, 3) == 0, "exclusive on this axis too");
 
   // A reversed span is silence, not a correction.
-  rev = graphics::canvas(8, 4, 0);
+  rev = canvas::canvas(8, 4, 0);
   rev.hline(6, 1, 0, mark);
   drawn = 0;
   for rx in 0..8 { if rev.get_pixel(rx, 0) != 0 { drawn += 1; } }
   assert(drawn == 0, "hline(6, 1, ...) draws nothing — no error, no pixels");
 
   // draw_rect composes four spans, and reads the way its name suggests.
-  box = graphics::canvas(8, 8, 0);
+  box = canvas::canvas(8, 8, 0);
   box.draw_rect(1, 1, 5, 4, mark);
   assert(box.get_pixel(1, 1) == mark && box.get_pixel(5, 1) == mark, "top edge spans 5 columns");
   assert(box.get_pixel(1, 4) == mark && box.get_pixel(5, 4) == mark, "bottom edge is 4 rows down");
@@ -167,17 +167,17 @@ fn test_spans_are_half_open_and_never_normalised() {
 // The same rule is why `canvas(w, h, 0)` saves as a fully TRANSPARENT image
 // rather than the black its zero suggests.
 fn test_save_png_reads_its_colour_type_off_the_pixels() {
-  opaque = graphics::canvas(2, 2, graphics::rgb(255, 0, 0));
+  opaque = canvas::canvas(2, 2, canvas::rgb(255, 0, 0));
   assert(opaque.save_png("_tmp_gfx_opaque.png"), "saved the opaque canvas");
   assert(png_colour_type("_tmp_gfx_opaque.png") == 2, "all opaque -> a 3-channel RGB file");
 
-  tainted = graphics::canvas(2, 2, graphics::rgb(255, 0, 0));
+  tainted = canvas::canvas(2, 2, canvas::rgb(255, 0, 0));
   tainted.set_pixel(0, 0, 0xFF0000);
   assert(tainted.save_png("_tmp_gfx_tainted.png"), "saved the canvas with one literal-coloured pixel");
   assert(png_colour_type("_tmp_gfx_tainted.png") == 6,
          "ONE alpha-0 pixel turns the whole file RGBA, and that pixel invisible");
 
-  zero = graphics::canvas(2, 2, 0);
+  zero = canvas::canvas(2, 2, 0);
   assert(zero.save_png("_tmp_gfx_zero.png"), "saved the zero-filled canvas");
   assert(png_colour_type("_tmp_gfx_zero.png") == 6, "canvas(w, h, 0) is transparent, not black");
 }

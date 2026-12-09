@@ -15,7 +15,7 @@ description = "Text that always draws — a built-in face, a glyph atlas, measur
 categories  = ["text", "graphics"]
 
 [dependencies]
-graphics = ">=0.15.0"
+canvas = ">=0.1.0"
 
 [library]
 entry = "src/text2d.loft"

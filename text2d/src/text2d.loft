@@ -3,7 +3,7 @@
 //
 // text2d — text that always draws.
 //
-// ⚠ WHY A BUILT-IN FACE EXISTS AT ALL.  `graphics`' `draw_text` needs three things
+// ⚠ WHY A BUILT-IN FACE EXISTS AT ALL.  `canvas`' `draw_text` needs three things
 // at once: a GL context, the native rasteriser, and a font FILE.  Under `loft
 // test` the rasteriser answers *"native function not loaded"*, so a repo that
 // tests its UI headlessly answers by having no text — and two shipped surfaces in
@@ -14,7 +14,7 @@
 // This is a FALLBACK, and the word is load-bearing: its job is that text is never
 // invisible, not that it is beautiful.  A real typeface arrives through the asset
 // pack (@PLN146 F5/F6).
-use graphics::*;
+use canvas::*;
 pub use face::*;
 
 // Where the glyph for `code` starts in `face_rows`, or -1 if there is none.
@@ -37,7 +37,7 @@ fn glyph_at(code: integer) -> integer {
 // Blit one codepoint's glyph with its top-left at (x, y).  Shared by the direct
 // blitter and by the atlas, so the bit-walk has ONE home and the two can never
 // disagree about what a glyph looks like.
-pub fn blit_glyph(cv: graphics::Canvas, code: integer, x: integer, y: integer,
+pub fn blit_glyph(cv: canvas::Canvas, code: integer, x: integer, y: integer,
                   colour: u32, scale: integer) {
   at = glyph_at(code);
   if at < 0 { return; }
@@ -74,7 +74,7 @@ pub fn text_width(s: text, scale: integer) -> integer {
 // Height of one line at `scale`.
 pub fn line_height(scale: integer) -> integer { face::GLYPH_H * drawn_scale(scale) }
 
-// ⚠ NAMED `write_text`, NOT `draw_text`.  `graphics` already has `draw_text` as a
+// ⚠ NAMED `write_text`, NOT `draw_text`.  `canvas` already has `draw_text` as a
 // METHOD on `Canvas`, and a name has one body per receiver type: a free
 // `draw_text(cv: Canvas, …)` here would be refused as a redefinition of it.
 //
@@ -87,7 +87,7 @@ pub fn line_height(scale: integer) -> integer { face::GLYPH_H * drawn_scale(scal
 // strict-index lint exists for.  A character with no glyph draws a blank of the
 // same width rather than being skipped, so a string never changes length because
 // one character was missing.
-pub fn write_text(cv: graphics::Canvas, s: text, x: integer, y: integer,
+pub fn write_text(cv: canvas::Canvas, s: text, x: integer, y: integer,
                  colour: u32, scale: integer) -> integer {
   sc = drawn_scale(scale);
   pen = x;
@@ -100,7 +100,7 @@ pub fn write_text(cv: graphics::Canvas, s: text, x: integer, y: integer,
 
 // Draw `s` centred in the box (bx, by, bw, bh).  The commonest thing a HUD wants,
 // and the commonest place an off-by-one lands.
-pub fn write_centred(cv: graphics::Canvas, s: text, bx: integer, by: integer,
+pub fn write_centred(cv: canvas::Canvas, s: text, bx: integer, by: integer,
                     bw: integer, bh: integer, colour: u32, scale: integer) -> integer {
   w = text_width(s, scale);
   h = line_height(scale);
@@ -118,7 +118,7 @@ pub fn write_centred(cv: graphics::Canvas, s: text, bx: integer, by: integer,
 // A glyph atlas: a canvas of glyph cells, the codepoint each cell holds, the scale they
 // were drawn at, and how many times the sheet itself changed (`a_writes`).
 pub struct Atlas {
-  a_cv: graphics::Canvas,
+  a_cv: canvas::Canvas,
   a_codes: vector<integer>,   // codepoint held in each cell, in cell order
   a_scale: integer,
   a_cols: integer,
@@ -147,7 +147,7 @@ pub fn atlas_new(scale: integer, capacity: integer) -> Atlas {
   rows = (cap + cols - 1) / cols ?? 1;
   if rows < 1 { rows = 1; }
   Atlas {
-    a_cv: graphics::canvas(cols * face::GLYPH_W * sc, rows * face::GLYPH_H * sc, 0),
+    a_cv: canvas::canvas(cols * face::GLYPH_W * sc, rows * face::GLYPH_H * sc, 0),
     a_codes: [], a_scale: sc, a_cols: cols, a_next: 0, a_writes: 0,
   }
 }
@@ -197,7 +197,7 @@ pub fn layout(self: Atlas, s: text, x: integer, y: integer) -> vector<Quad> {
 }
 
 // Blit laid-out quads from the sheet onto a canvas.
-pub fn draw_quads(cv: graphics::Canvas, atlas: const Atlas, quads: const vector<Quad>,
+pub fn draw_quads(cv: canvas::Canvas, atlas: const Atlas, quads: const vector<Quad>,
                   colour: u32) {
   gw = face::GLYPH_W * atlas.a_scale;
   gh = face::GLYPH_H * atlas.a_scale;

@@ -7,7 +7,7 @@
 // beside this file, because a relative font path resolves against the program's own directory.
 #cwd
 
-use graphics::*;
+use canvas::*;
 
 fn main() {
   f = load_font("LiberationSansNarrow-Bold.ttf") ?? return;

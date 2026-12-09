@@ -3,12 +3,12 @@
 // USE_TYPO_METRICS: 1491 / -431 / 269 against hhea's 1916 / -434 / 0, 2048 to the em), widths
 // from `hmtx` plus the `kern` table.  The values were measured through fontdue, so a reader that
 // takes hhea, skips kerning or rounds an advance answers a different number here.
-use graphics::*;
+use canvas::*;
 
 fn near(a: float, b: float) -> boolean { (a - b) < 0.0001 && (b - a) < 0.0001 }
 
 fn test_the_fixture_font_measures_as_fontdue_did() {
-  loaded = graphics::load_font("../examples/LiberationSansNarrow-Bold.ttf");
+  loaded = canvas::load_font("../examples/LiberationSansNarrow-Bold.ttf");
   assert(loaded != null, "the bundled fixture font must load");
   f = loaded ?? return;
   assert(f.units_per_em == 2048, "units per em ({f.units_per_em})");
@@ -26,7 +26,7 @@ fn test_the_fixture_font_measures_as_fontdue_did() {
 }
 
 fn test_a_missing_or_foreign_file_is_no_font() {
-  assert(graphics::load_font("../examples/no-such-font.ttf") == null, "a missing file is null");
-  assert(graphics::load_font("../examples/LiberationSansNarrow-Bold.LICENSE.txt") == null,
+  assert(canvas::load_font("../examples/no-such-font.ttf") == null, "a missing file is null");
+  assert(canvas::load_font("../examples/LiberationSansNarrow-Bold.LICENSE.txt") == null,
          "a file that is not a TrueType font is null");
 }

@@ -3,12 +3,12 @@
 //
 // raster — Pillow's polygon and thick-line rasteriser, reproduced exactly (@FR-Raster-Pillow).
 //
-// ── ⚠ WHY THIS IS NOT `graphics::fill_polygon` ──────────────────────
+// ── ⚠ WHY THIS IS NOT `canvas::fill_polygon` ──────────────────────
 //
-// `graphics` already fills polygons, and this deliberately does not call it.
+// `canvas` already fills polygons, and this deliberately does not call it.
 // The two answer different questions:
 //
-//   * `graphics::fill_polygon` agrees with `graphics::fill_triangle`, pixel for
+//   * `canvas::fill_polygon` agrees with `canvas::fill_triangle`, pixel for
 //     pixel, on every triangle — a gated, published contract.  It interpolates
 //     each crossing in INTEGER arithmetic and fills an inclusive span between a
 //     pair of them.
@@ -16,7 +16,7 @@
 //     which is what `ImageDraw.polygon` does.
 //
 // They are different rules and they disagree constantly: on 400 random polygons
-// the two agree on **4**, and on `graphics`' own reference triangle they differ
+// the two agree on **4**, and on `canvas`' own reference triangle they differ
 // by 35 pixels.  A `.draw` scene is specified by what `draw.py` renders, and
 // `draw.py`'s filler *is* Pillow — so a renderer that wants to be diffed against
 // the corpus has to sign Pillow's rule, not a better one.
@@ -31,7 +31,7 @@
 // on both backends.
 //
 // Ported from Pillow 10.2.0, `src/libImaging/Draw.c` + `src/_imaging.c`.
-use graphics::*;
+use canvas::*;
 
 /// A point in canvas pixels, before Pillow truncates it to a whole pixel.
 ///
@@ -109,7 +109,7 @@ fn edge_x(exe: const Edge, exy: integer) -> single {
 /// It STORES the ink rather than compositing it — `ImageDraw` on an RGBA image
 /// replaces the pixel, alpha included, which is why a half-transparent mark does
 /// not show what was under it.
-fn pil_hline(cv: graphics::Canvas, hx0: integer, hy: integer, hx1: integer, ink: u32) {
+fn pil_hline(cv: canvas::Canvas, hx0: integer, hy: integer, hx1: integer, ink: u32) {
   if hy < 0 || hy >= cv.height { return }
   lo = hx0;
   hi = hx1;
@@ -143,7 +143,7 @@ fn pil_hline(cv: graphics::Canvas, hx0: integer, hy: integer, hx1: integer, ink:
 /// do is put the two side by side.  Splitting it would make the correspondence
 /// unverifiable and would buy nothing — there is no second caller and no variation
 /// to factor out.
-fn polygon_generic(cv: graphics::Canvas, edges: const vector<Edge>, ink: u32) {
+fn polygon_generic(cv: canvas::Canvas, edges: const vector<Edge>, ink: u32) {
   if len(edges) <= 0 { return }
   table: vector<Edge> = [];
   ymin = cv.height - 1;
@@ -237,7 +237,7 @@ fn polygon_generic(cv: graphics::Canvas, edges: const vector<Edge>, ink: u32) {
 /// The outline closes itself only when the last point is not already the first —
 /// a circle handed in with its start repeated gets no extra edge, which is how
 /// `draw.py` passes one.
-pub fn fill_poly(cv: graphics::Canvas, pts: const vector<Pt>, ink: u32) {
+pub fn fill_poly(cv: canvas::Canvas, pts: const vector<Pt>, ink: u32) {
   count = len(pts);
   if count <= 0 { return }
   xs: vector<integer> = [];
@@ -291,7 +291,7 @@ pub fn fill_poly(cv: graphics::Canvas, pts: const vector<Pt>, ink: u32) {
 /// `ROUND_DOWN` the other) so an even width still lands on whole pixels.  A
 /// polyline is therefore a series of independent quads with no joins, and the
 /// overlap at a bend is what rounds the corner.
-pub fn wide_line(cv: graphics::Canvas, wx0: float, wy0: float, wx1: float, wy1: float,
+pub fn wide_line(cv: canvas::Canvas, wx0: float, wy0: float, wx1: float, wy1: float,
                  ink: u32, wwidth: integer) {
   x0 = wx0 as integer;
   y0 = wy0 as integer;
@@ -327,7 +327,7 @@ pub fn wide_line(cv: graphics::Canvas, wx0: float, wy0: float, wx1: float, wy1: 
 /// `draw_lines` puts that missing pixel back after the last segment, which is
 /// why this is a polyline call rather than a segment one: split it into
 /// segments and each one grows a pixel Pillow never drew.
-pub fn thin_line(cv: graphics::Canvas, pts: const vector<Pt>, ink: u32) {
+pub fn thin_line(cv: canvas::Canvas, pts: const vector<Pt>, ink: u32) {
   n = len(pts);
   if n < 2 { return }
   lx = 0;
@@ -343,7 +343,7 @@ pub fn thin_line(cv: graphics::Canvas, pts: const vector<Pt>, ink: u32) {
 }
 
 /// The Bresenham walk itself, end-exclusive.
-fn bresenham(cv: graphics::Canvas, bx0: integer, by0: integer, bx1: integer, by1: integer,
+fn bresenham(cv: canvas::Canvas, bx0: integer, by0: integer, bx1: integer, by1: integer,
              ink: u32) {
   x = bx0;
   y = by0;

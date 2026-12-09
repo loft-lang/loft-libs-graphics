@@ -1,0 +1,19 @@
+[package]
+name = "canvas"
+version = "0.1.0"
+loft = ">=2026.12.20261207"
+repository = "loft-libs-graphics"
+description = "A 2D pixel canvas for loft: lines, shapes, polygons, resampling, PNG files and TrueType text, with no window or GPU"
+categories  = ["graphics"]
+
+# ⚠ FIRST release, so both floors are this release itself.  Its names were graphics' until
+# graphics 0.16.0, which passes every one of them on.
+api_compatible_with  = "0.1.0"
+data_compatible_with = "0.1.0"
+width32 = true   # its tests pass in a 32-bit program (loft --width 32); the library CI runs them there
+
+[dependencies]
+imaging = ">=0.6.0"
+
+[library]
+entry = "src/canvas.loft"
