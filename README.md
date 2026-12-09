@@ -34,7 +34,7 @@ backend (`graphics/README.md` § Other backends).
 |---|---|---|
 | **Drawing on a GPU** | | |
 | [`gpu`](gpu/) | 0.6.0 | Drawing on a GPU through pipelines, passes and uniform blocks, with no graphics stack named: a backend library beneath it draws |
-| [`gpu_gl`](gpu_gl/) | 0.3.8 | The OpenGL backend of gpu: OpenGL 3.3 on Linux and macOS, OpenGL ES 3 on Android, WebGL2 in a page |
+| [`gpu_gl`](gpu_gl/) | 0.3.9 | The OpenGL backend of gpu: OpenGL 3.3 on Linux and macOS, OpenGL ES 3 on Android, WebGL2 in a page |
 | [`gpu_vulkan`](gpu_vulkan/) | 0.2.6 | The Vulkan backend of gpu: Vulkan 1.3 on Linux, in an X11 window |
 | [`gpu_metal`](gpu_metal/) | 0.2.5 | The Metal backend of gpu: a Mac's GPU through Metal, in a window of its own |
 | [`gpu_record`](gpu_record/) | 0.3.3 | A GPU backend that draws nothing and writes down every call it receives: for testing a program's drawing on a machine with no display |
@@ -42,7 +42,7 @@ backend (`graphics/README.md` § Other backends).
 | **Built on `gpu`** | | |
 | [`gpu_paint`](gpu_paint/) | 0.2.4 | Rectangles, images and sprites at pixel positions, drawn through gpu: a painter and sprite sheets for any backend |
 | [`scene3d`](scene3d/) | 0.9.0 | A 3D scene a game's view gives once — tiles of faces, the cells' light, actors — drawn through gpu |
-| [`graphics`](graphics/) | 0.16.0 | A 2D canvas, windows, drawing on the GPU and text for loft (meshes and glTF are mesh3d and glb) |
+| [`graphics`](graphics/) | 0.16.1 | A 2D canvas, windows, drawing on the GPU and text for loft (meshes and glTF are mesh3d and glb) |
 | [`stage`](stage/) | 0.23.0 | A retained 2-D scene for loft: a node tree you mutate, with transforms, clipping, batching, pointer routing and widget states |
 | **Pixels, images and text** | | |
 | [`imaging`](imaging/) | 0.6.1 | PNG load/save and pixel manipulation for loft: one C source on every target, no Rust crate |

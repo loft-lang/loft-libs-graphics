@@ -47,8 +47,8 @@ layout(std140) uniform Block { vec4 color; float z; };   // the program's [F4, F
 void main() { gl_Position = vec4(pos.xy, z, 1.0); }
 ```
 
-In a browser page a `DEPTH_WRITE` pipeline is not built (`dev.pipeline` answers null): the page
-gives this library no way to change what a depth is compared by.
+In a browser page a pipeline with a `bias` is not built (`dev.pipeline` answers null): the
+page's bridge to WebGL2 passes no `polygonOffset`.  A `DEPTH_WRITE` pipeline is, since 0.3.9.
 
 When a pipeline is built the compiled program's block is compared with the program's
 declaration: its size in whole vectors, and where each field starts.  A source that lays the
@@ -115,7 +115,7 @@ own tests draw through it since graphics 0.14.
 |---|---|
 | macOS (OpenGL 4.1 through AppKit) | The tests pass on the interpreter, the C backend, a shipped program and the Rust backend |
 | macOS, a GitHub runner (Apple Software Renderer) | The tests pass on the interpreter and the C backend, in the library CI (`.macos_window`) |
-| A browser page (WebGL2, headless Chrome) | The tests pass in both writers' pages |
+| A browser page (WebGL2, headless Chrome) | graphics' page check passes (`graphics/browser/check.sh`, the repository's `browser` workflow) |
 | Linux (X11 and GLX, under Xvfb: llvmpipe) | The tests pass on the interpreter and the C backend |
 | Android (OpenGL ES 3) | Not run |
 

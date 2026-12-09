@@ -1,0 +1,69 @@
+# graphics in a browser page (`graphics/browser/check.sh`): the page built with `loft --html`,
+# loaded in headless Chrome, every drawing check and the input it is sent read back.
+#
+# This repository's own job, beside the generated `library-ci.yml`: the unified gate builds a
+# package for wasm but loads no page.  It cannot pass for nothing: the page prints PASS or FAIL
+# per check and `BROWSER DONE` last, and the run fails on a FAIL, on a missing `BROWSER DONE`
+# and on any console error the check does not name.
+name: browser
+on:
+  push:
+    branches: [main]
+    paths: ['graphics/**', 'gpu/**', 'gpu_gl/**', 'gpu_paint/**', 'canvas/**', '.github/workflows/browser.yml']
+  pull_request:
+    paths: ['graphics/**', 'gpu/**', 'gpu_gl/**', 'gpu_paint/**', 'canvas/**', '.github/workflows/browser.yml']
+permissions:
+  contents: read
+jobs:
+  page:
+    name: graphics in headless Chrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the library
+        uses: actions/checkout@v4
+
+      # binaryen: `loft --html` runs wasm-opt for asyncify; clang, lld and a WASI libc build the
+      # program's C and the shims for wasm.
+      - name: Install mold (loft's pinned linker) and the wasm toolchain
+        run: |
+          timeout 300 sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -y
+          timeout 600 sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y \
+            mold binaryen clang lld wasi-libc libclang-rt-dev-wasm32
+
+      - name: Checkout loft
+        uses: actions/checkout@v4
+        with:
+          repository: loft-lang/loft
+          path: loft-src
+          # The release tags, so the loft built here answers `<last release>.<yyyymmdd>` and a
+          # library floored on a day passes.
+          fetch-tags: true
+
+      - name: Resolve the loft commit (for the cache key)
+        id: loftsha
+        run: echo "sha=$(git -C loft-src rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache cargo + loft build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            loft-src/target
+          key: library-ci-loft-${{ steps.loftsha.outputs.sha }}-${{ hashFiles('loft-src/Cargo.lock') }}
+          restore-keys: |
+            library-ci-loft-${{ steps.loftsha.outputs.sha }}-
+
+      - name: Build loft
+        working-directory: loft-src
+        run: |
+          cargo build --release --lib --bin loft --bin loft-components
+          target/release/loft-components
+          echo "$PWD/target/release" >> "$GITHUB_PATH"
+
+      # The runner image ships Google Chrome and node; the harness is loft's own.
+      - name: The page in headless Chrome
+        env:
+          LOFT_SRC: ${{ github.workspace }}/loft-src
+        run: graphics/browser/check.sh
