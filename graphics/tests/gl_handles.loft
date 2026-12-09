@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
 // A program that draws its own textured quad with a painter's shader (crawler's view) reads the
-// painter's textured shader and unit quad, and reads a sprite sheet's texture: those fields are
+// painter's textured shader and unit quad, and reads a sprite sheet's texture (`gpu_paint`'s, a
+// `gpu::Texture`): those fields are
 // `pub`.  Building a painter needs a window, so the check is that this file COMPILES — outside the
 // file that declares it, a field without `pub` is refused.
 use graphics::*;
 
-fn quad_draw(w: Window, p: Painter, s: const Sprites) {
-  p.quad.draw(w, p.tex, s.texture);
+fn quad_draw(w: Window, p: Painter, t: const Texture) {
+  p.quad.draw(w, p.tex, t);
 }
 
 fn sheet_texture(s: const Sprites) -> integer {

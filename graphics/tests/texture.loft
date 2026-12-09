@@ -296,9 +296,9 @@ fn test_the_window_is_the_target_again_on_a_pass() {
   {
     depth = w.depth_texture(16, 16);
     only_depth = w.depth_framebuffer(depth);
-    { p = w.pass_into(only_depth, RED); }
+    { cleared = w.pass_into(only_depth, RED); }
   }
-  { p = w.pass(GREEN); }
+  { window = w.pass(GREEN); }
   c = w.capture();
   assert(at(c, 32, 24) == GREEN, "the window is drawn into again: {at(c, 32, 24):x}");
 }

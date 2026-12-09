@@ -39,6 +39,9 @@ use imaging;
 use gpu;
 use gpu_gl;
 use gpu_host;
+use gpu_paint;
+// A sprite sheet is `gpu_paint`'s (`sprites` below).
+pub use gpu_paint::Sprites;
 use shader_rewrite::*;
 use on_gpu::*;
 
@@ -1018,6 +1021,16 @@ pub struct Window {
   // of target it was needed in.
   wipe_quad: vector<gpu::Buffer>,
   wipes: vector<Wipe>,
+  // The 2D kit: a painter of `gpu_paint` for each kind of target it was asked to paint into.
+  kits: vector<Kit>,
+}
+
+// A painter for passes into one kind of target (`gpu::INTO_*`), sized to the last it painted in.
+struct Kit {
+  into: integer,
+  width: integer,
+  height: integer,
+  paint: gpu_paint::Painter,
 }
 
 struct Wipe {
@@ -1075,7 +1088,7 @@ pub fn open_window(width: integer, height: integer, title: text) -> Window? {
     return on_named(named, width, height, title);
   }
   dev = gpu::open(gpu_gl::table(), width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
+  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [] }
 }
 
 // Open a window through the backend whose table is `table` (a backend library's `table()`).
@@ -1083,13 +1096,13 @@ pub fn open_window(width: integer, height: integer, title: text) -> Window? {
 // display.  Null when the table is none or the window does not open.
 pub fn open_window_on(table: i64, width: integer, height: integer, title: text) -> Window? {
   dev = gpu::open(table, width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
+  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [] }
 }
 
 // A window on the backend `named` alone.
 fn on_named(named: text, width: integer, height: integer, title: text) -> Window? {
   dev = gpu_host::open_on(named, width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
+  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [] }
 }
 
 // Open a window on the backend this machine has (Metal on a Mac, OpenGL or Vulkan elsewhere;
@@ -1097,19 +1110,19 @@ fn on_named(named: text, width: integer, height: integer, title: text) -> Window
 // that backend (`shader_of`): a shader given as GLSL alone compiles on OpenGL only.
 pub fn open_window_native(width: integer, height: integer, title: text) -> Window? {
   dev = gpu_host::open(width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
+  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [] }
 }
 
 // Open a borderless window covering the screen; read its size with `width()` and `height()`.
 pub fn open_fullscreen(title: text) -> Window? {
   dev = gpu::open_fullscreen(gpu_gl::table(), title) ?? return null;
-  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
+  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [] }
 }
 
 // `open_fullscreen` on the backend this machine has, as `open_window_native`.
 pub fn open_fullscreen_native(title: text) -> Window? {
   dev = gpu_host::open_fullscreen(title) ?? return null;
-  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
+  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [] }
 }
 
 // What the backend was asked and refused since the window opened, oldest first: a draw with a
@@ -1834,6 +1847,8 @@ pub struct Pass {
   into: integer,
   width: integer,
   height: integer,
+  // Whether `rect`, `image` and `sprite` combine with what the pass holds by their alpha.
+  blend: boolean,
 }
 
 fn OpDrop(self: Pass) {
@@ -1869,7 +1884,7 @@ fn passing(self: Window, target: const gpu::Target?, into: integer, width: integ
   } else {
     self.dev.begin(target, load, colour);
   }
-  Pass { win: self, into: into, width: width, height: height }
+  Pass { win: self, into: into, width: width, height: height, blend: true }
 }
 
 // Draw every vertex of `mesh` with `m`.
@@ -1921,6 +1936,76 @@ pub fn no_scissor(self: Pass) {
 // The viewport is the whole target after it.
 pub fn clear(self: Pass, colour: u32) {
   wipe_into(self.win, self.into, self.width, self.height, colour);
+}
+
+// --- Painting on a pass: rectangles, images and sprites at pixel positions ---
+//
+//   { hud = w.pass_keep(); hud.rect(10.0, 10.0, 200.0, 24.0, 0x80000000); hud.image(icon, 12.0, 12.0, 20.0, 20.0); }
+//
+// Positions are pixels of the pass's target, the origin top left and y down.  Painting is drawn
+// in call order over whatever the pass holds: it is not tested against depth, so a later
+// rectangle covers an earlier one and a HUD is never hidden behind a 3-D scene.  It is
+// `gpu_paint`'s painter, one for each kind of target, kept by the window.
+
+// Whether painting combines with what the pass holds by its alpha (how a pass starts) or
+// replaces it, alpha and all — for a picture painted into a texture to be shown later.
+pub fn blending(self: Pass, on: boolean) {
+  self.blend = on;
+}
+
+// A filled rectangle at (x, y) of `wide` x `high` pixels in `colour` (0xAARRGGBB).
+pub fn rect(self: Pass, x: float, y: float, wide: float, high: float, colour: u32) {
+  at = kit_of(self.win, self.into, self.width, self.height);
+  k = &self.win.kits[at];
+  if k == null { return; }
+  k.paint.blend = self.blend;
+  k.paint.rect(self.win.dev, x, y, wide, high, color_r(colour) as float / 255.0, color_g(colour) as float / 255.0, color_b(colour) as float / 255.0, ((colour >> 24) & 255) as float / 255.0);
+}
+
+// A texture stretched over (x, y) of `wide` x `high` pixels; fully transparent texels are not
+// drawn.
+pub fn image(self: Pass, t: const Texture, x: float, y: float, wide: float, high: float) {
+  at = kit_of(self.win, self.into, self.width, self.height);
+  k = &self.win.kits[at];
+  if k == null { return; }
+  k.paint.blend = self.blend;
+  k.paint.image(self.win.dev, t.t, x, y, wide, high);
+}
+
+// Sprite `index` of `sheet` over (x, y) of `wide` x `high` pixels.
+pub fn sprite(self: Pass, sheet: const Sprites, x: float, y: float, wide: float, high: float, index: integer) {
+  at = kit_of(self.win, self.into, self.width, self.height);
+  k = &self.win.kits[at];
+  if k == null { return; }
+  k.paint.blend = self.blend;
+  k.paint.sprite(self.win.dev, sheet, x, y, wide, high, index);
+}
+
+// Sprite `index` of `sheet` placed in a 3-D scene through `mvp`, which maps the unit quad onto
+// the target (16 floats, column-major): tested against the depth drawn so far and written to it.
+// The sheet draws so into the window only.
+pub fn sprite_at(self: Pass, sheet: Sprites, mvp: const vector<float>, index: integer) {
+  sheet.draw(self.win.dev, mvp, index);
+}
+
+// The window's painter for targets of kind `into`, sized `width` x `height`: its place in
+// `kits`, made the first time; -1 when the backend has no shader for it.
+fn kit_of(w: Window, into: integer, width: integer, height: integer) -> integer {
+  found = -1;
+  for k in w.kits { if k.into == into { found = k#index; } }
+  if found < 0 {
+    made = gpu_paint::painter(w.dev, into) ?? return -1;
+    found = len(w.kits);
+    w.kits += [Kit { into: into, width: 0, height: 0, paint: made }];
+  }
+  k = &w.kits[found];
+  if k == null { return -1; }
+  if k.width != width || k.height != height {
+    k.paint.resize(width, height);
+    k.width = width;
+    k.height = height;
+  }
+  found
 }
 
 // Show the frame drawn: no pass may be open.
@@ -2123,59 +2208,32 @@ pub fn image(self: Painter, w: Window, t: const Texture, x: float, y: float, wid
 pub fn sprite(
   self: Painter,
   w: Window,
-  sheet: Sprites,
+  sheet: const Sprites,
   x: float,
   y: float,
   wide: float,
   high: float,
   index: integer
 ) {
-  sheet.draw_cell(w, build_mvp_2d(self.proj, x, y, wide, high), index, true);
+  // drawn by the pass painting's painter, sized as this painter is told
+  w.ready();
+  at = kit_of(w, w.into, w.into_w, w.into_h);
+  k = &w.kits[at];
+  if k == null { return; }
+  k.paint.blend = w.kept.blending;
+  k.paint.resize(((2.0 / self.proj[0]) ?? 0.0) as integer, ((-2.0 / self.proj[5]) ?? 0.0) as integer);
+  k.width = -1;
+  k.paint.sprite(w.dev, sheet, x, y, wide, high, index);
 }
 
-// A canvas atlas on the GPU, cut into a grid of `cols` x `rows` sprites; sprite 0 is the top left,
-// counting along the rows.
-pub struct Sprites {
-  pub texture: Texture,
-  shader: Shader,
-  quad: GpuMesh,
-  pub const cols: integer,
-  pub const rows: integer,
-}
+// `Sprites` (`pub use` at the top): a picture on the GPU cut into a grid of `cols` x `rows`
+// sprites, `gpu_paint`'s sheet under this library's name.  Sprite 0 is the top left, counting
+// along the rows; `texture` is the picture, `sheet.texture.nearest(true)` for pixel art.
 
-// Upload `atlas` as a sprite sheet of `cols` x `rows` cells.  Null when its shader does not
-// compile.
+// Upload `atlas` as a sprite sheet of `cols` x `rows` cells, sampled between its pixels.  Null
+// when the backend has no shader for it.
 pub fn sprites(self: Window, atlas: const Canvas, cols: integer, rows: integer) -> Sprites? {
-  sh = self.shader_of(SPRITE_VERT, SPRITE_FRAG, [gpu::source("spirv", SPRITE_VERT_SPV, SPRITE_FRAG_SPV)]) ?? return null;
-  Sprites {
-    texture: self.texture_from(atlas),
-    shader: sh,
-    quad: self.upload(unit_quad(), 3),
-    cols: cols,
-    rows: rows,
-  }
-}
-
-// Draw sprite `index` through `mvp`, which maps the unit quad onto the target (16 floats,
-// column-major).
-pub fn draw(self: Sprites, w: Window, mvp: const vector<float>, index: integer) {
-  self.draw_cell(w, mvp, index, false);
-}
-
-// `draw`, or with `over` the 2-D draw `Painter.sprite` makes: in call order, whatever the depth.
-fn draw_cell(self: Sprites, w: Window, mvp: const vector<float>, index: integer, over: boolean) {
-  if self.cols <= 0 || self.rows <= 0 { return; }
-  // the divisors are positive (checked above), so no `??` default is ever taken
-  col = (index % self.cols) ?? 0;
-  row = (index / self.cols) ?? 0;
-  cols = self.cols as float;
-  rows = self.rows as float;
-  self.shader.set_float("uU0", (col as float / cols) ?? 0.0);
-  self.shader.set_float("uV0", (row as float / rows) ?? 0.0);
-  self.shader.set_float("uU1", ((col + 1) as float / cols) ?? 0.0);
-  self.shader.set_float("uV1", ((row + 1) as float / rows) ?? 0.0);
-  self.shader.set_mat4("uMVP", mvp);
-  drawn(self.quad, w, self.shader, DRAW_TRIANGLES, over, false, null, 0, 0, self.texture, null);
+  gpu_paint::sprites(self.dev, atlas.data, atlas.width, atlas.height, cols, rows, gpu::INTO_WINDOW)
 }
 
 // A mesh in groups, each re-uploaded on its own: after an edit only the groups whose geometry

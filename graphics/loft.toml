@@ -32,6 +32,7 @@ imaging = ">=0.6.0"
 gpu = ">=0.5.0"
 gpu_gl = ">=0.3.7"
 gpu_host = ">=0.1.2"
+gpu_paint = ">=0.2.3"
 
 # Not part of the library: `desktop/` holds the programs that send a window real key and mouse
 # events to check what it reports.  They are built by `desktop/input.sh` and `input_mac.sh`.

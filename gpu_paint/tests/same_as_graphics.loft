@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
 // A painter and a sprite sheet through `gpu` draw the same pixels as the graphics library's
-// own `Painter` and `Sprites`, byte for byte.  Each test opens a window of each, draws one
+// own `Painter`, and as graphics' pass calls (`w.pass(colour)`, then `rect`, `image`, `sprite`),
+// byte for byte.  Each test opens a window of each, draws one
 // scene both ways and compares the two captures whole; it also asks that the scene shows more
 // than one colour.  Each test runs on every backend here: `gpu_gl`, and `gpu_vulkan` on Linux.
 // graphics and the backends are not dependencies of this package: one is the path it is
@@ -105,6 +106,45 @@ fn placed(sx: float, sy: float, z: float) -> vector<float> {
   [sx, 0.0, 0.0, 0.0, 0.0, sy, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -sx / 2.0, -sy / 2.0, z, 1.0]
 }
 
+// The rectangle scene through graphics' pass calls, which paint at the target's own pixels: the
+// scene without its last, resized rectangle.
+fn rectangles_on_a_pass() -> vector<u32> {
+  out: vector<u32> = [];
+  w = graphics::open_window(64, 48, "pass-rect") ?? return out;
+  {
+    p = w.pass(BLACK);
+    p.blending(false);
+    p.rect(8.0, 4.0, 16.0, 10.0, graphics::rgba(255, 0, 0, 77));
+    p.rect(20.5, 9.25, 30.0, 20.5, BLUE);
+    p.blending(true);
+    p.rect(4.0, 8.0, 40.0, 30.0, graphics::rgba(51, 255, 102, 89));
+  }
+  out += w.capture().data;
+  w.close();
+  out
+}
+
+// The same scene through `gpu_paint`, the resized rectangle drawn or not.
+fn rectangles_through_gpu_paint(table: i64, resized: boolean) -> vector<u32> {
+  out: vector<u32> = [];
+  dev = gpu::open(table, 64, 48, "new-rect") ?? return out;
+  np = gpu_paint::painter(dev, gpu::INTO_WINDOW) ?? return out;
+  dev.begin_window(gpu::CLEAR, BLACK);
+  np.blend = false;
+  np.rect(dev, 8.0, 4.0, 16.0, 10.0, 1.0, 0.0, 0.0, 77.0 / 255.0);
+  np.rect(dev, 20.5, 9.25, 30.0, 20.5, 0.0, 0.0, 1.0, 1.0);
+  np.blend = true;
+  np.rect(dev, 4.0, 8.0, 40.0, 30.0, 0.2, 1.0, 0.4, 89.0 / 255.0);
+  if resized {
+    np.resize(32, 24);
+    np.rect(dev, 24.0, 18.0, 8.0, 6.0, 1.0, 1.0, 0.0, 0.5);
+  }
+  dev.end();
+  assert(len(dev.refusals()) == 0, "nothing refused: {dev.refusals()} [{gpu::backend_name()}]");
+  out += dev.capture();
+  out
+}
+
 fn rectangles_opaque_blended_and_after_a_resize_on(table: i64) {
   wo = graphics::open_window(64, 48, "old-rect");
   if !display() { return; }
@@ -117,30 +157,18 @@ fn rectangles_opaque_blended_and_after_a_resize_on(table: i64) {
 
     w.clear(BLACK);
     blending(w, false);
-    op.rect(w, 8.0, 4.0, 16.0, 10.0, 1.0, 0.0, 0.0, 0.3);
+    op.rect(w, 8.0, 4.0, 16.0, 10.0, 1.0, 0.0, 0.0, 77.0 / 255.0);
     op.rect(w, 20.5, 9.25, 30.0, 20.5, 0.0, 0.0, 1.0, 1.0);
     blending(w, true);
-    op.rect(w, 4.0, 8.0, 40.0, 30.0, 0.2, 1.0, 0.4, 0.35);
+    op.rect(w, 4.0, 8.0, 40.0, 30.0, 0.2, 1.0, 0.4, 89.0 / 255.0);
     op.resize(32, 24);
     op.rect(w, 24.0, 18.0, 8.0, 6.0, 1.0, 1.0, 0.0, 0.5);
     old = w.capture();
     old_px += old.data;
     w.close();
   }
-  dev = gpu::open(table, 64, 48, "new-rect") ?? return assert(false, "no device");
-  np = gpu_paint::painter(dev, gpu::INTO_WINDOW) ?? return assert(false, "the new painter");
-
-  dev.begin_window(gpu::CLEAR, BLACK);
-  np.blend = false;
-  np.rect(dev, 8.0, 4.0, 16.0, 10.0, 1.0, 0.0, 0.0, 0.3);
-  np.rect(dev, 20.5, 9.25, 30.0, 20.5, 0.0, 0.0, 1.0, 1.0);
-  np.blend = true;
-  np.rect(dev, 4.0, 8.0, 40.0, 30.0, 0.2, 1.0, 0.4, 0.35);
-  np.resize(32, 24);
-  np.rect(dev, 24.0, 18.0, 8.0, 6.0, 1.0, 1.0, 0.0, 0.5);
-  dev.end();
-  same(old_px, dev.capture(), "rectangles", 0);
-  assert(len(dev.refusals()) == 0, "nothing refused: {dev.refusals()} [{gpu::backend_name()}]");
+  same(old_px, rectangles_through_gpu_paint(table, true), "rectangles", 0);
+  same(rectangles_on_a_pass(), rectangles_through_gpu_paint(table, false), "rectangles on a pass", 0);
 }
 
 // @GPP-001 — opaque and alpha-blended rectangles through Painter, plus projection resize.
@@ -180,7 +208,23 @@ fn an_image_keeps_its_rows_and_skips_the_transparent_on(table: i64) {
   np.image(dev, nt, 30.0, 2.0, 32.0, 40.0);
   np.image(dev, nl, 2.0, 20.0, 24.0, 24.0);
   dev.end();
-  same(old_px, dev.capture(), "images", 0);
+  new_px = dev.capture();
+  same(old_px, new_px, "images", 0);
+  pass_px: vector<u32> = [];
+  {
+    w = graphics::open_window(64, 48, "pass-image") ?? return assert(false, "a window for the pass");
+    pt = w.texture_from(graphics::Canvas { width: 4, height: 2, data: sheet_pixels() });
+    pt.filter(true);
+    pl = w.texture_from(graphics::Canvas { width: 4, height: 2, data: sheet_pixels() });
+    {
+      p = w.pass(BLUE);
+      p.image(pt, 30.0, 2.0, 32.0, 40.0);
+      p.image(pl, 2.0, 20.0, 24.0, 24.0);
+    }
+    pass_px += w.capture().data;
+    w.close();
+  }
+  same(pass_px, new_px, "images on a pass", 0);
   assert(len(dev.refusals()) == 0, "nothing refused: {dev.refusals()} [{gpu::backend_name()}]");
 }
 
@@ -203,15 +247,19 @@ fn sprites_at_pixel_positions_and_in_a_scene_with_depth_on(table: i64) {
     // overlap only if depth is tested and written.  Then two by the painter, over them, in
     // call order whatever the depth.
     os = w.sprites(graphics::Canvas { width: 4, height: 2, data: px }, 2, 1) ?? return assert(false, "the old sheet");
-    os.texture.filter(true);
+    os.texture.nearest(true);
     // In a page the two libraries draw in the page's one context, and graphics takes the state
     // it finds: say what this scene relies on, which a painter before it turned off.
     w.enable(graphics::GL_DEPTH_TEST);
     w.depth_write(true);
     w.clear(BLACK);
     blending(w, false);
-    os.draw(w, placed(1.2, 1.4, -0.5), 1);
-    os.draw(w, placed(1.9, 0.8, 0.5), 0);
+    // the sheet is `gpu_paint`'s: a sprite in a scene is drawn on a pass
+    {
+      p = w.pass_keep();
+      p.sprite_at(os, placed(1.2, 1.4, -0.5), 1);
+      p.sprite_at(os, placed(1.9, 0.8, 0.5), 0);
+    }
     op.sprite(w, os, 2.0, 30.0, 20.0, 16.0, 0);
     op.sprite(w, os, 12.0, 34.0, 20.0, 12.0, 1);
     assert(w.enabled(graphics::GL_DEPTH_TEST), "the old painter handed depth testing back on [{gpu::backend_name()}]");
@@ -231,7 +279,25 @@ fn sprites_at_pixel_positions_and_in_a_scene_with_depth_on(table: i64) {
   np.sprite(dev, ns, 2.0, 30.0, 20.0, 16.0, 0);
   np.sprite(dev, ns, 12.0, 34.0, 20.0, 12.0, 1);
   dev.end();
-  same(old_px, dev.capture(), "sprites", 11);
+  new_px = dev.capture();
+  same(old_px, new_px, "sprites", 11);
+  pass_px: vector<u32> = [];
+  {
+    w = graphics::open_window(64, 48, "pass-sprites") ?? return assert(false, "a window for the pass");
+    ps = w.sprites(graphics::Canvas { width: 4, height: 2, data: sheet_pixels() }, 2, 1) ?? return assert(false, "the pass's sheet");
+    ps.texture.nearest(true);
+    {
+      p = w.pass(BLACK);
+      p.blending(false);
+      p.sprite_at(ps, placed(1.2, 1.4, -0.5), 1);
+      p.sprite_at(ps, placed(1.9, 0.8, 0.5), 0);
+      p.sprite(ps, 2.0, 30.0, 20.0, 16.0, 0);
+      p.sprite(ps, 12.0, 34.0, 20.0, 12.0, 1);
+    }
+    pass_px += w.capture().data;
+    w.close();
+  }
+  same(pass_px, new_px, "sprites on a pass", 11);
   assert(len(dev.refusals()) == 0, "nothing refused: {dev.refusals()} [{gpu::backend_name()}]");
 }
 
@@ -284,7 +350,28 @@ fn a_painter_draws_into_a_texture_that_another_shows_on(table: i64) {
   dev.begin_window(gpu::CLEAR, BLACK);
   outer.image(dev, nc, 8.0, 6.0, 48.0, 36.0);
   dev.end();
-  same(old_px, dev.capture(), "a painted texture shown", 0);
+  new_px = dev.capture();
+  same(old_px, new_px, "a painted texture shown", 0);
+  pass_px: vector<u32> = [];
+  {
+    w = graphics::open_window(64, 48, "pass-into") ?? return assert(false, "a window for the pass");
+    pc = w.texture(32, 24);
+    pc.filter(true);
+    pf = w.framebuffer(pc);
+    {
+      p = w.pass_into(pf, RED);
+      p.blending(false);
+      p.rect(4.0, 3.0, 12.0, 8.0, GREEN);
+    }
+    {
+      p = w.pass(BLACK);
+      p.blending(false);
+      p.image(pc, 8.0, 6.0, 48.0, 36.0);
+    }
+    pass_px += w.capture().data;
+    w.close();
+  }
+  same(pass_px, new_px, "a painted texture shown on a pass", 0);
   assert(len(dev.refusals()) == 0, "nothing refused: {dev.refusals()} [{gpu::backend_name()}]");
 }
 
