@@ -180,6 +180,24 @@ out vec4 frag;
 void main() {{ frag = color; }}
 `;
 
+// WIPE_VERT and WIPE_FRAG for Metal: the far depth goes through `gpu_position`, as every Metal
+// vertex function's position does.
+const WIPE_VERT_MSL: text = `
+struct Block {{ float4 color; }};
+struct In {{ float3 pos [[attribute(0)]]; }};
+struct Out {{ float4 position [[position]]; }};
+vertex Out vertex_main(In in [[stage_in]], constant Block &u [[buffer(0)]]) {{
+    Out o;
+    o.position = gpu_position(float4(in.pos.xy, 1.0, 1.0));
+    return o;
+}}
+`;
+
+const WIPE_FRAG_MSL: text = `
+struct Block {{ float4 color; }};
+fragment float4 fragment_main(constant Block &u [[buffer(0)]]) {{ return u.color; }}
+`;
+
 // SPIR-V of WIPE_VERT (vertex), written by gpu_vulkan/spirv.py: do not edit.
 const WIPE_VERT_SPV: text = `AwIjBwADAQALAAgAHwAAAAAAAAARAAIAAQAAAAsABgABAAAAR0xTTC5zdGQuNDUwAAAAAA4AAwAA
 AAAAAQAAAA8ABwAAAAAABAAAAG1haW4AAAAADQAAABIAAABHAAMACwAAAAIAAABIAAUACwAAAAAA
@@ -350,9 +368,9 @@ fn wipe_into(self: Window, into: integer, width: integer, height: integer, color
   found = -1;
   for wipe in self.wipes { if wipe.into == into { found = wipe#index; } }
   if found < 0 {
-    prog = gpu::Program { vertex: [gpu::F3], instance: [], block: [gpu::F4], textures: 0, sources: [gpu::source("glsl-330", WIPE_VERT, WIPE_FRAG), gpu::source("spirv", WIPE_VERT_SPV, WIPE_FRAG_SPV), gpu::source("record", "", "")] };
+    prog = gpu::Program { vertex: [gpu::F3], instance: [], block: [gpu::F4], textures: 0, sources: [gpu::source("glsl-330", WIPE_VERT, WIPE_FRAG), gpu::source("msl", WIPE_VERT_MSL, WIPE_FRAG_MSL), gpu::source("spirv", WIPE_VERT_SPV, WIPE_FRAG_SPV), gpu::source("record", "", "")] };
     depth = if into == gpu::INTO_COLOUR { gpu::DEPTH_OFF } else { gpu::DEPTH_WRITE };
-    made = self.dev.pipeline(prog, gpu::State { depth: depth, into: into }) ?? return;
+    made = self.dev.pipeline(prog, gpu::State { depth: depth, into: into }) ?? return no_wipe(self);
     found = len(self.wipes);
     self.wipes += [Wipe { into: into, pipe: made }];
   }
@@ -367,6 +385,12 @@ fn wipe_into(self: Window, into: integer, width: integer, height: integer, color
   self.dev.uniforms(u);
   self.dev.vertices(quad);
   self.dev.draw(0, 6);
+}
+
+// The clear's pipeline was refused (the backend says why on stderr): a refusal, not a silent
+// skip.
+fn no_wipe(self: Window) {
+  if len(self.refused) < 64 { self.refused += ["clear: the window's backend refused the clear's shader"]; }
 }
 
 // Clear the whole window to `color` (0xAARRGGBB) and the far depth: a pass of its own, which

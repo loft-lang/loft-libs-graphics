@@ -166,6 +166,21 @@ fn test_scissor_and_viewport() {
   assert(pixel(w, 31, 24) == GREEN && pixel(w, 32, 24) == BLUE, "a scissored clear: {pixel(w, 31, 24):x} {pixel(w, 32, 24):x}");
 }
 
+// The same scissored clear on the backend this machine has (Metal on a Mac): the clear is
+// graphics' one shader of its own, so it carries a source for every backend.
+fn test_a_scissored_clear_on_the_native_window() {
+  wo = open_window_native(64, 48, "b1-native-clear");
+  if !display() { return; }
+  w = wo ?? return assert(false, "no window");
+  {
+    p = w.pass(BLUE);
+    p.scissor(0, 0, 32, 48);
+    p.clear(GREEN);
+  }
+  assert(pixel(w, 31, 24) == GREEN && pixel(w, 32, 24) == BLUE, "a scissored clear: {pixel(w, 31, 24):x} {pixel(w, 32, 24):x}");
+  assert(len(w.refusals()) == 0, "nothing refused: {w.refusals()}");
+}
+
 fn test_cull() {
   wo = open_window(64, 48, "b1-cull");
   if !display() { return; }

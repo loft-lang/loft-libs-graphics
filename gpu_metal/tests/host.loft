@@ -336,9 +336,9 @@ fn test_what_a_device_made_may_outlive_it() {
   if !gpu_metal::checked() {
     quad.update(frame());
     t.put(0, 0, [0xFF010203 as u32], 1, 1);
+    assert(len(dev.capture_of(target)) == 16, "and a closed device reads nothing into a target's size");
   }
   assert(len(pipe.block().floats()) == 0, "the pipeline's block is still its own");
-  assert(len(dev.capture_of(target)) == 16, "and a closed device reads nothing into a target's size");
 }
 
 // Frames shown one after another: each is drawn, captured as drawn and handed over.

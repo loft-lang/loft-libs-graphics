@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jurjen Stellingwerff
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
-// graphics 0.10 in a browser page (@PLN208 G-browser): the scenes the desktop guards check by
+// graphics in a browser page (@PLN208 G-browser, @PLN222 step 22): the scenes the desktop guards check by
 // hand, drawn through the page's WebGL2, each line PASS or FAIL; then frames presented and the
 // input the harness dispatches read back as events.  browser/check.sh builds the page and runs
 // it in headless Chrome.
@@ -36,6 +36,13 @@ const FLAT_F: text = `
 uniform vec4 color;
 out vec4 frag;
 void main() {{ frag = color; }}
+`;
+
+const DEPTH_V: text = `
+#version 330 core
+layout(location = 0) in vec3 pos;
+uniform float z;
+void main() {{ gl_Position = vec4(pos.xy, z, 1.0); }}
 `;
 
 const SHOW_V: text = `
@@ -154,6 +161,37 @@ fn main() {
   { p = w.pass(BLUE); p.draw(quad, shown); }
   c = w.capture();
   report("framebuffer", at(c, 31, 24) == GREEN && at(c, 32, 24) == RED, "{at(c, 31, 24):x} {at(c, 32, 24):x}");
+
+  // a clear inside a pass into the framebuffer: graphics' own shader (a quad), not the pass's begin
+  {
+    p = w.pass_into(target, RED);
+    p.scissor(0, 0, 16, 32);
+    p.clear(GREEN);
+  }
+  { p = w.pass(BLUE); p.draw(quad, shown); }
+  c = w.capture();
+  report("clear in a framebuffer", at(c, 31, 24) == GREEN && at(c, 32, 24) == RED, "{at(c, 31, 24):x} {at(c, 32, 24):x}");
+
+  // a clear writes the far depth without testing it: behind the near red quad only where it ran
+  deep = w.shader(DEPTH_V, FLAT_F) ?? return report("depth shader", false, "does not compile");
+  near = deep.material();
+  near.set_float("z", 0.0);
+  near.set_vec4("color", 1.0, 0.0, 0.0, 1.0);
+  near.depth = Depth::TestWrite;
+  behind = deep.material();
+  behind.set_float("z", 0.5);
+  behind.set_vec4("color", 0.0, 0.0, 1.0, 1.0);
+  behind.depth = Depth::Test;
+  {
+    p = w.pass(BLACK);
+    p.draw(full, near);
+    p.scissor(0, 0, 32, 48);
+    p.clear(GREEN);
+    p.no_scissor();
+    p.draw(full, behind);
+  }
+  c = w.capture();
+  report("a clear resets the depth", at(c, 16, 24) == BLUE && at(c, 48, 24) == RED, "{at(c, 16, 24):x} {at(c, 48, 24):x} {w.refusals()}");
 
   left = w.upload(points([-1.0, -1.0, 0.0, -1.0, 0.0, 1.0, -1.0, 1.0]), 3);
   left.indices(w, [0, 1, 2]);

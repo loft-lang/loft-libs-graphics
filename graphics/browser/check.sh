@@ -2,13 +2,14 @@
 # Copyright (c) 2026 Jurjen Stellingwerff
 # SPDX-License-Identifier: LGPL-3.0-or-later
 #
-# @PLN208: graphics 0.10 in a browser page.  Builds browser/check.loft with --html (the Rust
-# writer's page, or the C writer's with --native-c), serves it, and loads it in headless Chrome
+# @PLN208, @PLN222 step 22: graphics in a browser page.  Builds browser/check.loft with --html
+# (the program's C and the libraries' shims, for wasm), serves it, and loads it in headless Chrome
 # through loft's tools/html_render_check.mjs.  Once the page prints READY FOR INPUT the harness
 # dispatches a left and a right click, a wheel notch and keys as DOM events; the deliberately
 # broken shader's compile log is the one console error allowed; the page prints PASS / FAIL lines
 # and BROWSER DONE.  Exit 0 when every line passed.
-#   LOFT=… LOFT_SRC=<loft checkout> graphics/browser/check.sh [--native-c]
+#   LOFT=… LOFT_SRC=<loft checkout> graphics/browser/check.sh
+# `.github/workflows/browser.yml` runs it on every change to graphics or what it draws through.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 loft=${LOFT:-loft}

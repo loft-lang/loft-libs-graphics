@@ -99,7 +99,9 @@ in it go through [`gpu`](../gpu/README.md), on its OpenGL backend
 ([`gpu_gl`](../gpu_gl/README.md): OpenGL 3.3 on Linux and macOS, OpenGL ES 3 on Android, WebGL2
 in a page).  Which machines open a window, and how each is tested, is that backend's to say.
 Without a window — `--native-wasm`, Windows, a machine with no display — `open_window` answers
-null, and the canvas, fonts and PNG output answer as everywhere.
+null, and the canvas, fonts and PNG output answer as everywhere.  In a page,
+`browser/check.sh` draws every scene the desktop tests check and reads the input back, in
+headless Chrome; the repository's `browser` workflow runs it.
 
 A shader is GLSL 3.30 with its uniforms declared one by one, each on a line of its own:
 `float`, `vec2`, `vec3`, `vec4`, `mat4`, `int`, `sampler2D`, and arrays of `vec3` and `vec4`.
@@ -161,7 +163,9 @@ program names: `gpu_record::table()` runs every call with no display and writes 
 refused.
 
 Painting on a pass and sprite sheets are `gpu_paint`'s, whose shaders carry GLSL, SPIR-V and
-Metal sources, so they draw on every backend `open_window_native` opens.
+Metal sources, so they draw on every backend `open_window_native` opens.  So does `Pass.clear`,
+graphics' one shader of its own (a quad over the target, writing the far depth without a test).
+A backend that refuses it leaves a line in `w.refusals()`.
 
 ## Moving from 0.15
 

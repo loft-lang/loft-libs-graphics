@@ -54,6 +54,10 @@ GQ_IMPORT(gg_glGetActiveUniformBlockiv)
 void gq_glGetActiveUniformBlockiv(unsigned, unsigned, unsigned, int *);
 GQ_IMPORT(gg_glGetActiveUniformsiv)
 void gq_glGetActiveUniformsiv(unsigned, int, const unsigned *, unsigned, int *);
+/* WebGL2 has depthFunc, and the page's bridge answers it, so a page writes a depth without
+ * testing it (a clear inside a scissor).  It has no polygonOffset import yet: a bias is
+ * refused in a page. */
+GQ_IMPORT(gg_glDepthFunc) void gq_glDepthFunc(unsigned);
 #endif
 
 struct gq_pipe;
@@ -108,8 +112,8 @@ static int gq_bind_block_api(gq_dev *d) {
 #else
 #define GQ_MORE(name) (d->more.name = gq_##name, 1)
 #endif
-#if !defined(GQ_BROWSER)
     (void) GQ_MORE(glDepthFunc);
+#if !defined(GQ_BROWSER)
     (void) GQ_MORE(glPolygonOffset);
 #if defined(GPU_GL_CHECKED)
     (void) GQ_MORE(glGetError);
@@ -888,7 +892,7 @@ static void gq_t_end(int64_t dev) {
 
 static const gpu_backend gq_tab = {
 #if defined(GQ_BROWSER)
-    GPU_BACKEND_VERSION, "gpu_gl", "glsl-330",
+    GPU_BACKEND_WRITES_DEPTH, "gpu_gl", "glsl-330", /* a page has depthFunc, no polygonOffset */
 #else
     GPU_BACKEND_BIAS, "gpu_gl", "glsl-330",
 #endif
@@ -980,7 +984,7 @@ int64_t gq_check_self(void) {
 
 static const gpu_backend gq_tab_checked = {
 #if defined(GQ_BROWSER)
-    GPU_BACKEND_VERSION, "gpu_gl", "glsl-330",
+    GPU_BACKEND_WRITES_DEPTH, "gpu_gl", "glsl-330", /* a page has depthFunc, no polygonOffset */
 #else
     GPU_BACKEND_BIAS, "gpu_gl", "glsl-330",
 #endif
