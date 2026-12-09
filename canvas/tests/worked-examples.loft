@@ -24,7 +24,7 @@ fn png_colour_type(path: text) -> integer {
   pct = {
     f = file(path);
     f#format = BigEndian;
-    f#next = 25;
+    _ = f.seek(25);
     f#read as u8
   };
   pct
