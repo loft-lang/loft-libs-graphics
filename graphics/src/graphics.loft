@@ -1008,7 +1008,7 @@ pub struct Window {
   // What the window was told and keeps between draws.
   kept: Kept,
   // The frame so far, as `gpu` passes.
-  pass: Pass,
+  frame: Frame,
   // What the open pass draws into, and its size: `gpu::INTO_WINDOW`, or the framebuffer
   // `render_to` named.
   into: integer,
@@ -1075,7 +1075,7 @@ pub fn open_window(width: integer, height: integer, title: text) -> Window? {
     return on_named(named, width, height, title);
   }
   dev = gpu::open(gpu_gl::table(), width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, pass: Pass {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
+  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
 }
 
 // Open a window through the backend whose table is `table` (a backend library's `table()`).
@@ -1083,13 +1083,13 @@ pub fn open_window(width: integer, height: integer, title: text) -> Window? {
 // display.  Null when the table is none or the window does not open.
 pub fn open_window_on(table: i64, width: integer, height: integer, title: text) -> Window? {
   dev = gpu::open(table, width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, pass: Pass {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
+  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
 }
 
 // A window on the backend `named` alone.
 fn on_named(named: text, width: integer, height: integer, title: text) -> Window? {
   dev = gpu_host::open_on(named, width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, pass: Pass {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
+  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
 }
 
 // Open a window on the backend this machine has (Metal on a Mac, OpenGL or Vulkan elsewhere;
@@ -1097,19 +1097,19 @@ fn on_named(named: text, width: integer, height: integer, title: text) -> Window
 // that backend (`shader_of`): a shader given as GLSL alone compiles on OpenGL only.
 pub fn open_window_native(width: integer, height: integer, title: text) -> Window? {
   dev = gpu_host::open(width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, pass: Pass {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
+  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
 }
 
 // Open a borderless window covering the screen; read its size with `width()` and `height()`.
 pub fn open_fullscreen(title: text) -> Window? {
   dev = gpu::open_fullscreen(gpu_gl::table(), title) ?? return null;
-  Window { dev: dev, kept: Kept {}, pass: Pass {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
+  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
 }
 
 // `open_fullscreen` on the backend this machine has, as `open_window_native`.
 pub fn open_fullscreen_native(title: text) -> Window? {
   dev = gpu_host::open_fullscreen(title) ?? return null;
-  Window { dev: dev, kept: Kept {}, pass: Pass {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
+  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [] }
 }
 
 // What the backend was asked and refused since the window opened, oldest first: a draw with a
@@ -1203,7 +1203,7 @@ pub fn height(self: const Window) -> integer {
 // framebuffer was opened by `render_to` and stays open until the window is drawn into again.
 fn ready(self: Window) {
   if self.into == gpu::INTO_WINDOW {
-    enter(self.dev, self.pass, self.kept, null, self.dev.width(), self.dev.height());
+    enter(self.dev, self.frame, self.kept, null, self.dev.width(), self.dev.height());
   }
 }
 
@@ -1211,9 +1211,9 @@ fn ready(self: Window) {
 // window.
 fn settled(self: Window) {
   if self.into == gpu::INTO_WINDOW {
-    settle(self.dev, self.pass, self.kept, null, self.dev.width(), self.dev.height());
+    settle(self.dev, self.frame, self.kept, null, self.dev.width(), self.dev.height());
   } else {
-    leave(self.dev, self.pass);
+    leave(self.dev, self.frame);
     self.into = gpu::INTO_WINDOW;
     self.into_w = self.dev.width();
     self.into_h = self.dev.height();
@@ -1223,8 +1223,8 @@ fn settled(self: Window) {
 // Clear what the window draws into to `color` (0xAARRGGBB), and its depth to the far end.
 // While `GL_SCISSOR_TEST` is on, only inside the scissor.
 pub fn clear(self: Window, color: u32) {
-  if !self.pass.open && !self.kept.scissoring && self.into == gpu::INTO_WINDOW {
-    wiped(self.dev, self.pass, color);
+  if !self.frame.open && !self.kept.scissoring && self.into == gpu::INTO_WINDOW {
+    wiped(self.dev, self.frame, color);
     return;
   }
   // In the middle of a pass, inside a scissor, or in a framebuffer (whose pass began when
@@ -1277,7 +1277,7 @@ pub fn capture(self: Window) -> Canvas {
 
 // Close the window now.
 pub fn close(self: Window) {
-  leave(self.dev, self.pass);
+  leave(self.dev, self.frame);
   self.wipes = [];
   self.wipe_quad = [];
   self.kept = Kept { depth_test: false, depth_write: false };
@@ -1293,7 +1293,7 @@ pub fn close(self: Window) {
 // Turn a capability on: `GL_DEPTH_TEST`, `GL_BLEND`, `GL_CULL_FACE` or `GL_SCISSOR_TEST`.
 pub fn enable(self: Window, cap: integer) {
   switch(self.kept, cap, true);
-  if cap == GL_SCISSOR_TEST && self.pass.open {
+  if cap == GL_SCISSOR_TEST && self.frame.open {
     self.dev.scissor(self.kept.cut_x, self.kept.cut_y, self.kept.cut_w, self.kept.cut_h);
   }
 }
@@ -1301,7 +1301,7 @@ pub fn enable(self: Window, cap: integer) {
 // And off.
 pub fn disable(self: Window, cap: integer) {
   switch(self.kept, cap, false);
-  if cap == GL_SCISSOR_TEST && self.pass.open { self.dev.no_scissor(); }
+  if cap == GL_SCISSOR_TEST && self.frame.open { self.dev.no_scissor(); }
 }
 
 // Whether a capability is on — for code that changes one and hands the window back as it
@@ -1333,7 +1333,7 @@ pub fn viewport(self: Window, x: integer, y: integer, width: integer, height: in
   self.kept.frame_y = y;
   self.kept.frame_w = width;
   self.kept.frame_h = height;
-  if self.pass.open { self.dev.viewport(x, y, width, height); }
+  if self.frame.open { self.dev.viewport(x, y, width, height); }
 }
 
 // The rectangle `GL_SCISSOR_TEST` clips to, origin bottom-left.
@@ -1342,7 +1342,7 @@ pub fn scissor(self: Window, x: integer, y: integer, width: integer, height: int
   self.kept.cut_y = y;
   self.kept.cut_w = width;
   self.kept.cut_h = height;
-  if self.pass.open && self.kept.scissoring { self.dev.scissor(x, y, width, height); }
+  if self.frame.open && self.kept.scissoring { self.dev.scissor(x, y, width, height); }
 }
 
 // --- Shaders and GPU meshes ---
@@ -1724,7 +1724,7 @@ pub fn render_to(self: Window, target: const Framebuffer) {
   self.into = target.into;
   self.into_w = target.w;
   self.into_h = target.h;
-  enter(self.dev, self.pass, self.kept, target.target, self.dev.width(), self.dev.height());
+  enter(self.dev, self.frame, self.kept, target.target, self.dev.width(), self.dev.height());
 }
 
 // Draw into the window again.

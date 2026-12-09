@@ -249,7 +249,7 @@ fn rig() -> Rig {
 }
 
 // One draw into the window, the way the layer will make it.
-fn draw(r: Rig, pass: Pass, kept: const Kept) {
+fn draw(r: Rig, pass: Frame, kept: const Kept) {
   enter(r.dev, pass, kept, null, 64, 48);
   r.dev.bind(r.pipe);
   r.dev.vertices(r.mesh);
@@ -257,7 +257,7 @@ fn draw(r: Rig, pass: Pass, kept: const Kept) {
 }
 
 // And one into the target.
-fn draw_into(r: Rig, pass: Pass, kept: const Kept) {
+fn draw_into(r: Rig, pass: Frame, kept: const Kept) {
   enter(r.dev, pass, kept, r.target, 64, 48);
   r.dev.bind(r.into);
   r.dev.vertices(r.mesh);
@@ -278,7 +278,7 @@ fn passes(r: const Rig) -> text {
 
 fn test_a_clear_and_its_draws_are_one_pass_that_starts_cleared() {
   r = rig();
-  pass = Pass {};
+  pass = Frame {};
   kept = Kept {};
   wiped(r.dev, pass, 0xFF102030);
   draw(r, pass, kept);
@@ -290,7 +290,7 @@ fn test_a_clear_and_its_draws_are_one_pass_that_starts_cleared() {
 
 fn test_a_clear_nothing_is_drawn_after_still_clears() {
   r = rig();
-  pass = Pass {};
+  pass = Frame {};
   kept = Kept {};
   wiped(r.dev, pass, 0xFF00FF00);
   settle(r.dev, pass, kept, null, 64, 48);
@@ -305,7 +305,7 @@ fn test_a_clear_nothing_is_drawn_after_still_clears() {
 
 fn test_a_draw_with_no_clear_keeps_the_frame_and_a_second_clear_starts_over() {
   r = rig();
-  pass = Pass {};
+  pass = Frame {};
   kept = Kept {};
   draw(r, pass, kept);
   wiped(r.dev, pass, 0xFF000001);
@@ -321,7 +321,7 @@ fn test_a_draw_with_no_clear_keeps_the_frame_and_a_second_clear_starts_over() {
 // clear waiting for the window is the window's.
 fn test_another_target_is_another_pass() {
   r = rig();
-  pass = Pass {};
+  pass = Frame {};
   kept = Kept {};
   wiped(r.dev, pass, 0xFF0000FF);
   // `render_to(target)` before anything was drawn: the window is cleared all the same
@@ -341,7 +341,7 @@ fn test_another_target_is_another_pass() {
 // over them.
 fn test_a_capture_between_draws_keeps_the_frame() {
   r = rig();
-  pass = Pass {};
+  pass = Frame {};
   kept = Kept {};
   wiped(r.dev, pass, 0xFF202020);
   draw(r, pass, kept);
@@ -356,7 +356,7 @@ fn test_a_capture_between_draws_keeps_the_frame() {
 // What `viewport` and `scissor` said holds for every pass after, as it does in OpenGL.
 fn test_every_pass_starts_with_the_area_the_window_was_told() {
   r = rig();
-  pass = Pass {};
+  pass = Frame {};
   kept = Kept { framed: true, frame_x: 8, frame_y: 4, frame_w: 32, frame_h: 24, scissoring: true, cut_x: 1, cut_y: 2, cut_w: 3, cut_h: 4 };
   draw(r, pass, kept);
   settle(r.dev, pass, kept, null, 64, 48);
