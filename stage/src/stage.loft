@@ -1065,26 +1065,13 @@ pub fn gl_stage(w: Window) -> StageGl? {
 // issued, which is the half of the gate that pixels cannot see: a batch that fell
 // back to one draw per sprite would look identical and cost N.
 //
-// ⚠ IN DRAW ORDER, WHATEVER THE DEPTH.  A window opens with depth testing on, and
-// every instance sits at the same depth — under the test the FIRST of two
-// overlapping nodes would win where the software path lets the last one paint.  So
-// the pass runs with it off, and the window's depth, blend and scissor switches are
-// handed back as they were (the blend FUNCTION is left premultiplied).
+// ⚠ IN DRAW ORDER, WHATEVER THE DEPTH.  Every instance sits at the same depth, so under a
+// depth test the FIRST of two overlapping nodes would win where the software path lets the
+// last one paint: the stage's material tests no depth.  The stage draws on passes of its own,
+// over what the window holds (a waiting `clear` included), and sets none of the window's
+// switches.
 pub fn gl_render(self: Stage, g: StageGl, w: Window, screen_w: float,
                  screen_h: float) -> integer {
-    depth = w.enabled(GL_DEPTH_TEST);
-    blending = w.enabled(GL_BLEND);
-    scissoring = w.enabled(GL_SCISSOR_TEST);
-    w.disable(GL_DEPTH_TEST);
-    calls = gl_passes(self, g, w, screen_w, screen_h);
-    if depth { w.enable(GL_DEPTH_TEST); }
-    if !blending { w.disable(GL_BLEND); }
-    if scissoring { w.enable(GL_SCISSOR_TEST); } else { w.disable(GL_SCISSOR_TEST); }
-    calls
-}
-
-fn gl_passes(self: Stage, g: StageGl, w: Window, screen_w: float,
-             screen_h: float) -> integer {
     floats = pack_instances(self);
     if len(floats) == 0 { return 0; }
     // ⚠ PACKED ONCE, DRAWN PER VIEW.  The upload decision goes through
@@ -1096,38 +1083,30 @@ fn gl_passes(self: Stage, g: StageGl, w: Window, screen_w: float,
         g.uploaded = true;
     }
     // Premultiplied compositing, to match `pack_instances` and the software path.
-    w.enable(GL_BLEND);
-    w.blend(BLEND_ONE, BLEND_ONE_MINUS_SRC_ALPHA);
-    g.shader.set_vec2("uScreen", screen_w, screen_h);
-    g.shader.set_float("uTime", self.st_time);
-    calls = 0;
+    world = g.shader.material();
+    world.depth = Depth::Off;
+    world.blend = Blend::Factors { source: BLEND_ONE, destination: BLEND_ONE_MINUS_SRC_ALPHA };
+    world.set_vec2("uScreen", screen_w, screen_h);
+    world.set_float("uTime", self.st_time);
     // ⚠ THE SAME THREE PHASES AS THE SOFTWARE PATH — world, composite, HUD — so
     // the two can be compared rather than merely believed.  With the map off,
     // `st_hud_layer` is the no-HUD sentinel and this is one pass over everything.
     if self.st_light_map {
         ensure_light_target(g, w, screen_w as integer, screen_h as integer);
-        w.render_to(g.target);
-        w.clear(0);
-        calls = calls + gl_draw_band(self, g, w, screen_w, screen_h, 0 - HUD_NONE,
-                                     self.st_hud_layer);
-        w.render_to_window();
-        gl_composite(self, g, w, screen_w, screen_h);
-        calls = calls + 1;
-        return calls + gl_draw_band(self, g, w, screen_w, screen_h, self.st_hud_layer,
-                                    HUD_NONE);
+        into = w.pass_into(g.target, 0);
+        calls = gl_draw_band(self, g, into, world, screen_h, 0 - HUD_NONE, self.st_hud_layer);
+        into = w.pass_keep();
+        gl_composite(self, g, into, screen_w, screen_h);
+        return calls + 1 + gl_draw_band(self, g, into, world, screen_h, self.st_hud_layer, HUD_NONE);
     }
-    gl_draw_band(self, g, w, screen_w, screen_h, 0 - HUD_NONE, HUD_NONE)
+    onto = w.pass_keep();
+    gl_draw_band(self, g, onto, world, screen_h, 0 - HUD_NONE, HUD_NONE)
 }
 
-// Draw every run whose layer is in `[lo, hi)`, for every view.
-//
-// ⚠ `_screen_w` is deliberately unread, and the pair is kept rather than
-// trimmed: only the HEIGHT is needed here, to flip the scissor's y (GL measures
-// it from the bottom and the screen from the top) — x does not flip.  Its
-// sibling `gl_composite` uses both, so *(screen_w, screen_h)* is the shape this
-// family of helpers takes; dropping one of two symmetric floats would leave a
-// bare positional float at three call sites that could take either dimension.
-fn gl_draw_band(self: const Stage, g: StageGl, w: Window, _screen_w: float,
+// Draw every run whose layer is in `[lo, hi)`, for every view.  Only the HEIGHT of the
+// screen is needed, to flip the scissor's y (it is measured from the bottom and the screen
+// from the top); x does not flip.
+fn gl_draw_band(self: const Stage, g: StageGl, p: Pass, world: Material,
                 screen_h: float, lo: integer, hi: integer) -> integer {
     calls = 0;
     for v in 0..len(self.st_views) {
@@ -1139,30 +1118,27 @@ fn gl_draw_band(self: const Stage, g: StageGl, w: Window, _screen_w: float,
             // `gl_stage` declared.  One uniform pair per run, rather than N rewritten
             // positions.
             coff = view_offset(self, v, b.b_layer);
-            g.shader.set_vec2("uCam", coff.p_x, coff.p_y);
+            world.set_vec2("uCam", coff.p_x, coff.p_y);
             base = b.b_first * INSTANCE_STRIDE;
             // The scissor is the view's rect intersected with the batch's clip —
             // computed in one place so a view boundary and a clip boundary cannot
             // be enforced by two different rules.
             sc = scissor_of(self, v, b, coff);
             if sc.b_x1 > sc.b_x0 and sc.b_y1 > sc.b_y0 {
-                w.enable(GL_SCISSOR_TEST);
                 // Scissor is measured from the BOTTOM, the screen from the top.
-                w.scissor(sc.b_x0 as integer, (screen_h - sc.b_y1) as integer,
+                p.scissor(sc.b_x0 as integer, (screen_h - sc.b_y1) as integer,
                           (sc.b_x1 - sc.b_x0) as integer, (sc.b_y1 - sc.b_y0) as integer);
+            } else if vp.vw_w > 0 or b.b_clipped {
+                // Nothing of this run is visible in this view.
+                p.scissor(0, 0, 0, 0);
             } else {
-                if vp.vw_w > 0 or b.b_clipped {
-                    // Nothing of this run is visible in this view.
-                    w.enable(GL_SCISSOR_TEST);
-                    w.scissor(0, 0, 0, 0);
-                } else {
-                    w.disable(GL_SCISSOR_TEST);
-                }
+                p.no_scissor();
             }
-            g.unit.draw_instanced(w, g.shader, g.inst, b.b_count, base);
+            p.draw_instanced(g.unit, world, g.inst, b.b_count, base);
             calls = calls + 1;
         }
     }
+    p.no_scissor();
     calls
 }
 
@@ -1183,27 +1159,27 @@ fn ensure_light_target(g: StageGl, w: Window, width: integer, height: integer) {
 // ⚠ THE CURVE AND THE FLOOR GO IN AS UNIFORMS, from the same `LIGHT_FALLOFF` and
 // ambient the software path and every gate read.  Nothing about the falloff is
 // written in the shader's text.
-fn gl_composite(self: const Stage, g: StageGl, w: Window, screen_w: float,
+fn gl_composite(self: const Stage, g: StageGl, p: Pass, screen_w: float,
                 screen_h: float) {
-    w.disable(GL_SCISSOR_TEST);
-    w.disable(GL_BLEND);
-    g.light.set_vec2("uScreenL", screen_w, screen_h);
+    lit = g.light.material();
+    lit.depth = Depth::Off;
+    lit.set_vec2("uScreenL", screen_w, screen_h);
     off = view_offset(self, 0, 0);
-    g.light.set_vec2("uCamL", 0.0 - off.p_x, 0.0 - off.p_y);
-    g.light.set_float("uFloor", self.st_ambient);
-    g.light.set_float("uFalloff", LIGHT_FALLOFF);
+    lit.set_vec2("uCamL", 0.0 - off.p_x, 0.0 - off.p_y);
+    lit.set_float("uFloor", self.st_ambient);
+    lit.set_float("uFalloff", LIGHT_FALLOFF);
     n = len(self.st_lights);
     if n > 32 { n = 32; }
-    g.light.set_int("uCount", n);
+    lit.set_int("uCount", n);
     for i in 0..n {
         l = self.st_lights[i];
-        g.light.set_vec4("uLights[{i}]", l.lt_x, l.lt_y, l.lt_r, l.lt_power);
-        g.light.set_vec3("uLightCol[{i}]", ((l.lt_colour >> 16) & 255) as float / 255.0,
-                         ((l.lt_colour >> 8) & 255) as float / 255.0,
-                         (l.lt_colour & 255) as float / 255.0);
+        lit.set_vec4("uLights[{i}]", l.lt_x, l.lt_y, l.lt_r, l.lt_power);
+        lit.set_vec3("uLightCol[{i}]", ((l.lt_colour >> 16) & 255) as float / 255.0,
+                     ((l.lt_colour >> 8) & 255) as float / 255.0,
+                     (l.lt_colour & 255) as float / 255.0);
     }
-    g.full.draw(w, g.light, g.scene);
-    w.enable(GL_BLEND);
+    lit.texture("uScene", g.scene);
+    p.draw(g.full, lit);
 }
 
 // The screen rect a run may paint in: the view's own rect, intersected with the

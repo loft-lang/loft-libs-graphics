@@ -132,3 +132,32 @@ fn test_a_frame_on_passes_asks_gpu_the_same() {
   w.present();
   assert(len(w.refusals()) == 1, "a present inside a pass is refused: {w.refusals()}");
 }
+
+// A pass bound again (`p = w.pass_keep()` after `p = w.pass_into(…)`) begins after the first
+// has ended: the new value is made before the old one ends, so the window ends the open pass
+// first.  A call on a pass a later one ended is refused, not drawn into the later pass.
+fn test_a_pass_bound_again_ends_the_one_before() {
+  gpu_record::reset();
+  w = graphics::open_window_on(gpu_record::table(), 64, 48, "recorded") ?? return assert(false, "the recorder opens");
+  s = w.shader(V, F) ?? return assert(false, "a shader");
+  mesh = w.upload([-1.0f, -1.0f, 0.0f, 1.0f, -1.0f, 0.0f, 0.0f, 1.0f, 0.0f], 3);
+  colour = w.texture(32, 24);
+  target = w.framebuffer(colour);
+  m = s.material();
+  m.texture("uTex", colour);
+  first = w.texture(8, 8);
+  log_before = gpu_record::log();
+  p = w.pass_into(target, 0xFF000000);
+  p.viewport(0, 0, 32, 24);
+  p = w.pass_keep();
+  p.draw(mesh, m);
+  older = w.pass_into(w.framebuffer(first), 0);
+  p.draw(mesh, m);
+  older.clear(0xFF00FF00);
+  log = gpu_record::log();
+  frame = log[log_before.size()..];
+  assert(lines_with(frame, "begin ") == 3 && lines_with(frame, "end") == 2, "three passes, the two before the last ended:\n{frame}");
+  assert(lines_with(frame, "draw ") == 2, "the draw in the window's pass and the clear, not the refused draw:\n{frame}");
+  got = w.refusals();
+  assert(got == ["draw: this pass has ended — a later pass began"], "the ended pass's draw is refused, nothing else: {got}");
+}

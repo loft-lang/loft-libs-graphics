@@ -1023,6 +1023,11 @@ pub struct Window {
   wipes: vector<Wipe>,
   // The 2D kit: a painter of `gpu_paint` for each kind of target it was asked to paint into.
   kits: vector<Kit>,
+  // The passes begun so far, and the one open (0: none): a `Pass` ends only itself.
+  passes: integer,
+  open_pass: integer,
+  // What this library refused, beside what `gpu` refused (`refusals`).
+  refused: vector<text>,
 }
 
 // A painter for passes into one kind of target (`gpu::INTO_*`), sized to the last it painted in.
@@ -1088,7 +1093,7 @@ pub fn open_window(width: integer, height: integer, title: text) -> Window? {
     return on_named(named, width, height, title);
   }
   dev = gpu::open(gpu_gl::table(), width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [] }
+  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
 }
 
 // Open a window through the backend whose table is `table` (a backend library's `table()`).
@@ -1096,13 +1101,13 @@ pub fn open_window(width: integer, height: integer, title: text) -> Window? {
 // display.  Null when the table is none or the window does not open.
 pub fn open_window_on(table: i64, width: integer, height: integer, title: text) -> Window? {
   dev = gpu::open(table, width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [] }
+  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
 }
 
 // A window on the backend `named` alone.
 fn on_named(named: text, width: integer, height: integer, title: text) -> Window? {
   dev = gpu_host::open_on(named, width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [] }
+  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
 }
 
 // Open a window on the backend this machine has (Metal on a Mac, OpenGL or Vulkan elsewhere;
@@ -1110,26 +1115,28 @@ fn on_named(named: text, width: integer, height: integer, title: text) -> Window
 // that backend (`shader_of`): a shader given as GLSL alone compiles on OpenGL only.
 pub fn open_window_native(width: integer, height: integer, title: text) -> Window? {
   dev = gpu_host::open(width, height, title) ?? return null;
-  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [] }
+  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
 }
 
 // Open a borderless window covering the screen; read its size with `width()` and `height()`.
 pub fn open_fullscreen(title: text) -> Window? {
   dev = gpu::open_fullscreen(gpu_gl::table(), title) ?? return null;
-  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [] }
+  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
 }
 
 // `open_fullscreen` on the backend this machine has, as `open_window_native`.
 pub fn open_fullscreen_native(title: text) -> Window? {
   dev = gpu_host::open_fullscreen(title) ?? return null;
-  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [] }
+  Window { dev: dev, kept: Kept {}, frame: Frame {}, into: gpu::INTO_WINDOW, into_w: dev.width(), into_h: dev.height(), wipe_quad: [], wipes: [], kits: [], passes: 0, open_pass: 0, refused: [] }
 }
 
 // What the backend was asked and refused since the window opened, oldest first: a draw with a
 // call missing or out of order.  Empty in a program that draws as this library's calls allow;
 // for a test, and for finding why nothing appears.
 pub fn refusals(self: const Window) -> vector<text> {
-  self.dev.refusals()
+  out = self.dev.refusals();
+  out += self.refused;
+  out
 }
 
 // The name of the backend this window draws through, for a message.
@@ -1735,7 +1742,7 @@ pub enum Depth { Off, Test, TestWrite, Write }
 pub enum Blend {
   Off,
   Alpha,
-  Factors { source: integer, destination: integer },
+  Factors { pub source: integer, pub destination: integer },
 }
 
 // Which faces a material's draws drop: none, the back (counter-clockwise is the front), the front.
@@ -1849,13 +1856,29 @@ pub struct Pass {
   height: integer,
   // Whether `rect`, `image` and `sprite` combine with what the pass holds by their alpha.
   blend: boolean,
+  // Which of the window's passes this is (`Window.open_pass`).
+  serial: integer,
 }
 
+// A pass ends with its value — unless a later pass ended it already.
 fn OpDrop(self: Pass) {
-  self.win.dev.end();
+  if self.win.open_pass == self.serial {
+    self.win.dev.end();
+    self.win.open_pass = 0;
+  }
 }
 
-// A pass into the window, cleared to `colour` (0xAARRGGBB) and the far depth.
+// Whether this pass is the one open; a call on a pass a later one ended is refused, with
+// `call` named, rather than drawn into that later pass.
+fn live(self: Pass, call: text) -> boolean {
+  if self.win.open_pass == self.serial { return true; }
+  if len(self.win.refused) < 64 { self.win.refused += ["{call}: this pass has ended — a later pass began"]; }
+  false
+}
+
+// A pass into the window, cleared to `colour` (0xAARRGGBB) and the far depth.  A pass that is
+// still open ends first, so `p = w.pass(…)` again begins the next pass; the earlier value's
+// calls are refused from then on.
 pub fn pass(self: Window, colour: u32) -> Pass {
   self.passing(null, gpu::INTO_WINDOW, self.dev.width(), self.dev.height(), gpu::CLEAR, colour)
 }
@@ -1878,13 +1901,25 @@ pub fn pass_into_keep(self: Window, target: const Framebuffer) -> Pass {
 // What the window drew its own way is finished first; then the pass begins, on the whole
 // target.
 fn passing(self: Window, target: const gpu::Target?, into: integer, width: integer, height: integer, load: integer, colour: u32) -> Pass {
+  // a `clear` of the window nothing was drawn after is this pass's own load, not a pass of its own
+  if target == null && load == gpu::KEEP && self.into == gpu::INTO_WINDOW && self.frame.wipe && !self.frame.open {
+    self.frame.wipe = false;
+    load = gpu::CLEAR;
+    colour = self.frame.colour;
+  }
+  if self.open_pass != 0 {
+    self.dev.end();
+    self.open_pass = 0;
+  }
   self.settled();
   if target == null {
     self.dev.begin_window(load, colour);
   } else {
     self.dev.begin(target, load, colour);
   }
-  Pass { win: self, into: into, width: width, height: height, blend: true }
+  self.passes += 1;
+  self.open_pass = self.passes;
+  Pass { win: self, into: into, width: width, height: height, blend: true, serial: self.passes }
 }
 
 // Draw every vertex of `mesh` with `m`.
@@ -1909,6 +1944,7 @@ pub fn draw_all(self: Pass, set: const GroupMeshes, m: Material) {
 }
 
 fn drawn_with(self: Pass, mesh: const GpuMesh, m: Material, indexed: boolean, records: const InstanceBuffer?, first: integer, copies: integer) {
+  if !self.live("draw") { return; }
   dev = self.win.dev;
   found = pipe_of(mesh, dev, m.shader, m.state_for(self.into), records != null);
   if found < 0 { return; }
@@ -1919,22 +1955,26 @@ fn drawn_with(self: Pass, mesh: const GpuMesh, m: Material, indexed: boolean, re
 
 // The rectangle draws map onto, origin bottom-left, until the pass ends.
 pub fn viewport(self: Pass, x: integer, y: integer, width: integer, height: integer) {
+  if !self.live("viewport") { return; }
   self.win.dev.viewport(x, y, width, height);
 }
 
 // Clip draws to a rectangle, origin bottom-left, until `no_scissor` or the pass ends.
 pub fn scissor(self: Pass, x: integer, y: integer, width: integer, height: integer) {
+  if !self.live("scissor") { return; }
   self.win.dev.scissor(x, y, width, height);
 }
 
 // Draw on the whole target again.
 pub fn no_scissor(self: Pass) {
+  if !self.live("no_scissor") { return; }
   self.win.dev.no_scissor();
 }
 
 // Clear the pass's target to `colour` and the far depth — inside the scissor while one is set.
 // The viewport is the whole target after it.
 pub fn clear(self: Pass, colour: u32) {
+  if !self.live("clear") { return; }
   wipe_into(self.win, self.into, self.width, self.height, colour);
 }
 
@@ -1955,6 +1995,7 @@ pub fn blending(self: Pass, on: boolean) {
 
 // A filled rectangle at (x, y) of `wide` x `high` pixels in `colour` (0xAARRGGBB).
 pub fn rect(self: Pass, x: float, y: float, wide: float, high: float, colour: u32) {
+  if !self.live("rect") { return; }
   at = kit_of(self.win, self.into, self.width, self.height);
   k = &self.win.kits[at];
   if k == null { return; }
@@ -1965,6 +2006,7 @@ pub fn rect(self: Pass, x: float, y: float, wide: float, high: float, colour: u3
 // A texture stretched over (x, y) of `wide` x `high` pixels; fully transparent texels are not
 // drawn.
 pub fn image(self: Pass, t: const Texture, x: float, y: float, wide: float, high: float) {
+  if !self.live("image") { return; }
   at = kit_of(self.win, self.into, self.width, self.height);
   k = &self.win.kits[at];
   if k == null { return; }
@@ -1974,6 +2016,7 @@ pub fn image(self: Pass, t: const Texture, x: float, y: float, wide: float, high
 
 // Sprite `index` of `sheet` over (x, y) of `wide` x `high` pixels.
 pub fn sprite(self: Pass, sheet: const Sprites, x: float, y: float, wide: float, high: float, index: integer) {
+  if !self.live("sprite") { return; }
   at = kit_of(self.win, self.into, self.width, self.height);
   k = &self.win.kits[at];
   if k == null { return; }
@@ -1985,6 +2028,7 @@ pub fn sprite(self: Pass, sheet: const Sprites, x: float, y: float, wide: float,
 // the target (16 floats, column-major): tested against the depth drawn so far and written to it.
 // The sheet draws so into the window only.
 pub fn sprite_at(self: Pass, sheet: Sprites, mvp: const vector<float>, index: integer) {
+  if !self.live("sprite_at") { return; }
   sheet.draw(self.win.dev, mvp, index);
 }
 
