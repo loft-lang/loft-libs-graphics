@@ -1,6 +1,6 @@
 [package]
 name = "stage"
-version = "0.22.1"
+version = "0.23.0"
 
 # 0.19 is a declared break: the GL path draws on graphics 0.10's objects — `gl_stage(window)`
 # answers a `StageGl` in place of `painter_new()`'s `Painter`, and `gl_render` takes the window.
@@ -13,8 +13,10 @@ version = "0.22.1"
 # 0.22 is a declared break: every colour is a `u32` — `nd_colour`, `pl_colour`, `lt_colour`,
 # `ly_fog`, `dr_colour`, what `lit_colour`, `layer_fog_colour` and `opaque` answer and what
 # `add_light`, `depth_cue` and `set_layer_fog` take — so a stored stage has narrower records.
-api_compatible_with  = "0.22.0"
-data_compatible_with = "0.22.1"   # its records hold graphics's and gpu's, which graphics 0.16.0 and gpu 0.6.0 reshaped
+# 0.23 is a declared break: the GL path draws on graphics 0.16's passes and materials, and
+# `StageGl` holds gpu's `Target` where it held graphics' framebuffer.
+api_compatible_with  = "0.23.0"
+data_compatible_with = "0.23.0"   # its records hold graphics's and gpu's, which graphics 0.16.0 and gpu 0.6.0 reshaped
 width32 = true   # its tests pass in a 32-bit program (loft --width 32); the library CI runs them there
 loft = ">=2026.12.20261207"
 repository = "loft-libs-graphics"
