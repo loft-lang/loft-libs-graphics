@@ -8,13 +8,11 @@
 // the tag).  These are teaching examples, distinct from the per-primitive
 // assertion suite in `canvas.loft`.
 //
-// They cover the SOFTWARE canvas half of the library — the half CI can run.  A
-// colour is a bare `u32` and a canvas is a flat `vector<u32>`, so the
+// A colour is a bare `u32` and a canvas is a flat `vector<u32>`, so the
 // compiler sees nothing: which byte holds alpha, whether a call composites or
 // overwrites, whether an answer of 0 means "transparent" or "not on the canvas",
 // and where a span ends are all conventions a caller can only get from a call
-// site.  The `gl_*` half needs a window and has no CI demonstrator; it is a
-// recorded coverage gap rather than a tag against a test that cannot run.
+// site.  Drawing in a window is `graphics`'s, whose suite opens one.
 use canvas::*;
 
 // The PNG IHDR colour-type byte sits at offset 25: 8 signature bytes, a 4-byte

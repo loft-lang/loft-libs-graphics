@@ -18,7 +18,7 @@ import sys
 LAYERS = [
     ("Drawing on a GPU", ["gpu", "gpu_gl", "gpu_vulkan", "gpu_metal", "gpu_record", "gpu_host"]),
     ("Built on `gpu`", ["gpu_paint", "scene3d", "graphics", "stage"]),
-    ("Pixels, images and text", ["imaging", "drawing", "text2d", "tiles"]),
+    ("Pixels, images and text", ["imaging", "canvas", "drawing", "text2d", "tiles"]),
     ("Geometry and motion", ["shapes", "gridmesh", "tween"]),
 ]
 # What a package is, until its own manifest says it.

@@ -1,14 +1,14 @@
 [package]
 name = "gpu"
-version = "0.5.0"
+version = "0.6.0"
 loft = ">=2026.12.20261207"
 repository = "loft-libs-graphics"
 description = "Drawing on a GPU through pipelines, passes and uniform blocks, with no graphics stack named: a backend library beneath it draws"
 categories  = ["graphics", "game"]
 
-api_compatible_with  = "0.5.0"   # DECLARED BREAK: a clear colour is a `u32` (`begin`, `begin_window`), and a
-                                 # backend's `begin` takes it as a `uint32_t` (c/gpu_backend.h)
-data_compatible_with = "0.4.1"   # oldest own release whose stored data this reads
+api_compatible_with  = "0.6.0"   # DECLARED BREAK: `State` has a field more, `bias` (a decal's depth), and a
+                                 # backend's table is at version 4 when it can move a depth (c/gpu_backend.h)
+data_compatible_with = "0.6.0"   # a `State` is a field longer
 
 [library]
 entry = "src/gpu.loft"

@@ -1,6 +1,6 @@
 [package]
 name = "gpu_vulkan"
-version = "0.2.5"
+version = "0.2.6"
 # Its shim includes gpu's header by the dependency's name (`gpu/gpu_backend.h`), which loft
 # provides from the daily build that carries its decision C165 on.
 loft = ">=2026.12.20261207"
@@ -13,7 +13,7 @@ api_compatible_with  = "0.1.0"   # oldest own release this is a drop-in for
 data_compatible_with = "0.1.0"   # oldest own release whose stored data this reads
 
 [dependencies]
-gpu = ">=0.5.0"   # its `begin` takes the clear colour as a `uint32_t`
+gpu = ">=0.6.0"   # its table is at version 4: a pipeline's state carries a depth bias (`GPU_BACKEND_BIAS`)
 
 [library]
 entry = "src/gpu_vulkan.loft"

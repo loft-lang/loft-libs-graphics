@@ -3,7 +3,7 @@ Copyright (c) 2026 Jurjen Stellingwerff
 SPDX-License-Identifier: LGPL-3.0-or-later
 -->
 
-# graphics — a 2D canvas, windows, drawing on the GPU and text for loft
+# graphics — windows, drawing on the GPU in passes, and the 2D canvas for loft
 
 ## Install
 
@@ -13,45 +13,64 @@ loft install graphics
 
 ## Surface
 
-Everything is a value the program holds: a window, a shader or a texture is closed or deleted
-when its owner lets it go, and nothing is kept behind a number or a hidden "current" window.
+Everything is a value the program holds: a window, a shader, a material or a texture is closed
+or deleted when its owner lets it go, and nothing is kept behind a number or a hidden "current"
+window.  A draw is `pass.draw(mesh, material)`: everything it depends on is in the pass it is
+drawn in and its two arguments.
 
 ```loft
-w = open_window(800, 600, "game") ?? return;   // Window: the OS window and its GL context
-font = load_font("ui.ttf") ?? return;           // Font: a TrueType face, read in loft
-p = w.painter() ?? return;                      // Painter: rectangles and images at pixels
+w = open_window(800, 600, "game") ?? return;   // Window: the OS window and its device
+s = w.shader(VERT, FRAG) ?? return;             // Shader: GLSL, its uniforms read from it
+look = s.material();                            // Material: the shader's values, textures, state
+look.set_vec4("uColour", 0.9, 0.5, 0.1, 1.0);
+tri = w.upload([-0.5f, -0.5f, 0.0f, 0.5f, -0.5f, 0.0f, 0.0f, 0.5f, 0.0f], 3);
 while w.poll() {
   for ev in w.events() {
     match ev {
       KeyDown { key, mods, repeat } => press(key),
-      Resize { width, height } => p.resize(width, height),
       _ => {}
     }
   }
-  w.clear(rgb(20, 20, 30));
-  p.rect(10.0, 10.0, 200.0, 24.0, 0.9, 0.5, 0.1, 1.0);
-  w.swap();
+  {
+    p = w.pass(rgb(20, 20, 30));                 // Pass: cleared, and ended with its block
+    p.draw(tri, look);
+    p.rect(10.0, 10.0, 200.0, 24.0, rgb(230, 128, 26));
+  }
+  w.present();
 }                                               // the window closes here
 ```
 
-- `Canvas` — a 2-D pixel surface: `set_pixel` / `get_pixel` / `clear` / `blend_pixel` /
-  `fill_rect` / `hline` / `vline` / `draw_rect` / `draw_line` / `draw_circle` / `fill_circle` /
-  `fill_ellipse` / `draw_ellipse` / `draw_bezier` / `draw_aa_line` / `fill_triangle`, the
-  resamplers `resize_lanczos` / `resize_bicubic`, `draw_text(font, …)`, and `save_png`.
-- `Window` — `open_window` / `open_fullscreen`, `poll`, `events()` (an `Event` per input: keys,
-  text, mouse, wheel, resize), `key_down` / `mouse_x` / `mouse_y` / `mouse_buttons`, `clear`,
-  `swap`, `capture` (the frame as a `Canvas`), the render state (`enable` / `disable`, `blend`,
-  `cull`, `depth_write`, `viewport`, `scissor`), and `close`.
-- On a window: `Shader` (`shader`, uniforms through `set_float` … `set_mat4`), `GpuMesh`
-  (`upload`, `draw`, `draw_mode`, `indices` + `draw_indexed`, `update`, instancing through an
-  `InstanceBuffer`), `Texture` (`texture`, `depth_texture`, `texture_from(canvas)`,
-  `load_texture(png)`, `text_texture`), `Framebuffer` (`attach`, `render_to`), `quad`.
-- `Painter` (`rect`, `image`, `sprite` at pixel positions, in call order over whatever the frame
-  holds — a HUD is never hidden behind 3-D), `Sprites` (a sheet of sprites), `GroupMeshes` (a
+- `Window` — `open_window` / `open_fullscreen` (and `_native`, `open_window_on(table, …)`),
+  `poll`, `events()` (an `Event` per input: keys, text, mouse, wheel, touch, resize),
+  `key_down` / `mouse_x` / `mouse_y` / `mouse_buttons`, `width` / `height`, `present`,
+  `clear` (a pass of its own), `capture` (the frame as a `Canvas`), `refusals`, `close`.
+- `Pass` — `w.pass(colour)` clears the window, `w.pass_keep()` keeps what it holds,
+  `w.pass_into(target, colour)` / `w.pass_into_keep(target)` draw into a `Target`.  On it:
+  `draw`, `draw_indexed`, `draw_instanced`, `draw_all` (a `GroupMeshes`), `viewport`,
+  `scissor` / `no_scissor`, `clear`, and painting at pixel positions — `rect`, `image`,
+  `sprite`, `sprite_at`, in call order over whatever the pass holds, so a HUD is never hidden
+  behind 3-D (`blending(false)` replaces instead).  A pass ends with its value; one begun while
+  another is open ends that one, whose later calls are refused.
+- `Material` — `shader.material()`; `set_float` … `set_mat4`, `set_int`, `texture(sampler, t)`,
+  and its fields `depth` (`Depth`), `blend` (`Blend::Alpha`, `Blend::Factors { source,
+  destination }` with the `BLEND_*` factors), `cull`, `primitive` and `bias` — how far its
+  depth moves towards the eye, for a decal drawn with `Depth::Test` over the face it lies on.
+  Two materials of one shader share its pipelines and nothing else.
+- `Shader` (`w.shader`, `w.shader_of` with sources for other backends), `GpuMesh` (`upload`,
+  `quad`, `update`, `indices`, `instance_attrib` with an `InstanceBuffer`), `GroupMeshes` (a
   mesh in groups re-uploaded one at a time).
-- `Window.enabled(cap)` answers whether a switch is on (a window opens with depth testing on), so
-  a pass can hand the window back as it found it.
-- `Font` — `load_font`, `measure`, `ascent`, `line_height`, `rasterize` (a glyph's coverage).
+- `Texture` and `Target` are `gpu`'s own, handed on: `w.texture`, `w.depth_texture`,
+  `w.texture_from(canvas)`, `w.load_texture(png)`, `w.text_texture`; `w.framebuffer(colour)`,
+  `w.framebuffer_with_depth`, `w.depth_framebuffer` answer a `Target`.  `Sprites` (a sheet of
+  sprites, `w.sprites`) is `gpu_paint`'s.
+- The canvas half — `Canvas` and its primitives, `resize_lanczos` / `resize_bicubic`,
+  `save_png`, `Font` (`load_font`, `measure`, `ascent`, `line_height`, `rasterize`), `rgb` /
+  `rgba` — is the [`canvas`](../canvas/README.md) package, which graphics hands on
+  (`pub use canvas::*`): `graphics::Canvas` and `use graphics::*;` reach it as before.  A
+  program that only paints pixels can depend on `canvas` alone.
+
+Under `use graphics;` alone a variant is qualified as `graphics::Depth.Test`, and one with
+fields by its own name: `graphics::Factors { source: …, destination: … }`.
 
 The 3-D maths, meshes and scenes are the [`mesh3d`](https://github.com/loft-lang/loft-libs-assets/tree/main/mesh3d)
 package and glTF output is [`glb`](https://github.com/loft-lang/loft-libs-assets/tree/main/glb);
@@ -141,8 +160,52 @@ program names: `gpu_record::table()` runs every call with no display and writes 
 (`tests/recorded.loft`).  `w.backend()` names the backend, `w.refusals()` lists what it
 refused.
 
-The library's own shaders (the painter, sprite sheets) carry SPIR-V; none carries a Metal
-source yet, so on a Mac `painter()` and `sprites()` answer null under `open_window_native`.
+Painting on a pass and sprite sheets are `gpu_paint`'s, whose shaders carry GLSL, SPIR-V and
+Metal sources, so they draw on every backend `open_window_native` opens.
+
+## Moving from 0.15
+
+0.16 is a declared break (`api_compatible_with = "0.16.0"`): a draw is `pass.draw(mesh,
+material)`.  The window no longer holds a render state that calls switch: how a draw tests
+depth, blends, culls and which shape its vertices make is its material's, the uniform values
+are the material's too, and the frame is drawn in passes that end with their value.  A pass
+cannot be left open or forgotten, and two draws with different state cannot leak it into each
+other.
+
+```toml
+graphics = ">=0.16.0"     # loft.toml; then delete loft.lock and run `loft install`
+```
+
+In the table `w` is the `Window`, `s` a `Shader`, `look` a `Material` (`s.material()`), `m` a
+`GpuMesh`, `t` a `Texture`, `p` a `Pass`.
+
+| 0.15 | 0.16 |
+|---|---|
+| `w.clear(c);` … draws … `w.swap();` | `{ p = w.pass(c);` … draws … `}` `w.present();` |
+| `w.enable(GL_DEPTH_TEST)`, `w.disable(…)`, `w.depth_write(on)` | `look.depth = Depth::TestWrite` (the start), `Depth::Test`, `Depth::Write`, `Depth::Off` |
+| `w.blend(BLEND_SRC_ALPHA, BLEND_ONE_MINUS_SRC_ALPHA)` | `look.blend = Blend::Alpha`, or `Blend::Factors { source: …, destination: … }` |
+| `w.cull(face)` | `look.cull = Cull::Back` / `Cull::Front` |
+| `s.set_float(name, v)` … `s.set_mat4`, `s.set_int` | the same on a material: each material of a shader keeps its own values |
+| `m.draw(w, s, t)` | `look.texture("uTex", t);` once, then `p.draw(m, look)`: a texture is named by its sampler |
+| `m.draw_mode(w, s, DRAW_LINES)` | `look.primitive = Primitive::Lines;` `p.draw(m, look)` |
+| `m.draw_indexed(w, s, mode)`, `m.draw_instanced(w, s, records, copies)` | `p.draw_indexed(m, look)`, `p.draw_instanced(m, look, records, copies)` |
+| `group_meshes(stride, mode)`, `set.draw_all(w, s)` | `group_meshes(stride)`, `p.draw_all(set, look)` |
+| `w.render_to(fb)` … `w.render_to_window()` | `{ p = w.pass_into(target, colour);` … `}`; `w.pass_into_keep(target)` keeps what it holds |
+| `w.viewport(…)`, `w.scissor(…)` | `p.viewport(…)`, `p.scissor(…)`, `p.no_scissor()` |
+| `painter = w.painter();` `painter.rect(w, …)`, `.image(w, t, …)`, `.sprite(w, sheet, …)` | `p.rect(…)`, `p.image(t, …)`, `p.sprite(sheet, …)` |
+| `sheet.draw(w, mvp, index)` | `p.sprite_at(sheet, mvp, index)` |
+| `graphics::Texture`, `graphics::Framebuffer` | `gpu::Texture` and `gpu::Target`, handed on as `graphics::Texture` and `graphics::Target` |
+| `w.enabled(cap)`, `w.ready()`, `w.settled()`, `w.drawn()` | none: a pass begins from its material's state |
+| `GL_*`, `DRAW_*` | `Depth`, `Blend`, `Cull`, `Primitive`; `BLEND_*` stays, for `Blend::Factors` |
+
+**The canvas is a package of its own.**  `Canvas`, `Font`, `Glyph`, the colour helpers and the
+primitives are [`canvas`](../canvas/README.md); graphics hands them on, so a program that uses
+them through graphics changes nothing.  A library that only paints pixels (`drawing`, `text2d`)
+depends on `canvas` and no longer on the window code.
+
+**A decal** lies on a face without fighting it for the depth: a material with `depth =
+Depth::Test`, a blend and `bias = 1` is drawn after the face, and wins wherever the face is
+not hidden by something nearer (`gpu`'s `State.bias`).
 
 ## Moving from 0.14
 
@@ -224,11 +287,12 @@ install, and `loft install` says so.  It moves by asking for the current line an
 again:
 
 ```toml
-graphics = ">=0.14.0"     # loft.toml; then delete loft.lock and run `loft install`
+graphics = ">=0.16.0"     # loft.toml; then delete loft.lock and run `loft install`
 ```
 
-That crosses three declared breaks: 0.10 (below), 0.12 and 0.14 (the sections above).  The
-tables below give each 0.9 call its 0.13 form; § Moving from 0.13 then takes it to 0.14.
+That crosses five declared breaks: 0.10 (below), 0.12, 0.14, 0.15 and 0.16 (the sections
+above).  The tables below give each 0.9 call its 0.13 form; the sections above then take it to
+0.16.
 
 **What changed in 0.10.**  0.9 kept one hidden window and gave out numbers: a shader, a mesh,
 a texture and a font were each an `integer`, and `gl_delete_*` freed them.  From 0.10 each is a
@@ -321,7 +385,7 @@ directory of the program's main file (`source_dir()`), as 0.9 did.
 ## Worked examples
 
 The contracts a signature cannot state are demonstrated by running tests
-(@PLN141): [tests/worked-examples.loft](tests/worked-examples.loft) —
+(@PLN141), in the canvas package: [canvas/tests/worked-examples.loft](../canvas/tests/worked-examples.loft) —
 `@GFX-001` the alpha byte a hex literal forgets, `@GFX-002` store versus
 composite, `@GFX-003` why `get_pixel`'s 0 is not a bounds test, `@GFX-004`
 half-open spans that are never normalised, `@GFX-005` how `save_png` picks RGB
@@ -332,3 +396,4 @@ or RGBA off the pixels.
 Part of the loft-libs-graphics chunk — loft's
 [library extraction plan](https://github.com/loft-lang/loft/blob/main/doc/claude/lib_plans/12-library-extraction/README.md).
 0.10's object API and C shim: [@PLN208](https://github.com/loft-lang/plans/issues/208).
+0.16's passes and materials, and the canvas split: [@PLN223](https://github.com/loft-lang/plans/issues/223).

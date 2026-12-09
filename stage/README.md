@@ -46,7 +46,8 @@ loft install stage
 - `batches() -> vector<Batch>` · `pack_instances() -> vector<single>` ·
   `INSTANCE_STRIDE` / `OFF_AFFINE` / `OFF_CELL` / `OFF_RGBA` / `OFF_SWAY`
 - On a `graphics::Window`: `gl_stage(window) -> StageGl?` (its shaders and quad, built once) ·
-  `gl_render(g, window, screen_w, screen_h) -> integer` (the draw calls issued)
+  `gl_render(g, window, screen_w, screen_h) -> integer` (the draw calls issued), on passes
+  of its own over what the window holds; the program presents the frame (`window.present()`)
 - `prop_of(idx, prop)` / `set_prop(idx, prop, v)` · `tween_prop(idx, prop, to, dur_us,
   curve, shape)` · `prop_tweening(idx, prop)` / `cancel_prop_tween` / `cancel_node_tweens` /
   `tween_count()` · `Prop.` `X` `Y` `Rot` `ScaleX` `ScaleY` `OriginX` `OriginY` `Alpha` `Depth`

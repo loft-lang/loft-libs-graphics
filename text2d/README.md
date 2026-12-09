@@ -11,9 +11,10 @@ loft install text2d
 
 ## Why it exists
 
-`graphics::draw_text` needs three things **at once**: a GL context, the native rasteriser,
-and a font file. Under `loft test` the rasteriser answers *"native function not loaded"* — so
-a repo that tests its UI headlessly answers by having no text. Two shipped surfaces in
+`canvas::draw_text` needs a font file, and when this package was written it needed two more
+things **at once**: a GL context and the native rasteriser. Under `loft test` the rasteriser
+answered *"native function not loaded"* — so a repo that tests its UI headlessly answered by
+having no text. Two shipped surfaces in
 `dryopea` did exactly that, each reaching the conclusion on its own: `hud.loft` draws its
 digits as **rectangles**, and `picker.loft` shipped **without labels**.
 
@@ -32,10 +33,10 @@ A face baked in as data needs none of the three.
 - `Metrics.wrap(s, px) -> vector<text>` · `Metrics.align_x(line, bx, bw, align)` ·
   `ALIGN_LEFT` / `ALIGN_CENTRE` / `ALIGN_RIGHT` · `take_chars(s, n)`
 
-A `colour` is a `u32` packed 0xAARRGGBB, as `graphics::rgba` packs it (since 0.5; 0.4 took an
+A `colour` is a `u32` packed 0xAARRGGBB, as `canvas::rgba` packs it (since 0.5; 0.4 took an
 `i64`).
 
-⚠ `write_text`, not `draw_text`: `graphics` has a `draw_text` **method** on `Canvas`, and a
+⚠ `write_text`, not `draw_text`: `canvas` has a `draw_text` **method** on `Canvas`, and a
 name has one body per receiver type, so a free `draw_text(canvas, …)` here would be refused
 as a redefinition of it.
 

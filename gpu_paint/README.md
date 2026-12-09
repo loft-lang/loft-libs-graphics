@@ -6,7 +6,7 @@ SPDX-License-Identifier: LGPL-3.0-or-later
 # gpu_paint
 
 Rectangles, images and sprites at pixel positions, drawn through [`gpu`](../gpu/README.md):
-what the graphics library's `Painter` and `Sprites` draw, for any backend.
+what the graphics library's passes paint (`rect`, `image`, `sprite`) and its `Sprites`, for any backend.
 
 ```loft
 use gpu;
@@ -49,12 +49,11 @@ Built for consumers, none yet: it stands beside graphics' own painter until that
 | `sprites(dev, pixels, width, height, cols, rows, into)` | — a sheet from `0xAARRGGBB` pixels, the top row first |
 | `sheet.draw(dev, mvp, index)` | One cell through a matrix of 16 floats, column-major |
 
-## How it differs from graphics' painter
+## How graphics uses it
 
-graphics' `Painter` draws at once into whatever its window was last told (`render_to`,
-`viewport`) and blends where the window had blending on, by the factors the window was given.
-This one takes none of that from an earlier call: the pass names the target, the painter
-names its own blending.
+graphics paints on a pass through this library: a painter for each kind of target, kept by
+the window and sized to the pass.  Nothing is taken from an earlier call: the pass names the
+target, the painter names its own blending.
 
 ## Backends
 
@@ -65,8 +64,8 @@ tested with no display.  Each further backend adds a source here.
 
 ## Verified
 
-`tests/same_as_graphics.loft` draws each scene through this library and through graphics'
-`Painter` and `Sprites` (which draw through `gpu_gl` since graphics 0.14), and compares the two captures byte for byte: opaque
+`tests/same_as_graphics.loft` draws each scene through this library and through a graphics
+pass (`rect`, `image`, `sprite`, which draw through `gpu_gl`), and compares the two captures byte for byte: opaque
 and blended rectangles at whole and fractional positions, after a resize; images sampled
 nearest and between their pixels with a transparent one; sprites by the painter and in a
 scene with depth; a painter into a texture that another shows.  They pass on a Mac on the
@@ -79,6 +78,4 @@ On Linux (X11, under Xvfb) `tests/same_as_graphics.loft` runs each test on `gpu_
 and on `gpu_vulkan` (RADV and lavapipe), on the interpreter and the C backend.  Through Vulkan two differences from graphics' OpenGL are measured and allowed, the
 rest held byte for byte: a channel off by 1 where a stack rounds a blend or a filter its own
 way (RADV), and the sprites' one top row (11 pixels), an edge a quarter of a pixel from pixels'
-middles that llvmpipe's OpenGL places a quarter of a pixel off.  The reference needs graphics
-0.13.1 or later there: llvmpipe compiles the flat shader of an earlier `Painter` wrongly, so its
-rectangles come out in the wrong colour.
+middles that llvmpipe's OpenGL places a quarter of a pixel off.

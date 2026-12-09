@@ -1,6 +1,6 @@
 [package]
 name = "scene3d"
-version = "0.8.0"
+version = "0.8.1"
 loft = ">=2026.12.20261207"
 repository = "loft-libs-graphics"
 description = "A 3D scene a game's view gives once — tiles of faces, the cells' light, actors — drawn through gpu"
@@ -8,10 +8,10 @@ categories  = ["graphics", "game"]
 
 api_compatible_with  = "0.8.0"   # DECLARED BREAK: the sky is a `u32` (`new_scene`), as every colour is.
                                  # 0.7.0: `Scene` gained `places`, `taken` and `first_free`.
-data_compatible_with = "0.8.0"   # a scene keeps its sky as a `u32`
+data_compatible_with = "0.8.1"   # a scene holds gpu's records, which gpu 0.6.0 reshaped, and its decals
 
 [dependencies]
-gpu = ">=0.5.0"
+gpu = ">=0.6.0"   # a `State` has a field more, `bias`
 
 [library]
 entry = "src/scene3d.loft"

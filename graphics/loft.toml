@@ -1,6 +1,6 @@
 [package]
 name = "graphics"
-version = "0.15.0"
+version = "0.16.0"
 loft = ">=2026.12.20261207"
 # 0.10 is a declared break: the integer-handle API of 0.9 (`gl_*`, `audio_*`, `Painter2D`,
 # `SpriteSheet`, `group_vbos_*`, `gl_load_font`) is gone for objects the caller holds — `Window`,
@@ -15,8 +15,12 @@ loft = ">=2026.12.20261207"
 # `const Window`, and a framebuffer is made of its textures (README § Moving from 0.13).
 # 0.15 is a declared break: every colour is a `u32` (README § Moving from 0.14), and a window
 # keeps its clear colour as one, so a stored `Window` has the narrower layout.
-api_compatible_with  = "0.15.0"  # oldest own release this is a drop-in for: 0.15.0 made every colour a `u32`
-data_compatible_with = "0.15.0"  # oldest own release whose stored data this reads
+# 0.16 is a declared break: a draw is `pass.draw(mesh, material)`, the calls of 0.14 that set the
+# window's state or drew a mesh (`enable`, `blend`, `render_to`, `mesh.draw`, `Painter`, …) are
+# gone, a texture and a framebuffer are `gpu`'s own (`Texture`, `Target`), and the canvas, fonts
+# and glyphs come from the `canvas` package, handed on (README § Moving from 0.15).
+api_compatible_with  = "0.16.0"  # oldest own release this is a drop-in for: 0.16.0 draws through passes
+data_compatible_with = "0.16.0"  # oldest own release whose stored data this reads
 width32 = true   # its tests pass in a 32-bit program (loft --width 32); the library CI runs them there
 repository = "loft-libs-graphics"
 description = "A 2D canvas, windows, drawing on the GPU and text for loft (meshes and glTF are mesh3d and glb)"
@@ -29,10 +33,10 @@ entry = "src/graphics.loft"
 mesh3d = ">=0.1.1"
 glb = ">=0.1.1"
 imaging = ">=0.6.0"
-gpu = ">=0.5.0"
-gpu_gl = ">=0.3.7"
-gpu_host = ">=0.1.2"
-gpu_paint = ">=0.2.3"
+gpu = ">=0.6.0"   # a `State` has a field more, `bias`
+gpu_gl = ">=0.3.8"
+gpu_host = ">=0.1.3"
+gpu_paint = ">=0.2.4"
 canvas = ">=0.1.0"
 
 # Not part of the library: `desktop/` holds the programs that send a window real key and mouse

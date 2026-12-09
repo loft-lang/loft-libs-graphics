@@ -21,6 +21,7 @@ scene = scene3d::new_scene(dev, gpu::INTO_WINDOW, 0xFF94BFE6) ?? return;
 gable = scene.add_image(argb, width);              // any size, 0xAARRGGBB: a PNG as it was drawn
 stone = scene.add_picture(texels);                 // 16 x 16 RGB565, NONE where it is clear
 scene.set_tile(dev, key, faces);                   // a square of cells, whole
+scene.set_decals(dev, key, signs);                 // faces lying on the tile's: a sign, a stain
 scene.set_light([layer, x0, y0, w, h, 0.4, 0.9]);  // the cells' light, as data
 // each frame
 scene.set_actors(actors, hero);                    // the hero is never hidden
@@ -38,6 +39,7 @@ Units: x east, y up in layers, z south; a cell is 1 across, a layer 1 high.
 |---|---|---|
 | Pictures | `add_image(argb, width)`, `add_picture(texels)` | Any size up to 1024 x 1024 in 0xAARRGGBB (imaging's `rgba()`), or the 16 x 16 RGB565 a small machine ships; its number, for a face or an actor, whose u and v run 0 .. 1 over it |
 | Tiles | `set_tile(dev, key, faces)`, `drop_tile(key)` | Faces under a key, given again whole when anything in them changes |
+| Decals | `set_decals(dev, key, faces)`, `drop_decals(key)` | Faces that lie on faces of the land (a sign on a wall, a stain, a crack), in a tile's form, drawn over it where nothing nearer hides them and never fighting it for the depth (`gpu`'s depth bias); false on a backend that cannot move a depth |
 | The cells' light | `set_light(box)` | A light for each cell of a box on a layer; faces lit from those cells follow it, no face is given again |
 | Actors | `set_actors(actors, keep_seen)` | This frame's cards, each placed, sized, lit, turned and mirrored, facing the camera |
 | The overlay | `set_overlay(dev, pixels, w, h, scale)` | A picture over everything, its clear pixels not drawn |
@@ -125,7 +127,8 @@ given last.
 - **On every backend.**  Its shaders carry a source for `gpu_gl`, one for `gpu_metal` and the
   SPIR-V of `gpu_vulkan` (written from the GLSL by `gpu_vulkan/spirv.py`).
   `tests/pixels.loft` and `tests/torches.loft` check each scene's pixels, worked out by hand,
-  on every backend the machine has; `tests/backends.loft` draws a town in perspective on the
+  on every backend the machine has — a decal on a wall seen at a grazing angle among them,
+  which shows the wall through it with the bias taken away; `tests/backends.loft` draws a town in perspective on the
   first backend and on each other one, and bounds the pixels that differ, with what causes them.
 - **Against the CPU implementation.**  `bench/against_raster3d.loft` draws one scene — lit
   ground, blocks whose faces are groups, a slanted triangle, three actors (the hero behind a

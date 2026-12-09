@@ -76,12 +76,19 @@ backend that made it, however late: after another device opened, after its own c
 
 Render state is fixed for a pipeline's life: what it draws (`TRIANGLES`, `LINES`, `POINTS`),
 `DEPTH_OFF`, `DEPTH_TEST`, `DEPTH_TEST_WRITE` or `DEPTH_WRITE`, `blend(source, destination)`,
-`CULL_*`, and what it draws `INTO_*`.  Two states are
-two pipelines.
+`CULL_*`, what it draws `INTO_*`, and `bias`: how far its depth moves towards the eye before
+the test.  Two states are two pipelines.
 
 `DEPTH_WRITE` writes a draw's depth and tests it against nothing: the draw covers what is there
 and leaves its own depth behind.  With a scissor it is a clear of part of a target, depth
 included.  A backend that cannot draw it answers no pipeline.
+
+`bias` is for a decal: a face drawn over another it lies on, with `DEPTH_TEST` and a blend.
+The two have one depth to within rounding, which each pixel settles its own way, so without a
+bias the face beneath shows through in a pattern that moves with the camera; `bias: 1` moves
+the decal's depth by one step of the depth buffer and by the face's slope across a pixel, so it
+wins over its own face and still loses to anything nearer.  A backend that cannot move a depth
+(`gpu_gl` in a browser page, whose bridge to WebGL2 passes no `polygonOffset`) answers no pipeline with a bias.
 
 ## What a host reads of a device
 
@@ -133,6 +140,8 @@ out of your package, `../../gpu/c/…`, names no file once it is installed).  Fi
 export its address through a `table()` function (0 where your stack is absent).  Name the tag
 your shading language's sources carry in `shading`.  A backend that draws `DEPTH_WRITE` (a depth
 written without a test) puts `GPU_BACKEND_WRITES_DEPTH` in its table's `version`; one that
-puts `GPU_BACKEND_VERSION` is never asked for such a pipeline.  `gpu` checks every call first, so a
+puts `GPU_BACKEND_VERSION` is never asked for such a pipeline.  One that moves a depth by a
+pipeline's `bias` puts `GPU_BACKEND_BIAS` (which includes the depth write); one below it is
+never asked for a pipeline with a bias.  `gpu` checks every call first, so a
 backend sees a draw only inside a pass, with a pipeline built for that pass's target and all
 it reads given.
