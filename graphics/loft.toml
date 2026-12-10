@@ -1,6 +1,6 @@
 [package]
 name = "graphics"
-version = "0.16.1"
+version = "0.16.2"
 loft = ">=2026.12.20261207"
 # 0.10 is a declared break: the integer-handle API of 0.9 (`gl_*`, `audio_*`, `Painter2D`,
 # `SpriteSheet`, `group_vbos_*`, `gl_load_font`) is gone for objects the caller holds — `Window`,
