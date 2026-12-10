@@ -1,0 +1,155 @@
+// Copyright (c) 2026 Jurjen Stellingwerff
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+// A PNG's header states its size, and its pixel data is a deflate stream that can grow a
+// thousand times as it inflates.  The decode inflates no more than the header's image can
+// hold, so a one-pixel file whose data would inflate to a gigabyte answers null at once,
+// before the gigabyte is made.  The file is built byte by byte below: a 1 x 1 RGBA image
+// whose IDAT is one dynamic-Huffman block repeating its first byte, 258 at a time.
+
+use imaging::*;
+
+// CRC-32 (the PNG chunk check) of `b[from..]`.
+fn crc32(b: const vector<u8>, from: integer) -> i64 {
+  table: vector<i64> = [];
+  for n in 0..256 {
+    c: i64 = n;
+    for _ in 0..8 {
+      c = if (c & 1l) != 0l { 3988292384l ^ (c >> 1) } else { c >> 1 };
+    }
+    table += [c];
+  }
+  crc: i64 = 4294967295l;
+  for i in from..len(b) {
+    crc = (table[((crc ^ ((b[i] ?? 0) as i64)) & 255l) as integer] ?? 0l) ^ (crc >> 8);
+  }
+  crc ^ 4294967295l
+}
+
+fn be32(b: &vector<u8>, v: i64) {
+  b += [((v >> 24) & 255l) as u8, ((v >> 16) & 255l) as u8, ((v >> 8) & 255l) as u8, (v & 255l) as u8];
+}
+
+// A chunk of `kind` holding `data`, with its length and CRC.
+fn chunk(png: &vector<u8>, kind: text, data: const vector<u8>) {
+  be32(png, len(data) as i64);
+  body: vector<u8> = [];
+  for i in 0..4 { body += [(kind.byte_at(i) & 255) as u8]; }
+  body += data;
+  png += body;
+  be32(png, crc32(body, 0));
+}
+
+// Deflate bits, least significant first, as RFC 1951 packs them.
+struct Bits {
+  out: vector<u8>,
+  acc: integer,
+  n: integer,
+}
+
+fn put(self: Bits, value: integer, count: integer) {
+  for i in 0..count {
+    self.acc = self.acc | (((value >> i) & 1) << self.n);
+    self.n += 1;
+    if self.n == 8 {
+      self.out += [(self.acc & 255) as u8];
+      self.acc = 0;
+      self.n = 0;
+    }
+  }
+}
+
+// `count` zero bits, whole bytes at a time once the stream is on a byte boundary.
+fn zero_bits(self: Bits, count: integer) {
+  left = count;
+  while left > 0 && self.n != 0 {
+    self.put(0, 1);
+    left -= 1;
+  }
+  self.out += [0 as u8; left / 8];
+  self.put(0, left % 8);
+}
+
+// A Huffman code goes out most significant bit first.
+fn code(self: Bits, value: integer, count: integer) {
+  for i in rev(0..count) { self.put((value >> i) & 1, 1); }
+}
+
+// A zlib stream that inflates to `1 + 258 * copies` zero bytes.  Its one block's codes:
+// literal/length 285 (copy 258) is `0`, literal 0 is `10`, end of block is `11`; distance 1 is
+// `0`.  The code-length code gives 18 (a run of zeros) `0`, length 1 `10`, length 2 `11`.
+fn zeros_stream(copies: integer) -> vector<u8> {
+  bits = Bits { out: [], acc: 0, n: 0 };
+  bits.put(1, 1);
+  bits.put(2, 2);
+  bits.put(29, 5);
+  bits.put(1, 5);
+  bits.put(14, 4);
+  // code-length code lengths in the order 16 17 18 0 8 7 9 6 10 5 11 4 12 3 13 2 14 1
+  for l in [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 2] { bits.put(l, 3); }
+  bits.code(3, 2);              // literal 0: length 2
+  bits.code(0, 1);              // 18: 138 zeros
+  bits.put(127, 7);
+  bits.code(0, 1);              // 18: 117 zeros (symbols 1..255)
+  bits.put(106, 7);
+  bits.code(3, 2);              // 256: length 2
+  bits.code(0, 1);              // 18: 28 zeros (257..284)
+  bits.put(17, 7);
+  bits.code(2, 2);              // 285: length 1
+  bits.code(2, 2);              // distance 0: length 1
+  bits.code(2, 2);              // distance 1: length 1
+  bits.code(2, 2);              // literal 0
+  bits.zero_bits(2 * copies);
+  bits.code(3, 2);              // end of block
+  if bits.n > 0 { bits.put(0, 8 - bits.n); }
+  z: vector<u8> = [120 as u8, 1 as u8];
+  z += bits.out;
+  // Adler-32 of zero bytes: a stays 1, b adds 1 per byte.
+  size: i64 = 1l + 258l * (copies as i64);
+  be32(z, ((size % 65521l) << 16) | 1l);
+  z
+}
+
+fn one_pixel_png(idat: const vector<u8>) -> vector<u8> {
+  png: vector<u8> = [137 as u8, 80 as u8, 78 as u8, 71 as u8, 13 as u8, 10 as u8, 26 as u8, 10 as u8];
+  ihdr: vector<u8> = [];
+  be32(ihdr, 1l);
+  be32(ihdr, 1l);
+  ihdr += [8 as u8, 6 as u8, 0 as u8, 0 as u8, 0 as u8];
+  chunk(png, "IHDR", ihdr);
+  chunk(png, "IDAT", idat);
+  chunk(png, "IEND", []);
+  png
+}
+
+fn test_a_one_pixel_png_inflating_to_a_gigabyte_answers_at_once() {
+  path = "_tmp_inflate_bound.png";
+  // 4 161 800 copies of 258 bytes: a 1 MB file whose data inflates to 1 GiB.
+  assert(write_bytes(path, one_pixel_png(zeros_stream(4161800))), "the crafted file is written");
+  t0 = ticks();
+  img = file(path).png();
+  took = ticks() - t0;
+  assert(img == null, "a 1 x 1 image's data is 5 bytes, not a gigabyte");
+  assert(took < 250000, "the decode stops at the image's own size: {took} us");
+}
+
+// The stream builder is right: the same block cut to the 5 bytes a 1 x 1 RGBA image holds
+// (filter byte, then four zero channels) decodes, so a null above is the size and nothing else.
+fn test_the_same_block_cut_to_one_pixel_decodes() {
+  path = "_tmp_inflate_one.png";
+  // 1 + 258 * copies is never 5, so this one is one literal and a 4-byte copy instead.
+  bits = Bits { out: [], acc: 0, n: 0 };
+  bits.put(1, 1);
+  bits.put(1, 2);               // fixed Huffman
+  for _ in 0..5 { bits.code(48, 8); }   // literal 0 is 00110000 in the fixed code
+  bits.code(0, 7);              // end of block
+  if bits.n > 0 { bits.put(0, 8 - bits.n); }
+  z: vector<u8> = [120 as u8, 1 as u8];
+  z += bits.out;
+  be32(z, (5l << 16) | 1l);
+  assert(write_bytes(path, one_pixel_png(z)), "the file is written");
+  img = file(path).png() ?? Image { };
+  assert(img.width == 1 && img.height == 1, "a 1 x 1 image: {img.width} x {img.height}");
+  p = img.data[0] ?? Pixel { r: 9, g: 9, b: 9, a: 9 };
+  assert(p.r == 0 && p.g == 0 && p.b == 0 && p.a == 0, "one transparent black pixel");
+}

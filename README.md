@@ -42,11 +42,11 @@ backend (`graphics/README.md` § Other backends).
 | **Built on `gpu`** | | |
 | [`gpu_paint`](gpu_paint/) | 0.2.4 | Rectangles, images and sprites at pixel positions, drawn through gpu: a painter and sprite sheets for any backend |
 | [`scene3d`](scene3d/) | 0.9.0 | A 3D scene a game's view gives once — tiles of faces, the cells' light, actors — drawn through gpu |
-| [`graphics`](graphics/) | 0.16.1 | A 2D canvas, windows, drawing on the GPU and text for loft (meshes and glTF are mesh3d and glb) |
+| [`graphics`](graphics/) | 0.16.2 | A 2D canvas, windows, drawing on the GPU and text for loft (meshes and glTF are mesh3d and glb) |
 | [`stage`](stage/) | 0.23.0 | A retained 2-D scene for loft: a node tree you mutate, with transforms, clipping, batching, pointer routing and widget states |
 | **Pixels, images and text** | | |
-| [`imaging`](imaging/) | 0.6.1 | PNG load/save and pixel manipulation for loft: one C source on every target, no Rust crate |
-| [`canvas`](canvas/) | 0.1.0 | A 2D pixel canvas for loft: lines, shapes, polygons, resampling, PNG files and TrueType text, with no window or GPU |
+| [`imaging`](imaging/) | 0.6.2 | PNG load/save and pixel manipulation for loft: one C source on every target, no Rust crate |
+| [`canvas`](canvas/) | 0.1.2 | A 2D pixel canvas for loft: lines, shapes, polygons, resampling, PNG files and TrueType text, with no window or GPU |
 | [`drawing`](drawing/) | 0.6.1 | Render a .draw scene — a sprite authored as lines of text — pixel-identically to the Python renderer it replaces |
 | [`text2d`](text2d/) | 0.5.1 | Text that always draws — a built-in face, a glyph atlas, measured metrics, wrapping and alignment, with no font file and no GL context |
 | [`tiles`](tiles/) | 0.8.0 | Tile sheets, map layers and sprites drawn at a surface's own resolution through a camera |

@@ -1,6 +1,6 @@
 [package]
 name = "imaging"
-version = "0.6.1"
+version = "0.6.2"
 description = "PNG load/save and pixel manipulation for loft: one C source on every target, no Rust crate"
 loft = ">=2026.12.20261207"
 api_compatible_with  = "0.6.0"   # DECLARED BREAK: `Pixel.rgba()` and `Pixel.value()` answer a

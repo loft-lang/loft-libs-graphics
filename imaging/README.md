@@ -22,7 +22,9 @@ loft install imaging
   carried**, and a source without an alpha channel arrives opaque (`a == 255`).
   A PNG states its own size, so the decode has a budget: a file that states more
   than 67,108,864 pixels (8192 x 8192) answers `null` before any memory is taken
-  for it; `png(max_pixels)` sets another budget.
+  for it; `png(max_pixels)` sets another budget.  The pixel data is inflated no
+  further than the size the header states: a small file whose data would inflate
+  past it answers `null` at that point, without inflating the rest.
 - `img.save_png(path) -> boolean` — encode.  Writes RGB when every texel is
   opaque and RGBA otherwise.  `Image.name` is not used; the path argument
   decides where it lands.

@@ -55,7 +55,10 @@ nothing.
 
 Fonts are read and rasterized in loft: a glyph's coverage is fontdue 0.9.3's, byte for byte, so
 text looks the same on every target.  A relative path is read against the directory of the
-program's main file (`source_dir()`).
+program's main file (`source_dir()`).  A font declares how many records its tables hold; each
+count is held to the bytes its table has, and a table whose count does not fit, or whose cmap
+segments overlap, reads as empty, so a malformed font loads at once with fewer glyphs mapped
+rather than reading past its own bytes.
 
 ### Native code and targets
 
