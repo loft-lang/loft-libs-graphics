@@ -46,27 +46,61 @@ static int64_t ip_handle(unsigned char *bytes, size_t size, unsigned w, unsigned
     return (int64_t) (intptr_t) r;
 }
 
-/* The header of a PNG states the image's size, and a few kilobytes of file can state billions
- * of pixels. The size is read from the header first and held against `max_pixels` before
- * anything is allocated for the pixels. */
-static int ip_within(const uint8_t *png, size_t n, int64_t max_pixels) {
-    LodePNGState state;
-    unsigned w = 0, h = 0, err;
-    lodepng_state_init(&state);
-    err = lodepng_inspect(&w, &h, &state, png, n);
-    lodepng_state_cleanup(&state);
-    if (err != 0 || w == 0 || h == 0 || max_pixels <= 0) return 0;
-    return (uint64_t) w * (uint64_t) h <= (uint64_t) max_pixels;
+/* The bytes `rows` rows of `w` pixels of `bpp` bits take in the inflated data: a filter byte
+ * per row, each row padded to a whole byte. */
+static uint64_t ip_rows_size(uint64_t w, uint64_t rows, uint64_t bpp) {
+    if (w == 0 || rows == 0) return 0;
+    return rows * (1u + (w * bpp + 7u) / 8u);
+}
+
+/* The size of the inflated pixel data of a `w` x `h` image of `bpp` bits a pixel: one pass of
+ * rows, or Adam7's seven reduced images when `interlaced`.  Every factor is below 2^32 and the
+ * pixel count is already held to the budget, so the 64-bit sums do not overflow. */
+static uint64_t ip_data_size(uint64_t w, uint64_t h, uint64_t bpp, int interlaced) {
+    if (!interlaced) return ip_rows_size(w, h, bpp);
+    return ip_rows_size((w + 7) / 8, (h + 7) / 8, bpp)
+         + ip_rows_size((w + 3) / 8, (h + 7) / 8, bpp)
+         + ip_rows_size((w + 3) / 4, (h + 3) / 8, bpp)
+         + ip_rows_size((w + 1) / 4, (h + 3) / 4, bpp)
+         + ip_rows_size((w + 1) / 2, (h + 1) / 4, bpp)
+         + ip_rows_size(w / 2, (h + 1) / 2, bpp)
+         + ip_rows_size(w, h / 2, bpp);
 }
 
 /* Any PNG colour type and depth, as 8-bit RGBA: palette and greyscale expanded, a tRNS colour
- * key made transparent, 16 bits taken to their high byte, a missing alpha opaque. */
+ * key made transparent, 16 bits taken to their high byte, a missing alpha opaque.
+ *
+ * The header of a PNG states the image's size, and a few kilobytes of file can state billions
+ * of pixels, so the size is read from the header first and held against `max_pixels` before
+ * anything is allocated for the pixels.  The pixel data is deflated, and deflate grows up to a
+ * thousand times as it inflates, so the inflate is held to the size the header's image has:
+ * data that would inflate past it stops there, an error, instead of inflating whole first. */
 int64_t ip_decode(const uint8_t *png, int64_t n, int64_t max_pixels) {
+    LodePNGState state;
     unsigned char *px = NULL;
-    unsigned w = 0, h = 0;
-    if (n <= 0) return 0;
-    if (!ip_within(png, (size_t) n, max_pixels)) return 0;
-    if (lodepng_decode32(&px, &w, &h, png, (size_t) n) != 0 || px == NULL) {
+    unsigned w = 0, h = 0, err;
+    uint64_t size;
+    if (n <= 0 || max_pixels <= 0) return 0;
+    lodepng_state_init(&state);
+    state.info_raw.colortype = LCT_RGBA;
+    state.info_raw.bitdepth = 8;
+    state.decoder.read_text_chunks = 0;
+    state.decoder.remember_unknown_chunks = 0;
+    err = lodepng_inspect(&w, &h, &state, png, (size_t) n);
+    if (err != 0 || w == 0 || h == 0 || (uint64_t) w * (uint64_t) h > (uint64_t) max_pixels) {
+        lodepng_state_cleanup(&state);
+        return 0;
+    }
+    size = ip_data_size(w, h, lodepng_get_bpp(&state.info_png.color),
+                        state.info_png.interlace_method != 0);
+    if (size == 0 || size > (uint64_t) SIZE_MAX) {
+        lodepng_state_cleanup(&state);
+        return 0;
+    }
+    state.decoder.zlibsettings.max_output_size = (size_t) size;
+    err = lodepng_decode(&px, &w, &h, &state, png, (size_t) n);
+    lodepng_state_cleanup(&state);
+    if (err != 0 || px == NULL) {
         free(px);
         return 0;
     }
