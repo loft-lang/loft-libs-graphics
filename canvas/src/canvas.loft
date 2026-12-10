@@ -921,40 +921,69 @@ fn tt_u32(b: const vector<u8>, at: integer) -> integer {
   tt_u16(b, at)*65536 + tt_u16(b, at + 2)
 }
 
-// The offset of table `tag` in the file, or -1 when the font has none.
-fn tt_table(b: const vector<u8>, tag: text) -> integer {
+// How many of `count` records of `size` bytes to read where `room` bytes are left: all of them
+// when they fit, else none.  A font declares its counts, and a few hundred bytes can declare
+// billions; a count its table cannot hold marks the table malformed, and a malformed table reads
+// as empty, the way a short one reads as zeros.
+fn tt_fit(count: integer, size: integer, room: integer) -> integer {
+  if count >= 0 && room >= 0 && count <= room / size { count } else { 0 }
+}
+
+// The directory record of table `tag`, or -1 when the font has none.
+fn tt_record(b: const vector<u8>, tag: text) -> integer {
   want = 0;
   for i in 0..4 { want = want * 256 + tag.byte_at(i); }
-  for i in 0..tt_u16(b, 4) {
+  for i in 0..tt_fit(tt_u16(b, 4), 16, len(b) - 12) {
     rec = 12 + 16 * i;
-    if tt_u32(b, rec) == want { return tt_u32(b, rec + 8); }
+    if tt_u32(b, rec) == want { return rec; }
   }
   -1
 }
 
-// The ranges of one `cmap` subtable at `sub` (formats 4 and 12); empty for any other format.
-fn tt_cmap_ranges(b: const vector<u8>, sub: integer) -> vector<CmapRange> {
+// The offset of table `tag` in the file, or -1 when the font has none.
+fn tt_table(b: const vector<u8>, tag: text) -> integer {
+  rec = tt_record(b, tag);
+  if rec < 0 { -1 } else { tt_u32(b, rec + 8) }
+}
+
+// Where table `tag` ends: its offset plus its declared length, held to the file's own end.
+fn tt_table_end(b: const vector<u8>, tag: text) -> integer {
+  rec = tt_record(b, tag);
+  if rec < 0 { return -1; }
+  end = tt_u32(b, rec + 8) + tt_u32(b, rec + 12);
+  if end > len(b) { len(b) } else { end }
+}
+
+// The ranges of one `cmap` subtable at `sub` (formats 4 and 12), the table ending at `end`;
+// empty for any other format.
+fn tt_cmap_ranges(b: const vector<u8>, sub: integer, end: integer) -> vector<CmapRange> {
   out: vector<CmapRange> = [];
   format = tt_u16(b, sub);
   if format == 12 {
-    for i in 0..tt_u32(b, sub + 12) {
+    for i in 0..tt_fit(tt_u32(b, sub + 12), 12, end - sub - 16) {
       g = sub + 16 + 12 * i;
       out += [
         CmapRange { first: tt_u32(b, g), last: tt_u32(b, g + 4), glyph: tt_u32(b, g + 8) },
       ];
     }
   } else if format == 4 {
-    seg_x2 = tt_u16(b, sub + 6);
+    // four arrays of a u16 per segment and a pad: segments the table cannot hold read as none
+    seg_x2 = tt_fit(tt_u16(b, sub + 6) / 2, 8, end - sub - 16) * 2;
     ends = sub + 14;
     starts = ends + seg_x2 + 2;
     deltas = starts + seg_x2;
     offsets = deltas + seg_x2;
+    // Segments come in order and do not overlap, so together they name each character once;
+    // a segment that starts at or before the previous one's end stops the map there.
+    prev_last = -1;
     for i in 0..seg_x2 / 2 {
       last = tt_u16(b, ends + 2 * i);
       first = tt_u16(b, starts + 2 * i);
       delta = tt_u16(b, deltas + 2 * i);
       ro = tt_u16(b, offsets + 2 * i);
       if first > last || first == 65535 { continue; }
+      if first <= prev_last { break; }
+      prev_last = last;
       if ro == 0 {
         // glyph = (c + delta) mod 65536: one run, split where the sum wraps.
         g0 = (first + delta) % 65536;
@@ -971,7 +1000,9 @@ fn tt_cmap_ranges(b: const vector<u8>, sub: integer) -> vector<CmapRange> {
         ]; }
       } else {
         for c in first..last + 1 {
-          g = tt_u16(b, offsets + 2 * i + ro + 2 * (c - first));
+          at = offsets + 2 * i + ro + 2 * (c - first);
+          if at + 2 > end { break; }
+          g = tt_u16(b, at);
           if g != 0 {
             out += [
               CmapRange { first: c, last: c, glyph: (g + delta) % 65536 },
@@ -1013,15 +1044,18 @@ pub fn load_font(path: text) -> Font? {
     f.descender = tt_i16(b, os2 + 70);
     f.line_gap = tt_i16(b, os2 + 72);
   }
-  for i in 0..tt_u16(b, hhea + 34) { f.advances += [tt_u16(b, hmtx + 4 * i)]; }
+  metrics = tt_fit(tt_u16(b, hhea + 34), 4, tt_table_end(b, "hmtx") - hmtx);
+  for i in 0..metrics { f.advances += [tt_u16(b, hmtx + 4 * i)]; }
   // The best Unicode map: a full-range format 12 if the font has one, else a BMP format 4.
+  cmap_end = tt_table_end(b, "cmap");
   best = -1;
   best_rank = 0;
-  for i in 0..tt_u16(b, cmap + 2) {
+  for i in 0..tt_fit(tt_u16(b, cmap + 2), 8, cmap_end - cmap - 4) {
     rec = cmap + 4 + 8 * i;
     platform = tt_u16(b, rec);
     encoding = tt_u16(b, rec + 2);
     sub = cmap + tt_u32(b, rec + 4);
+    if sub >= cmap_end { continue; }
     unicode = platform == 0 || (platform == 3 && (encoding == 1 || encoding == 10));
     format = tt_u16(b, sub);
     rank = if !unicode { 0 } else if format == 12 { 2 } else if format == 4 { 1 } else { 0 };
@@ -1029,16 +1063,20 @@ pub fn load_font(path: text) -> Font? {
       best = sub; best_rank = rank;
     }
   }
-  if best >= 0 { f.cmap = tt_cmap_ranges(b, best); }
+  if best >= 0 { f.cmap = tt_cmap_ranges(b, best, cmap_end); }
   kern = tt_table(b, "kern");
   if kern >= 0 && tt_u16(b, kern) == 0 {
+    kern_end = tt_table_end(b, "kern");
     at = kern + 4;
-    for _ in 0..tt_u16(b, kern + 2) {
+    for _ in 0..tt_fit(tt_u16(b, kern + 2), 6, kern_end - at) {
       length = tt_u16(b, at + 2);
       coverage = tt_u16(b, at + 4);
+      // a subtable shorter than its own header, or past the table, ends the table
+      if length < 6 || at + 6 > kern_end { break; }
       // A horizontal format 0 subtable that adjusts advances (no minimum, no cross-stream).
+      // Its pairs are held to the table's end, not to `length`: a u16, it wraps on a long one.
       if coverage / 256 == 0 && (coverage & 7) == 1 {
-        for p in 0..tt_u16(b, at + 6) {
+        for p in 0..tt_fit(tt_u16(b, at + 6), 6, kern_end - at - 14) {
           e = at + 14 + 6 * p;
           f.kern += [
             KernPair { key: tt_u16(b, e)*65536 + tt_u16(b, e + 2), value: tt_i16(b, e + 4) },
@@ -1380,10 +1418,16 @@ fn tt_glyph_range(self: const Font, g: integer) -> vector<integer> {
   head = tt_table(self.data, "head");
   loca = tt_table(self.data, "loca");
   glyf = tt_table(self.data, "glyf");
-  if head < 0 || loca < 0 || glyf < 0 { return [0, 0]; }
-  if tt_i16(self.data, head + 50) == 0 {
+  if head < 0 || loca < 0 || glyf < 0 || g < 0 { return [0, 0]; }
+  // the glyph's two `loca` entries, and the outline they name, lie inside their tables
+  short_loca = tt_i16(self.data, head + 50) == 0;
+  entry = if short_loca { 2 } else { 4 };
+  if tt_fit(g + 2, entry, tt_table_end(self.data, "loca") - loca) == 0 { return [0, 0]; }
+  range = if short_loca {
     [glyf + 2 * tt_u16(self.data, loca + 2 * g), glyf + 2 * tt_u16(self.data, loca + 2 * g + 2)]
-  } else { [glyf + tt_u32(self.data, loca + 4 * g), glyf + tt_u32(self.data, loca + 4 * g + 4)] }
+  } else { [glyf + tt_u32(self.data, loca + 4 * g), glyf + tt_u32(self.data, loca + 4 * g + 4)] };
+  if (range[1] ?? 0) > tt_table_end(self.data, "glyf") { return [0, 0]; }
+  range
 }
 
 fn tt_f2dot14(b: const vector<u8>, at: integer) -> single {
@@ -1404,11 +1448,14 @@ fn tt_outline(self: const Font, g: integer, pen: TtPen, o: Outliner, depth: inte
   walked += 1;
   range = self.tt_glyph_range(g);
   start = range[0];
-  if range[1] <= start { return; }
+  end = range[1];
+  if end <= start { return; }
   b = self.data;
   contours = tt_i16(b, start);
   at = start + 10;
   if contours > 0 {
+    // the contours' end points, and every flag after them, lie inside the glyph's own bytes
+    if tt_fit(contours, 2, end - at) == 0 { return; }
     ends: vector<integer> = [];
     for i in 0..contours { ends += [tt_u16(b, at + 2 * i)]; }
     total = (ends[contours - 1] ?? 0)+1;
@@ -1417,6 +1464,7 @@ fn tt_outline(self: const Font, g: integer, pen: TtPen, o: Outliner, depth: inte
     at += 2 + tt_u16(b, at);
     flags: vector<integer> = [];
     while len(flags) < total {
+      if at >= end { return; }
       flag = tt_u8(b, at);
       at += 1;
       flags += [flag];
@@ -1470,6 +1518,7 @@ fn tt_outline(self: const Font, g: integer, pen: TtPen, o: Outliner, depth: inte
   } else if contours < 0 {
     more = true;
     while more {
+      if at + 4 > end { return; }
       fl = tt_u16(b, at);
       comp = tt_u16(b, at + 2);
       at += 4;

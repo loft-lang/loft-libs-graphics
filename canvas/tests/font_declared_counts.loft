@@ -1,0 +1,183 @@
+// Copyright (c) 2026 Jurjen Stellingwerff
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+// A TrueType font declares how many records each of its tables holds: groups in a cmap format 12
+// subtable, segments in a format 4 one, subtables and pairs in `kern`.  A few hundred bytes of
+// file can declare billions of them.  `load_font` holds every declared count against the bytes
+// its table has left before it reserves or loops on it: a count the table cannot hold reads as a
+// malformed table, which is read as empty, and the load answers at once.  Each font below is
+// built byte by byte; before the counts were checked, the first two never answered and the third
+// walked a hundred million characters.
+
+use canvas;
+
+struct Table {
+  tag: text,
+  bytes: vector<u8>,
+}
+
+fn be16(b: &vector<u8>, v: integer) {
+  b += [((v >> 8) & 255) as u8, (v & 255) as u8];
+}
+
+fn be32(b: &vector<u8>, v: integer) {
+  be16(b, (v >> 16) & 65535);
+  be16(b, v & 65535);
+}
+
+fn zeros(n: integer) -> vector<u8> {
+  v: vector<u8> = [];
+  for _ in 0..n { v += [0 as u8]; }
+  v
+}
+
+// The file: the table directory with each table's true offset and length, then the tables.
+fn font_file(tables: const vector<Table>) -> vector<u8> {
+  b: vector<u8> = [];
+  be32(b, 65536);
+  be16(b, len(tables));
+  be16(b, 0);
+  be16(b, 0);
+  be16(b, 0);
+  at = 12 + 16 * len(tables);
+  for t in tables {
+    for i in 0..4 { b += [(t.tag.byte_at(i) & 255) as u8]; }
+    be32(b, 0);
+    be32(b, at);
+    be32(b, len(t.bytes));
+    at += len(t.bytes);
+  }
+  for t in tables { b += t.bytes; }
+  b
+}
+
+// `head`, `hhea` and `hmtx` of a 1000-unit em whose every glyph advances 500 units, then `more`.
+fn with_metrics(more: const vector<Table>) -> vector<Table> {
+  head = zeros(18);
+  be16(head, 1000);
+  head += zeros(34);
+  hhea = zeros(4);
+  be16(hhea, 800);
+  be16(hhea, 65536 - 200);
+  hhea += zeros(26);
+  be16(hhea, 1);
+  hmtx: vector<u8> = [];
+  be16(hmtx, 500);
+  be16(hmtx, 0);
+  out = [Table { tag: "head", bytes: head }, Table { tag: "hhea", bytes: hhea }, Table { tag: "hmtx", bytes: hmtx }];
+  out += more;
+  out
+}
+
+// A cmap with one Unicode subtable, `sub`.
+fn cmap_of(sub: const vector<u8>) -> Table {
+  b: vector<u8> = [];
+  be16(b, 0);
+  be16(b, 1);
+  be16(b, 3);
+  be16(b, 10);
+  be32(b, 12);
+  b += sub;
+  Table { tag: "cmap", bytes: b }
+}
+
+// A format 12 subtable mapping 'A' to glyph 1 and 'V' to glyph 2, declaring `groups` groups.
+fn format12(groups_hi: integer, groups_lo: integer) -> vector<u8> {
+  b: vector<u8> = [];
+  be16(b, 12);
+  be16(b, 0);
+  be32(b, 16 + 24);
+  be32(b, 0);
+  be16(b, groups_hi);
+  be16(b, groups_lo);
+  for c in [65, 86] {
+    be32(b, c);
+    be32(b, c);
+    be32(b, if c == 65 { 1 } else { 2 });
+  }
+  b
+}
+
+// A kern table of `tables` subtables, the first `length` bytes long, declaring `pairs` pairs,
+// holding the one pair A-V at -100.
+fn kern_of(tables: integer, length: integer, pairs: integer) -> Table {
+  b: vector<u8> = [];
+  be16(b, 0);
+  be16(b, tables);
+  be16(b, 0);
+  be16(b, length);
+  be16(b, 1);
+  be16(b, pairs);
+  be16(b, 0);
+  be16(b, 0);
+  be16(b, 0);
+  be16(b, 1);
+  be16(b, 2);
+  be16(b, 65536 - 100);
+  Table { tag: "kern", bytes: b }
+}
+
+fn load(name: text, tables: const vector<Table>) -> canvas::Font? {
+  path = "{source_dir()}/_tmp_{name}.ttf";
+  assert(write_bytes(path, font_file(tables)), "the crafted font {name} is written");
+  canvas::load_font(path)
+}
+
+fn test_a_well_formed_cmap_and_kern_table_are_read_whole() {
+  f = load("counts_ok", with_metrics([cmap_of(format12(0, 2)), kern_of(1, 20, 1)])) ?? return;
+  w = f.measure("AV", 1000.0);
+  assert(w == 900.0, "A and V advance 500 each and kern -100: {w}");
+}
+
+fn test_a_format_12_group_count_past_its_table_reads_as_empty() {
+  t0 = ticks();
+  loaded = load("counts_cmap12", with_metrics([cmap_of(format12(65535, 65535))]));
+  took = ticks() - t0;
+  assert(loaded != null, "the font loads");
+  f = loaded ?? return;
+  assert(took < 2000000, "the load answers at once: {took} us");
+  w = f.measure("AV", 1000.0);
+  assert(w == 1000.0, "the map reads as empty, so A and V are the missing glyph: {w}");
+}
+
+fn test_a_kern_subtable_of_no_length_stops_the_table() {
+  t0 = ticks();
+  loaded = load("counts_kern", with_metrics([cmap_of(format12(0, 2)), kern_of(65535, 0, 65535)]));
+  took = ticks() - t0;
+  assert(loaded != null, "the font loads");
+  f = loaded ?? return;
+  assert(took < 2000000, "the load answers at once: {took} us");
+  w = f.measure("AV", 1000.0);
+  assert(w == 1000.0, "the kern table reads as empty: {w}");
+}
+
+fn test_a_kern_pair_count_past_its_table_reads_as_empty() {
+  f = load("counts_pairs", with_metrics([cmap_of(format12(0, 2)), kern_of(1, 20, 65535)])) ?? return;
+  w = f.measure("AV", 1000.0);
+  assert(w == 1000.0, "the subtable reads as empty: {w}");
+}
+
+// Format 4 segments are ordered and do not overlap, so together they cover each character once.
+// These 2000 each claim the whole plane through the glyph array: read as given, that is a
+// hundred million characters.
+fn test_overlapping_format_4_segments_stop_the_map() {
+  segs = 2000;
+  b: vector<u8> = [];
+  be16(b, 4);
+  be16(b, 16 + 8 * segs);
+  be16(b, 0);
+  be16(b, 2 * segs);
+  be16(b, 0);
+  be16(b, 0);
+  be16(b, 0);
+  for _ in 0..segs { be16(b, 65534); }
+  be16(b, 0);
+  for _ in 0..segs { be16(b, 32); }
+  for _ in 0..segs { be16(b, 0); }
+  for _ in 0..segs { be16(b, 2); }
+  t0 = ticks();
+  loaded = load("counts_cmap4", with_metrics([cmap_of(b)]));
+  took = ticks() - t0;
+  assert(loaded != null, "the font loads");
+  assert(took < 2000000, "the load answers at once: {took} us");
+}
