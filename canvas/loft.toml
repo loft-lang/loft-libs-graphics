@@ -1,6 +1,6 @@
 [package]
 name = "canvas"
-version = "0.1.0"
+version = "0.1.1"
 loft = ">=2026.12.20261207"
 repository = "loft-libs-graphics"
 description = "A 2D pixel canvas for loft: lines, shapes, polygons, resampling, PNG files and TrueType text, with no window or GPU"
