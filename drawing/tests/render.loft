@@ -45,6 +45,7 @@ fn scene_source() -> text {
   `
 }
 
+#test
 fn test_the_rendered_picture_is_the_oracles() {
   sc = parse_scene(scene_source());
   assert(len(sc.unparsed) == 0, "every line parsed");
@@ -76,6 +77,7 @@ fn test_the_rendered_picture_is_the_oracles() {
     "0000000015db552413d74e0d00000000", "the rendered pixels are the oracle's");
 }
 
+#test
 fn test_the_supersample_factor_is_part_of_the_contract() {
   // Not a preference: every golden in the corpus was drawn at this factor, and a
   // scene resampled from any other one is a different picture.
@@ -94,6 +96,7 @@ fn sky_source() -> text {
   `
 }
 
+#test
 fn test_a_sky_a_grey_fill_and_a_smooth_taper() {
   // The other half of the grammar: an opaque background (so the resample has no
   // alpha to work through), the grey `fill=L` spelling, a stroke whose width
@@ -134,6 +137,7 @@ fn gradient_source() -> text {
   `
 }
 
+#test
 fn test_both_gradients_are_the_oracles() {
   // A radial with an explicit `at=` whose centre is OFF the shape's own centre, a
   // linear with an explicit `dir=`, and a radial with NEITHER — so the defaults

@@ -123,12 +123,14 @@ fn load(name: text, tables: const vector<Table>) -> canvas::Font? {
   canvas::load_font(path)
 }
 
+#test
 fn test_a_well_formed_cmap_and_kern_table_are_read_whole() {
   f = load("counts_ok", with_metrics([cmap_of(format12(0, 2)), kern_of(1, 20, 1)])) ?? return;
   w = f.measure("AV", 1000.0);
   assert(w == 900.0, "A and V advance 500 each and kern -100: {w}");
 }
 
+#test
 fn test_a_format_12_group_count_past_its_table_reads_as_empty() {
   t0 = ticks();
   loaded = load("counts_cmap12", with_metrics([cmap_of(format12(65535, 65535))]));
@@ -140,6 +142,7 @@ fn test_a_format_12_group_count_past_its_table_reads_as_empty() {
   assert(w == 1000.0, "the map reads as empty, so A and V are the missing glyph: {w}");
 }
 
+#test
 fn test_a_kern_subtable_of_no_length_stops_the_table() {
   t0 = ticks();
   loaded = load("counts_kern", with_metrics([cmap_of(format12(0, 2)), kern_of(65535, 0, 65535)]));
@@ -151,6 +154,7 @@ fn test_a_kern_subtable_of_no_length_stops_the_table() {
   assert(w == 1000.0, "the kern table reads as empty: {w}");
 }
 
+#test
 fn test_a_kern_pair_count_past_its_table_reads_as_empty() {
   f = load("counts_pairs", with_metrics([cmap_of(format12(0, 2)), kern_of(1, 20, 65535)])) ?? return;
   w = f.measure("AV", 1000.0);
@@ -160,6 +164,7 @@ fn test_a_kern_pair_count_past_its_table_reads_as_empty() {
 // Format 4 segments are ordered and do not overlap, so together they cover each character once.
 // These 2000 each claim the whole plane through the glyph array: read as given, that is a
 // hundred million characters.
+#test
 fn test_overlapping_format_4_segments_stop_the_map() {
   segs = 2000;
   b: vector<u8> = [];

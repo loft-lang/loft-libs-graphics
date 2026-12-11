@@ -83,6 +83,7 @@ fn shift_left() -> vector<float> {
 }
 
 // A shader that does not compile answers null; the window stays usable.
+#test
 fn test_a_broken_shader_is_null() {
   wo = open_window(16, 16, "g5-broken");
   if !display() { return; }
@@ -101,6 +102,7 @@ fn drawn_once(w: Window, s: Shader, m: const GpuMesh) {
 }
 
 // A shader and a mesh that outlive their window: their death after the close does nothing.
+#test
 fn test_resources_outliving_their_window() {
   if !display() { return; }
   for i in 0..20 {
@@ -114,6 +116,7 @@ fn test_resources_outliving_their_window() {
 
 // A square drawn on a pass with a material: the values are the material's, and a second
 // material of the shader keeps its own.
+#test
 fn test_a_square_takes_its_uniforms() {
   wo = open_window(64, 48, "b1-shader");
   if !display() { return; }

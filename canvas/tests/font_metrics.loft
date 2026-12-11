@@ -7,6 +7,7 @@ use canvas::*;
 
 fn near(a: float, b: float) -> boolean { (a - b) < 0.0001 && (b - a) < 0.0001 }
 
+#test
 fn test_the_fixture_font_measures_as_fontdue_did() {
   loaded = canvas::load_font("../examples/LiberationSansNarrow-Bold.ttf");
   assert(loaded != null, "the bundled fixture font must load");
@@ -25,6 +26,7 @@ fn test_the_fixture_font_measures_as_fontdue_did() {
   assert(f.measure("", 40.0) == 0.0, "nothing measures nothing");
 }
 
+#test
 fn test_a_missing_or_foreign_file_is_no_font() {
   assert(canvas::load_font("../examples/no-such-font.ttf") == null, "a missing file is null");
   assert(canvas::load_font("../examples/LiberationSansNarrow-Bold.LICENSE.txt") == null,

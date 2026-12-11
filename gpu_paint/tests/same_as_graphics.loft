@@ -147,6 +147,7 @@ fn rectangles_opaque_blended_and_after_a_resize_on(table: i64) {
 }
 
 // @GPP-001 — opaque and alpha-blended rectangles, plus projection resize.
+#test
 fn test_rectangles_opaque_blended_and_after_a_resize() {
   for t in backends() { rectangles_opaque_blended_and_after_a_resize_on(t); }
 }
@@ -182,6 +183,7 @@ fn an_image_keeps_its_rows_and_skips_the_transparent_on(table: i64) {
   assert(len(dev.refusals()) == 0, "nothing refused: {dev.refusals()} [{gpu::backend_name()}]");
 }
 
+#test
 fn test_an_image_keeps_its_rows_and_skips_the_transparent() {
   for t in backends() { an_image_keeps_its_rows_and_skips_the_transparent_on(t); }
 }
@@ -224,6 +226,7 @@ fn sprites_at_pixel_positions_and_in_a_scene_with_depth_on(table: i64) {
   assert(len(dev.refusals()) == 0, "nothing refused: {dev.refusals()} [{gpu::backend_name()}]");
 }
 
+#test
 fn test_sprites_at_pixel_positions_and_in_a_scene_with_depth() {
   for t in backends() { sprites_at_pixel_positions_and_in_a_scene_with_depth_on(t); }
 }
@@ -271,6 +274,7 @@ fn a_painter_draws_into_a_texture_that_another_shows_on(table: i64) {
   assert(len(dev.refusals()) == 0, "nothing refused: {dev.refusals()} [{gpu::backend_name()}]");
 }
 
+#test
 fn test_a_painter_draws_into_a_texture_that_another_shows() {
   for t in backends() { a_painter_draws_into_a_texture_that_another_shows_on(t); }
 }
@@ -288,6 +292,7 @@ fn a_painter_for_the_window_is_refused_in_a_pass_into_a_texture_on(table: i64) {
   assert((got[0] ?? "") == "bind: the pipeline was built for another kind of target than this pass draws into", "the painter's pipeline is the window's: {got} [{gpu::backend_name()}]");
 }
 
+#test
 fn test_a_painter_for_the_window_is_refused_in_a_pass_into_a_texture() {
   for t in backends() { a_painter_for_the_window_is_refused_in_a_pass_into_a_texture_on(t); }
 }

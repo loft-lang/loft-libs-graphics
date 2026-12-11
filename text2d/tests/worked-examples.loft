@@ -12,6 +12,7 @@ use text2d::*;
 // exactly what `write_text` answers — an empty string included (0), and a scale below 1, which
 // draws at 1 and measures at 1.  `Metrics.width` is the ADVANCE extent, what a box is reserved
 // by: one trailing gap more.
+#test
 fn test_measured_is_drawn() {
   cv = canvas(64, 32, 0);
   assert(text_width("HI", 1) == 11 && text_width("HI", 2) == 22, "5 + 1 + 5, then doubled");
@@ -25,6 +26,7 @@ fn test_measured_is_drawn() {
 // a count applied as a byte range keeps fewer characters than it measured, and only in text
 // that is not ASCII: "héllo"[0..5] is "héll".  `take_chars` takes characters, and `fit_text`
 // cuts with it, leaving room for its ".." marker.
+#test
 fn test_text_is_cut_by_characters() {
   s = "héllo";
   assert(len(s) == 5 && s[0..5] == "héll", "a byte range of 5 is four characters here");
@@ -38,6 +40,7 @@ fn test_text_is_cut_by_characters() {
 // time it meets it and never again, so `atlas_writes` — what a GL consumer uploads on — stops
 // at the number of distinct glyphs however much text goes through.  A full sheet REFUSES: the
 // quad carries cell -1 and draws nothing, rather than another glyph's pixels.
+#test
 fn test_a_changing_label_costs_no_write() {
   at = atlas_new(1, 16);
   for i in 0..600 { _ = at.layout("{i % 10}", 0, 0); }

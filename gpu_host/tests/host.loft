@@ -19,6 +19,7 @@ fn must_draw(can: boolean) -> boolean {
   can
 }
 
+#test
 fn test_the_backends_are_asked_in_one_order() {
   names = gpu_host::backends();
   assert(len(names) <= 3, "three backends are known: {names}");
@@ -68,6 +69,7 @@ fn gap(a: u32, b: u32) -> integer {
   worst
 }
 
+#test
 fn test_a_program_that_names_no_backend_draws_one_picture_on_each() {
   if !display() { return; }
   shown = first();

@@ -827,7 +827,7 @@ pub struct Pass {
 }
 
 // A pass ends with its value — unless a later pass ended it already.
-fn OpDrop(self: Pass) {
+operator drop(self: Pass) {
   if self.win.open_pass == self.serial {
     self.win.dev.end();
     self.win.open_pass = 0;

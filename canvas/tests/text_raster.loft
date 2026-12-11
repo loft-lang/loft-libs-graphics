@@ -10,6 +10,7 @@ use imaging::*;
 
 const FIXTURE = "../examples/LiberationSansNarrow-Bold.ttf";
 
+#test
 fn test_a_glyph_is_fontdues() {
   f = load_font(FIXTURE) ?? return assert(false, "the fixture font loads");
   g = f.rasterize('A', 12.0);
@@ -27,6 +28,7 @@ fn test_a_glyph_is_fontdues() {
 }
 
 // `é` is a composite in this font: the `e` and the accent placed by a component transform.
+#test
 fn test_a_composite_glyph_is_fontdues() {
   f = load_font(FIXTURE) ?? return assert(false, "the fixture font loads");
   g = f.rasterize('é', 13.0);
@@ -42,6 +44,7 @@ fn test_a_composite_glyph_is_fontdues() {
   assert(g.coverage == want, "é at 13: {g.coverage}");
 }
 
+#test
 fn test_a_space_covers_nothing() {
   f = load_font(FIXTURE) ?? return assert(false, "the fixture font loads");
   g = f.rasterize(' ', 13.0);
@@ -50,6 +53,7 @@ fn test_a_space_covers_nothing() {
 }
 
 // 0.9 drew "AV" at 18 px, kerned, into tests/gold/gold-text-fixture.png.
+#test
 fn test_text_on_a_canvas_is_the_gold_image() {
   f = load_font(FIXTURE) ?? return assert(false, "the fixture font loads");
   cv = canvas(64, 32, rgb(255, 255, 255));

@@ -16,6 +16,7 @@ fn grass(x: float, sway: float) -> stage::Place {
 
 // ⚠ THE GATE: 500 sprites, 100 ticks of the clock, NOT ONE FLOAT of the instance
 // buffer changed.  Stepping a stored phase would rewrite all 500 every frame.
+#test
 fn test_five_hundred_swaying_sprites_cost_no_updates() {
   st = stage::stage_new();
   for i in 0..500 { _ = st.node_add(-1, grass((i * 3) as float, 4.0)); }
@@ -32,6 +33,7 @@ fn test_five_hundred_swaying_sprites_cost_no_updates() {
 // ⚠ AND THEY ARE NOT IN LOCKSTEP.  A phase derived from position is the whole
 // reason a field looks like a field; one clock with no phase would sway every tuft
 // identically, which reads as the ground moving rather than the grass.
+#test
 fn test_neighbours_are_out_of_step() {
   st = stage::stage_new();
   a = st.node_add(-1, grass(0.0, 5.0));
@@ -47,6 +49,7 @@ fn test_neighbours_are_out_of_step() {
 }
 
 // The clock moves them: the same tuft is somewhere else a moment later.
+#test
 fn test_the_clock_moves_them() {
   st = stage::stage_new();
   n = st.node_add(-1, grass(4.0, 5.0));
@@ -60,6 +63,7 @@ fn test_the_clock_moves_them() {
 
 // Amplitude bounds it — a sine times an amplitude can do nothing else, and a tuft
 // that wandered off its tile would be a bug you only see in a wide shot.
+#test
 fn test_the_sway_is_bounded_by_its_amplitude() {
   st = stage::stage_new();
   n = st.node_add(-1, grass(3.0, 2.0));
@@ -73,6 +77,7 @@ fn test_the_sway_is_bounded_by_its_amplitude() {
 
 // Zero amplitude is still — the degenerate case proved, so a scene with no wind is
 // the same picture it was before sway existed.
+#test
 fn test_no_amplitude_is_no_motion() {
   st = stage::stage_new();
   n = st.node_add(-1, grass(3.0, 0.0));
@@ -90,6 +95,7 @@ fn test_no_amplitude_is_no_motion() {
 // ⚠ SWAY IS VISUAL ONLY.  It displaces what is drawn and never the footprint, so a
 // swaying tree keeps its depth, its bounds and its hit area — one that re-sorted as
 // it swayed would flicker past its neighbours.
+#test
 fn test_sway_does_not_move_the_footprint() {
   st = stage::stage_new();
   n = st.node_add(-1, grass(10.0, 6.0));
@@ -109,6 +115,7 @@ fn test_sway_does_not_move_the_footprint() {
 
 // The picture does change, though — a sway that no one could see would pass every
 // numeric test above.
+#test
 fn test_the_drawn_picture_actually_moves() {
   st = stage::stage_new();
   _ = st.node_add(-1, grass(10.0, 6.0));

@@ -26,6 +26,7 @@ use shapes::*;
 // shape by an epsilon itself.  It is also what makes 0.0 an unambiguous
 // no-overlap sentinel in the depth functions: a real overlap always penetrates by
 // strictly more than zero.
+#test
 fn test_touching_is_not_overlapping() {
   left = shapes::Rect { rx: 0.0, ry: 0.0, rw: 10.0, rh: 10.0 };
   right = shapes::Rect { rx: 10.0, ry: 0.0, rw: 10.0, rh: 10.0 };
@@ -68,6 +69,7 @@ fn test_touching_is_not_overlapping() {
 // are independent calls that each re-run the overlap test, and their 0.0 means
 // "these do not overlap at all" — never "they meet with zero penetration on this
 // axis", which the strict predicate makes impossible.
+#test
 fn test_depth_says_how_far_not_which_way() {
   mover = shapes::Rect { rx: 0.0, ry: 0.0, rw: 10.0, rh: 10.0 };
   wall = shapes::Rect { rx: 8.0, ry: 3.0, rw: 10.0, rh: 10.0 };
@@ -109,6 +111,7 @@ fn test_depth_says_how_far_not_which_way() {
 // why containment answers TRUE: a circle wholly inside clamps to its own centre,
 // distance 0, so "overlap" here includes "one contains the other", which a
 // nearest-point-on-the-PERIMETER reading would get backwards.
+#test
 fn test_circle_is_not_its_bounding_box() {
   r = shapes::Rect { rx: 0.0, ry: 0.0, rw: 10.0, rh: 10.0 };
 

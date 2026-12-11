@@ -10,6 +10,7 @@ use tween::*;
 // leftover.  Sixty steps of 50 000 and thirty of 100 000 are both exactly the 3 000 000 a
 // tween of that duration needs, so it lands on `to` at either rate; and the units past its end
 // are handed back, which is what lets a chain run its next link for exactly that long.
+#test
 fn test_integer_time_lands_and_hands_back_the_rest() {
   at60 = tween_new(0.0, 1.0, 3000000);
   for _i in 0..60 { _ = at60.advance(50000); }
@@ -27,6 +28,7 @@ fn test_integer_time_lands_and_hands_back_the_rest() {
 
 // @TWN-002 — `lerp` is `a·(1−t) + b·t`, and the other spelling misses the end.  `a + (b−a)·t`
 // loses `b` inside `b − a` when the two are far apart: from 1e17 to 1.0 it arrives at 0.0.
+#test
 fn test_lerp_hits_the_end_the_other_form_misses() {
   a = 1e17;
   b = 1.0;
@@ -45,6 +47,7 @@ fn float_is_a_double() -> boolean {
   1.0 + 0.000000000001 > 1.0
 }
 
+#test
 fn test_endpoints_are_exact_and_overshoot_is_meant() {
   for c in [Curve.Linear, Quad, Sine, Expo, Back, Elastic, Bounce] {
     for s in [Shape.In, Out, InOut] {

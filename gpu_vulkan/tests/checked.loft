@@ -25,6 +25,7 @@ fn counting() -> boolean {
   gpu_vulkan::checked() && (env_variable("GPU_VULKAN_DEBUG") ?? "") != "abort"
 }
 
+#test
 fn test_an_unchecked_build_counts_nothing_and_a_checked_one_starts_at_none() {
   devo = gpu::open(gpu_vulkan::table(), 64, 48, "checked-none");
   if !display() { return; }
@@ -41,6 +42,7 @@ fn test_an_unchecked_build_counts_nothing_and_a_checked_one_starts_at_none() {
 }
 
 // A buffer released twice and used after: two faults, and the program goes on.
+#test
 fn test_a_checked_build_refuses_a_handle_used_after_its_release() {
   devo = gpu::open(gpu_vulkan::table(), 64, 48, "checked-handle");
   if !display() || !counting() { return; }
@@ -56,6 +58,7 @@ fn test_a_checked_build_refuses_a_handle_used_after_its_release() {
 // What a program CAN do through `gpu`: write a buffer after it closed the buffer's window.
 // The library as it ships takes the call and does nothing; a checked build names it.  Letting
 // the buffer go after the close stays in order, and is no fault.
+#test
 fn test_a_checked_build_names_a_buffer_written_after_its_device_closed() {
   devo = gpu::open(gpu_vulkan::table(), 64, 48, "checked-closed");
   // a build set to stop at the first fault is not handed one
@@ -79,6 +82,7 @@ fn test_a_checked_build_names_a_buffer_written_after_its_device_closed() {
 }
 
 // A checked build with its checks turned off from the program counts nothing more.
+#test
 fn test_checks_turned_off_count_nothing() {
   if !display() || !counting() { return; }
   gpu_vulkan::check(false);

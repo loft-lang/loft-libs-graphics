@@ -474,6 +474,7 @@ fn depth_and_blend(dev: gpu::Device) -> vector<u32> {
   dev.capture()
 }
 
+#test
 fn test_depth_and_blend() {
   both("depth-blend", depth_and_blend, exact());
 }
@@ -515,6 +516,7 @@ fn depth_written_untested(dev: gpu::Device) -> vector<u32> {
   c
 }
 
+#test
 fn test_a_depth_written_without_a_test() {
   both("depth-write", depth_written_untested, exact());
 }
@@ -558,6 +560,7 @@ fn cull_scissor_viewport(dev: gpu::Device) -> vector<u32> {
   dev.capture()
 }
 
+#test
 fn test_cull_scissor_and_viewport() {
   both("cull-scissor-viewport", cull_scissor_viewport, exact());
 }
@@ -577,6 +580,7 @@ fn texture_nearest(dev: gpu::Device) -> vector<u32> {
   dev.capture()
 }
 
+#test
 fn test_a_texture_put_and_sampled_nearest() {
   both("texture-nearest", texture_nearest, exact());
 }
@@ -596,6 +600,7 @@ fn texture_linear(dev: gpu::Device) -> vector<u32> {
   dev.capture()
 }
 
+#test
 fn test_a_texture_sampled_between_its_pixels() {
   both("texture-linear", texture_linear, filter_weights());
 }
@@ -626,6 +631,7 @@ fn copies_and_indices(dev: gpu::Device) -> vector<u32> {
   dev.capture()
 }
 
+#test
 fn test_copies_and_an_index_list() {
   both("copies-indices", copies_and_indices, exact());
 }
@@ -644,6 +650,7 @@ fn lines(dev: gpu::Device) -> vector<u32> {
   dev.capture()
 }
 
+#test
 fn test_lines() {
   both("lines", lines, line_steps());
 }
@@ -662,6 +669,7 @@ fn points(dev: gpu::Device) -> vector<u32> {
   dev.capture()
 }
 
+#test
 fn test_points() {
   both("points", points, point_edges());
 }
@@ -701,6 +709,7 @@ fn into_a_target(dev: gpu::Device) -> vector<u32> {
   dev.capture()
 }
 
+#test
 fn test_a_scene_drawn_into_a_texture_first() {
   both("target", into_a_target, exact());
 }
@@ -722,6 +731,7 @@ fn target_read_back(dev: gpu::Device) -> vector<u32> {
   dev.capture_of(target)
 }
 
+#test
 fn test_a_targets_colour_and_alpha_read_back() {
   both("target-read", target_read_back, exact());
 }
@@ -757,6 +767,7 @@ fn depth_sampled(dev: gpu::Device) -> vector<u32> {
   dev.capture()
 }
 
+#test
 fn test_a_depth_target_sampled_as_a_texture() {
   both("depth-sampled", depth_sampled, exact());
 }
@@ -782,6 +793,7 @@ fn matrix_block(dev: gpu::Device) -> vector<u32> {
   dev.capture()
 }
 
+#test
 fn test_a_matrix_and_an_array_in_the_block() {
   both("matrix-block", matrix_block, exact());
 }
@@ -818,6 +830,7 @@ fn rewritten_mid_pass(dev: gpu::Device) -> vector<u32> {
   dev.capture()
 }
 
+#test
 fn test_what_is_rewritten_mid_pass_is_read_in_order() {
   both("rewritten", rewritten_mid_pass, exact());
 }
@@ -838,6 +851,7 @@ fn mipmapped(dev: gpu::Device) -> vector<u32> {
   dev.capture()
 }
 
+#test
 fn test_mipmaps() {
   both("mipmaps", mipmapped, exact());
 }
@@ -861,6 +875,7 @@ fn presented(dev: gpu::Device) -> vector<u32> {
   dev.capture()
 }
 
+#test
 fn test_a_presented_window_with_its_alpha_held_at_one() {
   both("presented", presented, exact());
 }
@@ -965,6 +980,7 @@ fn program(vertex: text, block: vector<integer>, textures: integer) -> gpu::Prog
   }
 }
 
+#test
 fn test_a_shader_that_does_not_fit_builds_no_pipeline() {
   if !display() { return; }
   dev = gpu::open(gpu_vulkan::table(), 64, 48, "vk-wrong") ?? return assert(false, "no Vulkan device");
@@ -1085,6 +1101,7 @@ fn decal_without_one(dev: gpu::Device) -> vector<u32> {
   decal_on_a_wall(dev, 0)
 }
 
+#test
 fn test_a_decal_with_a_bias_lies_on_its_wall() {
   both("decal", decal_with_a_bias, exact());
   if !display() { return; }

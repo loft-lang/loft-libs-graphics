@@ -3,6 +3,7 @@
 // Tests for the canvas and its pixel operations.
 use canvas::*;
 
+#test
 fn test_rgba_pack_unpack() {
   c = canvas::rgba(255, 128, 0, 200);
   assert(canvas::color_r(c) == 255, "r={canvas::color_r(c)}");
@@ -11,6 +12,7 @@ fn test_rgba_pack_unpack() {
   assert(canvas::color_a(c) == 200, "a={canvas::color_a(c)}");
 }
 
+#test
 fn test_rgb_shorthand() {
   c = canvas::rgb(10, 20, 30);
   assert(canvas::color_a(c) == 255, "rgb alpha is 255");
@@ -19,6 +21,7 @@ fn test_rgb_shorthand() {
   assert(canvas::color_b(c) == 30, "rgb b");
 }
 
+#test
 fn test_canvas_create() {
   cv = canvas::canvas(10, 8, canvas::rgb(0, 0, 0));
   assert(cv.width == 10, "width");
@@ -28,6 +31,7 @@ fn test_canvas_create() {
   assert(cv.data[79] == canvas::rgb(0, 0, 0), "last pixel");
 }
 
+#test
 fn test_set_get_pixel() {
   cv = canvas::canvas(4, 4, 0);
   red = canvas::rgb(255, 0, 0);
@@ -38,6 +42,7 @@ fn test_set_get_pixel() {
   assert(cv.get_pixel(4, 0) == 0, "out of bounds right");
 }
 
+#test
 fn test_clear() {
   cv = canvas::canvas(3, 3, canvas::rgb(1, 2, 3));
   white = canvas::rgb(255, 255, 255);
@@ -46,6 +51,7 @@ fn test_clear() {
   assert(cv.data[8] == white, "cleared last");
 }
 
+#test
 fn test_blend_opaque() {
   dst = canvas::rgb(100, 100, 100);
   src = canvas::rgb(200, 50, 50);
@@ -53,6 +59,7 @@ fn test_blend_opaque() {
   assert(result == src, "opaque src replaces dst");
 }
 
+#test
 fn test_blend_transparent() {
   dst = canvas::rgb(100, 100, 100);
   src = canvas::rgba(200, 50, 50, 0);
@@ -60,6 +67,7 @@ fn test_blend_transparent() {
   assert(result == dst, "transparent src leaves dst unchanged");
 }
 
+#test
 fn test_blend_semi() {
   dst = canvas::rgb(0, 0, 0);
   src = canvas::rgba(255, 0, 0, 128);
@@ -73,6 +81,7 @@ fn test_blend_semi() {
 // Alpha 128 is the top bit of a colour: the case a signed 32-bit integer cannot hold, so it is
 // worked out by hand here, every channel.  `blend` computes each channel as
 // (src * sa + dst * (255 - sa)) / 255, truncated, and the alpha as sa + dst_a * (255 - sa) / 255.
+#test
 fn test_blend_half_alpha_by_hand() {
   // Half-transparent red over opaque blue, sa = 128, 255 - sa = 127:
   //   r = (255 * 128 + 0 * 127) / 255 = 32640 / 255 = 128
@@ -97,6 +106,7 @@ fn test_blend_half_alpha_by_hand() {
   assert(cv.get_pixel(0, 0) == 0xFF0000FF, "the pixel beside it is untouched: {cv.get_pixel(0, 0):x}");
 }
 
+#test
 fn test_fill_rect() {
   cv = canvas::canvas(10, 10, 0);
   blue = canvas::rgb(0, 0, 255);
@@ -108,6 +118,7 @@ fn test_fill_rect() {
   assert(cv.get_pixel(2, 5) == 0, "below rect");
 }
 
+#test
 fn test_hline() {
   cv = canvas::canvas(8, 8, 0);
   green = canvas::rgb(0, 255, 0);
@@ -117,6 +128,7 @@ fn test_hline() {
   assert(cv.data[3 * 8 + 0] == 0, "hline before");
 }
 
+#test
 fn test_vline() {
   vv = canvas::canvas(8, 8, 0);
   green = canvas::rgb(0, 255, 0);
@@ -125,6 +137,7 @@ fn test_vline() {
   assert(vv.data[5 * 8 + 4] == green, "vline end");
 }
 
+#test
 fn test_draw_rect() {
   cv = canvas::canvas(10, 10, 0);
   red = canvas::rgb(255, 0, 0);
@@ -139,6 +152,7 @@ fn test_draw_rect() {
   assert(cv.get_pixel(3, 2) == 0, "interior empty");
 }
 
+#test
 fn test_fill_rect_clipped() {
   cv = canvas::canvas(5, 5, 0);
   c = canvas::rgb(1, 1, 1);
@@ -150,6 +164,7 @@ fn test_fill_rect_clipped() {
 
 // --- GL2.2: Bresenham line ---
 
+#test
 fn test_draw_line_horizontal() {
   cv = canvas::canvas(10, 10, 0);
   red = canvas::rgb(255, 0, 0);
@@ -159,6 +174,7 @@ fn test_draw_line_horizontal() {
   assert(cv.data[3 * 10 + 0] == 0, "before line");
 }
 
+#test
 fn test_draw_line_vertical() {
   cv = canvas::canvas(10, 10, 0);
   blue = canvas::rgb(0, 0, 255);
@@ -168,6 +184,7 @@ fn test_draw_line_vertical() {
   assert(cv.data[0 * 10 + 4] == 0, "above line");
 }
 
+#test
 fn test_draw_line_diagonal() {
   cv = canvas::canvas(10, 10, 0);
   green = canvas::rgb(0, 255, 0);
@@ -177,6 +194,7 @@ fn test_draw_line_diagonal() {
   assert(cv.data[2 * 10 + 2] == green, "diagonal mid");
 }
 
+#test
 fn test_draw_line_reverse() {
   cv = canvas::canvas(10, 10, 0);
   white = canvas::rgb(255, 255, 255);
@@ -187,6 +205,7 @@ fn test_draw_line_reverse() {
 
 // --- GL2.3: Circle and ellipse ---
 
+#test
 fn test_draw_circle() {
   cv = canvas::canvas(20, 20, 0);
   red = canvas::rgb(255, 0, 0);
@@ -203,6 +222,7 @@ fn test_draw_circle() {
   assert(cv.data[10 * 20 + 10] == 0, "circle center empty");
 }
 
+#test
 fn test_fill_circle() {
   cv = canvas::canvas(20, 20, 0);
   blue = canvas::rgb(0, 0, 255);
@@ -215,6 +235,7 @@ fn test_fill_circle() {
   assert(cv.data[10 * 20 + 16] == 0, "outside circle");
 }
 
+#test
 fn test_draw_ellipse() {
   cv = canvas::canvas(30, 20, 0);
   green = canvas::rgb(0, 255, 0);
@@ -227,6 +248,7 @@ fn test_draw_ellipse() {
   assert(cv.data[10 * 30 + 15] == 0, "ellipse center empty");
 }
 
+#test
 fn test_fill_ellipse() {
   fev = canvas::canvas(30, 20, 0);
   fe_col = canvas::rgb(0, 128, 255);
@@ -241,6 +263,7 @@ fn test_fill_ellipse() {
 
 // --- GL2.4: Bezier curves ---
 
+#test
 fn test_bezier_straight() {
   bv = canvas::canvas(20, 20, 0);
   bc = canvas::rgb(255, 0, 128);
@@ -251,6 +274,7 @@ fn test_bezier_straight() {
   assert(bv.get_pixel(10, 10) == bc, "bezier mid");
 }
 
+#test
 fn test_bezier_curve() {
   bv2 = canvas::canvas(30, 30, 0);
   bc2 = canvas::rgb(0, 200, 100);
@@ -268,6 +292,7 @@ fn test_bezier_curve() {
   assert(bz_has_top, "bezier has pixels near top");
 }
 
+#test
 fn test_bezier_point() {
   bv3 = canvas::canvas(10, 10, 0);
   bc3 = canvas::rgb(255, 255, 0);
@@ -278,6 +303,7 @@ fn test_bezier_point() {
 
 // --- GL2.6: Anti-aliased line ---
 
+#test
 fn test_aa_line_horizontal() {
   av = canvas::canvas(20, 10, 0);
   ac = canvas::rgb(255, 255, 255);
@@ -287,6 +313,7 @@ fn test_aa_line_horizontal() {
   assert(av.get_pixel(0, 5) == 0, "aa hline before");
 }
 
+#test
 fn test_aa_line_diagonal() {
   av2 = canvas::canvas(20, 20, 0);
   ac2 = canvas::rgb(255, 0, 0);
@@ -298,6 +325,7 @@ fn test_aa_line_diagonal() {
   assert(av2.get_pixel(10, 10) != 0, "aa diag mid");
 }
 
+#test
 fn test_aa_line_steep() {
   av3 = canvas::canvas(10, 30, 0);
   ac3 = canvas::rgb(0, 255, 0);
@@ -308,6 +336,7 @@ fn test_aa_line_steep() {
 
 // --- GL2.5: Triangle fill ---
 
+#test
 fn test_fill_triangle() {
   tv = canvas::canvas(20, 20, 0);
   tc = canvas::rgb(128, 0, 255);
@@ -322,6 +351,7 @@ fn test_fill_triangle() {
   assert(tv.get_pixel(0, 0) == 0, "triangle outside");
 }
 
+#test
 fn test_fill_triangle_flat_top() {
   tv2 = canvas::canvas(20, 20, 0);
   tc2 = canvas::rgb(255, 128, 0);
@@ -340,6 +370,7 @@ fn test_fill_triangle_flat_top() {
 // exactly what a divide-before-multiply in the edge interpolation
 // produces, so those tests cannot see it.  These points are inside
 // the triangle and on neither line, which pins the actual fill.
+#test
 fn test_fill_triangle_interior_off_axis() {
   tvi = canvas::canvas(20, 20, 0);
   tci = canvas::rgb(0, 200, 100);
@@ -362,6 +393,7 @@ fn test_fill_triangle_interior_off_axis() {
 // multiply pins both edges to their top x, so the fill comes out as a
 // RECTANGLE spanning the full top width all the way down.  The
 // corners below the slanted edges catch that.
+#test
 fn test_fill_triangle_flat_top_not_a_rectangle() {
   tvr = canvas::canvas(20, 20, 0);
   tcr = canvas::rgb(255, 0, 128);
@@ -374,6 +406,7 @@ fn test_fill_triangle_flat_top_not_a_rectangle() {
   assert(tvr.get_pixel(15, 14) == 0, "bottom-right corner is outside");
 }
 
+#test
 fn test_fill_triangle_degenerate() {
   tv3 = canvas::canvas(10, 10, 0);
   tc3 = canvas::rgb(100, 100, 100);
@@ -395,6 +428,7 @@ fn test_fill_triangle_degenerate() {
 // Each asserts the length AND that the first, a middle and the last
 // pixel carry the fill — a short buffer would otherwise read as fine
 // through `get_pixel`, which answers 0 out of range.
+#test
 fn test_canvas_buffer_is_exactly_the_pixel_count() {
   tbc_col = canvas::rgb(11, 22, 33);
   tbc_sizes = [1, 2, 3, 4, 7, 8, 9, 15, 16, 17, 31, 63, 64, 65, 127, 255, 256, 257, 1023];
@@ -410,6 +444,7 @@ fn test_canvas_buffer_is_exactly_the_pixel_count() {
 
 // Two dimensions multiplied, so the count is not a loop bound the
 // caller handed in — 97 x 61 = 5917, a product of two primes.
+#test
 fn test_canvas_two_dimensions_multiply_exactly() {
   ttd_cv = canvas::canvas(97, 61, canvas::rgb(1, 2, 3));
   assert(ttd_cv.data.len() == 5917, "97x61 = {ttd_cv.data.len()}, want 5917");
@@ -418,6 +453,7 @@ fn test_canvas_two_dimensions_multiply_exactly() {
 
 // The degenerate ends.  A zero or negative dimension must give an empty
 // buffer rather than looping forever or allocating something huge.
+#test
 fn test_canvas_empty_dimensions() {
   ted_z = canvas::canvas(0, 5, 99);
   assert(ted_z.data.len() == 0, "zero width is an empty buffer");

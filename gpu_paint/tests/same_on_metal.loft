@@ -93,6 +93,7 @@ fn rectangles(table: i64) -> vector<u32> {
   c
 }
 
+#test
 fn test_rectangles_opaque_blended_and_after_a_resize() {
   if !display() { return; }
   same(rectangles(gpu_gl::table()), rectangles(gpu_metal::table()), "rectangles");
@@ -114,6 +115,7 @@ fn images(table: i64) -> vector<u32> {
   c
 }
 
+#test
 fn test_an_image_keeps_its_rows_and_skips_the_transparent() {
   if !display() { return; }
   same(images(gpu_gl::table()), images(gpu_metal::table()), "images");
@@ -137,6 +139,7 @@ fn sprites(table: i64) -> vector<u32> {
   c
 }
 
+#test
 fn test_sprites_at_pixel_positions_and_in_a_scene_with_depth() {
   if !display() { return; }
   same(sprites(gpu_gl::table()), sprites(gpu_metal::table()), "sprites");
@@ -164,6 +167,7 @@ fn painted_texture(table: i64) -> vector<u32> {
   c
 }
 
+#test
 fn test_a_painter_draws_into_a_texture_that_another_shows() {
   if !display() { return; }
   same(painted_texture(gpu_gl::table()), painted_texture(gpu_metal::table()), "a painted texture shown");

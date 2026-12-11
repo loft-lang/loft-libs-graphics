@@ -11,6 +11,7 @@
 use canvas;
 
 // Guards the finding written up in doc/security/2026-11-graphics-composite-glyph-fanout.md.
+#test
 fn test_a_composite_that_fans_out_is_walked_within_a_budget() {
   loaded = canvas::load_font("fonts/composite-fanout.ttf");
   assert(loaded != null, "the fixture loads");

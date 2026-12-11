@@ -21,6 +21,7 @@ fn sized(atlas: integer, x: float, colour: u32) -> stage::Place {
 }
 
 // One atlas: everything merges into a single run.
+#test
 fn test_one_atlas_is_one_run() {
   st = stage::stage_new();
   for i in 0..5 { _ = st.node_add(-1, sized(7, (i * 10) as float, 0x102030)); }
@@ -33,6 +34,7 @@ fn test_one_atlas_is_one_run() {
 
 // Grouped by atlas in scene order: two runs, and the boundary is exactly where
 // the atlas changes.
+#test
 fn test_runs_break_where_the_atlas_changes() {
   st = stage::stage_new();
   _ = st.node_add(-1, sized(1, 0.0, 0x111111));
@@ -51,6 +53,7 @@ fn test_runs_break_where_the_atlas_changes() {
 // A batcher that answered 2 here would be sorting, and sorting reorders the
 // picture under alpha blending.  The cure is packing, not batching: sprites that
 // draw near each other must share a page.
+#test
 fn test_interleaving_two_atlases_costs_a_run_each() {
   st = stage::stage_new();
   _ = st.node_add(-1, sized(1, 0.0, 0x111111));
@@ -65,6 +68,7 @@ fn test_interleaving_two_atlases_costs_a_run_each() {
 
 // A batch indexes the packed buffer directly, so the two walks must agree about
 // which nodes are skipped.
+#test
 fn test_batches_and_packing_agree_about_what_is_skipped() {
   st = stage::stage_new();
   _ = st.node_add(-1, sized(1, 0.0, 0x111111));
@@ -83,6 +87,7 @@ fn test_batches_and_packing_agree_about_what_is_skipped() {
 // colour 0xff8040, alpha 1: the affine columns carry the SIZE, so
 // a = 1*4, b = 0, c = 0, d = 1*4, and the translation is the origin (10, 20).
 // rgba is 255/255, 128/255, 64/255, 1.
+#test
 fn test_instance_layout_is_exact() {
   st = stage::stage_new();
   _ = st.node_add(-1, stage::Place { pl_x: 10.0, pl_y: 20.0, pl_w: 4.0, pl_h: 4.0,
@@ -109,6 +114,7 @@ fn test_instance_layout_is_exact() {
 
 // The second instance must start exactly one stride in — the off-by-one that
 // fails as garbage geometry rather than as an error.
+#test
 fn test_the_second_instance_starts_one_stride_in() {
   st = stage::stage_new();
   _ = st.node_add(-1, stage::Place { pl_x: 1.0, pl_y: 2.0, pl_w: 1.0, pl_h: 1.0 });
@@ -123,6 +129,7 @@ fn test_the_second_instance_starts_one_stride_in() {
 // Rotation and scale reach the affine, so the shader keeps drawing a unit quad.
 // A quarter turn with size 4x4: local +x becomes world +y, so a = 0, b = 4,
 // and local +y becomes world -x, so c = -4, d = 0.
+#test
 fn test_rotation_reaches_the_instance_affine() {
   st = stage::stage_new();
   _ = st.node_add(-1, stage::Place { pl_rot: 1.5707963267948966, pl_w: 4.0, pl_h: 4.0 });

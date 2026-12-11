@@ -22,6 +22,7 @@ fn joined(v: const vector<text>) -> text {
 
 // `metrics_builtin(1)` advances 6 px per character, so a width in pixels is a
 // character count times six and every expectation below is arithmetic.
+#test
 fn test_the_break_table_is_exact_on_the_builtin_face() {
   m = text2d::metrics_builtin(1);
   s = "aaa bbb ccc ddd";
@@ -37,6 +38,7 @@ fn test_the_break_table_is_exact_on_the_builtin_face() {
 
 // A word longer than the box is broken by CHARACTERS rather than left to
 // overflow — a box proved to fit must actually contain what is drawn in it.
+#test
 fn test_a_word_wider_than_the_box_is_broken() {
   m = text2d::metrics_builtin(1);
   assert(joined(m.wrap("aaaaaaaaa", 30)) == "[aaaaa][aaaa]",
@@ -53,6 +55,7 @@ fn test_a_word_wider_than_the_box_is_broken() {
 // Nine o-umlauts are nine characters and eighteen bytes.  At five characters per
 // line the answer is 5 then 4.  A byte-sliced break gives 3 on the first line,
 // which is why this cell is here and why it uses a word that must be broken.
+#test
 fn test_multi_byte_text_breaks_by_characters_not_bytes() {
   m = text2d::metrics_builtin(1);
   s = "ööööööööö";
@@ -63,6 +66,7 @@ fn test_multi_byte_text_breaks_by_characters_not_bytes() {
 }
 
 // Nothing is dropped and nothing is invented, whatever the text is made of.
+#test
 fn test_wrapping_preserves_every_character() {
   m = text2d::metrics_builtin(1);
   for s in ["aaa bbb ccc ddd", "héllo wörld", "ööööööööö", "a", ""] {
@@ -85,6 +89,7 @@ fn test_wrapping_preserves_every_character() {
 // run over a fixed-pitch face, a fractional-advance face (9.6 px, where the
 // rounding lives) and a proportional one, because a rule proved on one metric is
 // a rule proved on one metric.
+#test
 fn test_every_line_fits_the_box_it_was_wrapped_to() {
   ms = [text2d::metrics_builtin(1),
         text2d::metrics_builtin(3),
@@ -111,6 +116,7 @@ fn test_every_line_fits_the_box_it_was_wrapped_to() {
 // ⚠ A LINE ALWAYS TAKES AT LEAST ONE CHARACTER, so wrapping terminates even in a
 // box narrower than the narrowest glyph.  The alternatives are an infinite loop
 // or silently dropping the text, and both are worse than a line that overflows.
+#test
 fn test_a_box_too_narrow_for_one_character_still_terminates() {
   m = text2d::metrics_builtin(1);              // 6 px per character
   got = m.wrap("abc", 3);
@@ -122,6 +128,7 @@ fn test_a_box_too_narrow_for_one_character_still_terminates() {
 // A newline is a break the author asked for, so it is honoured even where the
 // line would have fitted.  A wrapper that swallowed them would silently reflow
 // every deliberately laid-out block.
+#test
 fn test_an_explicit_newline_breaks_a_line_that_would_fit() {
   m = text2d::metrics_builtin(1);
   assert(joined(m.wrap("ab\ncd", 600)) == "[ab][cd]",
@@ -130,6 +137,7 @@ fn test_an_explicit_newline_breaks_a_line_that_would_fit() {
 
 // ── the degenerate cases ────────────────────────────────────────────────────
 
+#test
 fn test_an_empty_string_is_one_empty_line() {
   m = text2d::metrics_builtin(1);
   got = m.wrap("", 60);
@@ -141,6 +149,7 @@ fn test_an_empty_string_is_one_empty_line() {
 
 // Hand-computed in a box at x = 100, 60 px wide, with "abc" measuring 18 px:
 // left 100, centred 100 + (60-18)/2 = 121, right 100 + 60 - 18 = 142.
+#test
 fn test_the_three_alignments_are_hand_computed() {
   m = text2d::metrics_builtin(1);
   assert(m.align_x("abc", 100, 60, text2d::ALIGN_LEFT) == 100, "left");
@@ -151,6 +160,7 @@ fn test_the_three_alignments_are_hand_computed() {
 // A line wider than its box starts at the box, never outside it — the text
 // overflows to the right, where it can be clipped, rather than off the left edge
 // where the beginning of it is lost.
+#test
 fn test_an_overlong_line_is_not_pushed_off_the_left() {
   m = text2d::metrics_builtin(1);
   for a in [text2d::ALIGN_LEFT, text2d::ALIGN_CENTRE, text2d::ALIGN_RIGHT] {
@@ -165,6 +175,7 @@ fn test_an_overlong_line_is_not_pushed_off_the_left() {
 // under-filled rather than corrupting — loft snaps a byte cut outward to a
 // character boundary — so it was safe and wrong: a label that fits came back
 // shorter than it needed to be, and only ever in non-ASCII text.
+#test
 fn test_fit_text_cuts_by_characters() {
   m = text2d::metrics_builtin(1);              // 6 px per character
   // 8 characters of room; two go to the marker, so six survive.

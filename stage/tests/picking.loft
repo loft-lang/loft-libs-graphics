@@ -13,6 +13,7 @@ fn solid(x: float, y: float, w: float, h: float) -> stage::Place {
 }
 
 // The topmost node wins, and "topmost" means LAST — the same order that draws.
+#test
 fn test_the_last_node_drawn_is_the_one_picked() {
   st = stage::stage_new();
   under = st.node_add(-1, solid(0.0, 0.0, 20.0, 20.0));
@@ -26,6 +27,7 @@ fn test_the_last_node_drawn_is_the_one_picked() {
 
 // The rect is half-open in the same direction the draw list is: a point exactly on
 // the far edge is outside, so abutting nodes never both claim a pixel.
+#test
 fn test_the_rect_is_half_open() {
   st = stage::stage_new();
   a = st.node_add(-1, solid(0.0, 0.0, 10.0, 10.0));
@@ -38,6 +40,7 @@ fn test_the_rect_is_half_open() {
 // Under rotation the inverse has to be real.  A quarter turn about the origin:
 // the node occupies local x in 0..20, y in 0..10, which in world space is
 // x in -10..0, y in 0..20.  So (-5, 5) is inside and (5, 5) is not.
+#test
 fn test_picking_under_rotation() {
   st = stage::stage_new();
   n = st.node_add(-1, stage::Place { pl_w: 20.0, pl_h: 10.0,
@@ -52,6 +55,7 @@ fn test_picking_under_rotation() {
 
 // ⚠ THE ONE A RECT TEST CANNOT DO.  A mask with a hole in the middle: a click
 // there falls THROUGH to the node behind, because you can see through it.
+#test
 fn test_a_click_falls_through_a_hole() {
   st = stage::stage_new();
   behind = st.node_add(-1, solid(0.0, 0.0, 40.0, 40.0));
@@ -65,6 +69,7 @@ fn test_a_click_falls_through_a_hole() {
 }
 
 // A node with no mask is solid — the right default for a panel or a tile.
+#test
 fn test_no_mask_means_solid() {
   st = stage::stage_new();
   n = st.node_add(-1, solid(0.0, 0.0, 10.0, 10.0));
@@ -75,6 +80,7 @@ fn test_no_mask_means_solid() {
 // ⚠ CAPTURE.  Press on a node, drift off it, release: the release still belongs
 // to the node that was pressed.  Without this a button fires when you press and
 // slide away, and never fires when you press and drift a pixel.
+#test
 fn test_a_release_belongs_to_the_press() {
   st = stage::stage_new();
   btn = st.node_add(-1, solid(0.0, 0.0, 10.0, 10.0));
@@ -89,6 +95,7 @@ fn test_a_release_belongs_to_the_press() {
 }
 
 // A press that hits nothing captures nothing, and its release says so.
+#test
 fn test_a_press_on_nothing_captures_nothing() {
   st = stage::stage_new();
   _ = st.node_add(-1, solid(0.0, 0.0, 10.0, 10.0));

@@ -14,6 +14,7 @@ fn green_total(c: const canvas::Canvas) -> integer {
   n
 }
 
+#test
 fn test_the_canvas_names_are_graphics_names_too() {
   cv = graphics::canvas(4, 2, graphics::rgb(0, 10, 0));
   cv.fill_rect(0, 0, 2, 2, graphics::rgba(0, 200, 0, 255));

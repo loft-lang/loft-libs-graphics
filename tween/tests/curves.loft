@@ -23,6 +23,7 @@ fn close(a: float, b: float) -> boolean {
 
 // THE HAND-COMPUTED TABLE.  Every expected value here was derived on paper
 // from the definition in `easing.loft`, not read off a run.
+#test
 fn test_the_easing_table_is_what_was_computed_by_hand() {
   // Linear is the identity, exactly.
   assert(ease(Curve.Linear, Shape.In, 0.25) == 0.25, "linear is the identity");
@@ -74,6 +75,7 @@ fn all_shapes() -> vector<Shape> {
 
 // THE GATE THE WHOLE FILE IS BUILT AROUND.  Every one of the thirty-three
 // combinations lands on exactly 0 and exactly 1 — not near them.
+#test
 fn test_every_curve_lands_exactly_on_both_endpoints() {
   n = 0;
   for c in all_curves() {
@@ -95,6 +97,7 @@ fn test_every_curve_lands_exactly_on_both_endpoints() {
 // each curve: the RAW curves genuinely miss their endpoints.  If this test
 // ever goes green by the raw values being exact, the gate above has stopped
 // proving anything.
+#test
 fn test_the_raw_curves_miss_the_endpoints_that_ease_hits() {
   // 1 − cos(π/2), and cos(π/2) is 6.1e-17 in binary rather than zero.
   raw_sine = curve_in(Curve.Sine, 1.0);
@@ -117,6 +120,7 @@ fn test_the_raw_curves_miss_the_endpoints_that_ease_hits() {
 
 // The reflection rule is an identity, not an approximation — this is what
 // lets eleven definitions cover thirty-three.
+#test
 fn test_out_and_inout_are_exact_reflections_of_in() {
   ts = [0.1, 0.25, 0.375, 0.5, 0.625, 0.75, 0.9];
   for c in all_curves() {
@@ -132,6 +136,7 @@ fn test_out_and_inout_are_exact_reflections_of_in() {
 }
 
 // The two overshooting curves leave [0,1] on purpose; the other nine do not.
+#test
 fn test_only_back_and_elastic_leave_the_unit_interval() {
   for c in all_curves() {
     out = 0;

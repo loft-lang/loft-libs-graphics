@@ -39,6 +39,7 @@ fn png_colour_type(path: text) -> integer {
 // and (see @GFX-005) turns a saved file into RGBA.  `rgba` masks each argument to
 // 8 bits rather than rejecting it, so an out-of-range channel wraps silently
 // instead of saturating.
+#test
 fn test_a_colour_carries_an_alpha_byte() {
   red = canvas::rgb(255, 0, 0);
   assert(red == 0xFFFF0000, "rgb() fills the alpha byte: the layout is 0xAARRGGBB");
@@ -69,6 +70,7 @@ fn test_a_colour_carries_an_alpha_byte() {
 // the alpha rides along until something else reads it (a later `blend`, or
 // `save_png` — @GFX-005).  `blend_pixel` is the door that does what a caller
 // reaching for alpha usually meant.
+#test
 fn test_solid_primitives_store_alpha_rather_than_applying_it() {
   half_white = canvas::rgba(255, 255, 255, 128);
   black = canvas::rgb(0, 0, 0);
@@ -97,6 +99,7 @@ fn test_solid_primitives_store_alpha_rather_than_applying_it() {
 // pixels.  The only honest bound is `width`/`height`.  `set_pixel` is the mirror
 // image: it silently declines an out-of-range coordinate, so a wrong index is
 // not a crash and not a message, it is simply a drawing that is missing something.
+#test
 fn test_zero_from_get_pixel_is_a_colour_not_a_bound() {
   assert(canvas::rgba(0, 0, 0, 0) == 0, "transparent black IS the integer 0");
 
@@ -126,6 +129,7 @@ fn test_zero_from_get_pixel_is_a_colour_not_a_bound() {
 // the shape that turns "my rectangle has a missing side" into a long afternoon.
 // `draw_rect` is built from four of these spans, and its `(x, y, w, h)` covers
 // exactly `x .. x + w - 1` by `y .. y + h - 1`.
+#test
 fn test_spans_are_half_open_and_never_normalised() {
   cv = canvas::canvas(8, 4, 0);
   mark = canvas::rgb(0, 255, 0);
@@ -164,6 +168,7 @@ fn test_spans_are_half_open_and_never_normalised() {
 // in a viewer with a white background and like a hole in one with a dark one.
 // The same rule is why `canvas(w, h, 0)` saves as a fully TRANSPARENT image
 // rather than the black its zero suggests.
+#test
 fn test_save_png_reads_its_colour_type_off_the_pixels() {
   opaque = canvas::canvas(2, 2, canvas::rgb(255, 0, 0));
   assert(opaque.save_png("_tmp_gfx_opaque.png"), "saved the opaque canvas");

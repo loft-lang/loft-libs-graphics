@@ -22,6 +22,7 @@ fn seq(st: const stage::Stage) -> text {
 }
 
 // Depth decides, whatever the insertion order was.
+#test
 fn test_depth_orders_the_draw() {
   st = stage::stage_new();
   _ = st.node_add(-1, at(10.0, 0, 0x111111));   // 0 — far (large depth)
@@ -35,6 +36,7 @@ fn test_depth_orders_the_draw() {
 // ⚠ LAYER OUTRANKS DEPTH ENTIRELY.  A UI element at a huge depth still draws over
 // a world sprite at a tiny one — that is what makes background / world / UI bands
 // rather than a single number every node has to get right.
+#test
 fn test_layer_outranks_depth() {
   st = stage::stage_new();
   // ⚠ The depths are chosen so layer-first and depth-first DISAGREE.  With the UI
@@ -50,6 +52,7 @@ fn test_layer_outranks_depth() {
 // ⚠ THE SORT IS STABLE, and that is the third key's whole job.  Two sprites on the
 // same footprint — a worker standing where another stands — must not swap from
 // frame to frame.
+#test
 fn test_equal_depth_keeps_insertion_order() {
   st = stage::stage_new();
   // Six equal depths, deliberately more than the merge width so the tie-break is
@@ -63,6 +66,7 @@ fn test_equal_depth_keeps_insertion_order() {
 
 // The 2.5-D idiom, end to end: `depth = -y` makes a sprite lower on the screen
 // draw in front.  A worker at y=40 covers a wall at y=20.
+#test
 fn test_depth_from_minus_y_puts_the_lower_sprite_in_front() {
   st = stage::stage_new();
   wall = st.node_add(-1, stage::Place { pl_x: 0.0, pl_y: 20.0, pl_w: 16.0, pl_h: 16.0,
@@ -79,6 +83,7 @@ fn test_depth_from_minus_y_puts_the_lower_sprite_in_front() {
 }
 
 // Picking follows the same order, so what you click is what you see on top.
+#test
 fn test_picking_follows_the_draw_order() {
   st = stage::stage_new();
   // ⚠ The NEAR node is added FIRST, so the drawn order (far, near) is the reverse
@@ -94,6 +99,7 @@ fn test_picking_follows_the_draw_order() {
 
 // A run still breaks on a state change, now measured along the SORTED order — the
 // batcher sees the scene in the order it is drawn, never the order it was built.
+#test
 fn test_batches_follow_the_sorted_order() {
   st = stage::stage_new();
   _ = st.node_add(-1, stage::Place { pl_w: 4.0, pl_h: 4.0, pl_atlas: 1, pl_depth: 2.0 });
@@ -111,6 +117,7 @@ fn test_batches_follow_the_sorted_order() {
 
 // Off by default, and off means an IDENTICAL picture — the degenerate case proved
 // rather than assumed, as with the camera's factor 1.0 and fog's density 0.
+#test
 fn test_the_cue_is_off_by_default() {
   st = stage::stage_new();
   _ = st.node_add(-1, stage::Place { pl_x: 4.0, pl_y: 4.0, pl_w: 8.0, pl_h: 8.0,
@@ -127,6 +134,7 @@ fn test_the_cue_is_off_by_default() {
 // ⚠ THE PROPERTY THAT MATTERS: a distant node is drawn SMALLER but its ORIGIN
 // DOES NOT MOVE.  A cue that shrank about the centre would slide a mob off the
 // tile it is standing on, which is precisely the bug 2.5-D art shows worst.
+#test
 fn test_distance_shrinks_a_sprite_without_moving_its_feet() {
   st = stage::stage_new();
   // origin at the sprite's feet: bottom-centre of a 10x10 body.
@@ -144,6 +152,7 @@ fn test_distance_shrinks_a_sprite_without_moving_its_feet() {
 }
 
 // The near plane is untouched, so only DISTANCE costs size.
+#test
 fn test_the_near_plane_is_untouched() {
   st = stage::stage_new();
   near = st.node_add(-1, stage::Place { pl_w: 10.0, pl_h: 10.0, pl_depth: 0.0 });
@@ -156,6 +165,7 @@ fn test_the_near_plane_is_untouched() {
 
 // Haze interpolates, and is CLAMPED outside the planes so a stray depth cannot
 // invert the effect.
+#test
 fn test_haze_interpolates_and_clamps() {
   st = stage::stage_new();
   a = st.node_add(-1, stage::Place { pl_w: 2.0, pl_h: 2.0, pl_depth: 50.0 });
@@ -171,6 +181,7 @@ fn test_haze_interpolates_and_clamps() {
 
 // A hazed node is painted toward the haze colour.  Fully hazed toward white, a
 // pure red node paints white.
+#test
 fn test_haze_fades_the_paint() {
   st = stage::stage_new();
   _ = st.node_add(-1, stage::Place { pl_w: 4.0, pl_h: 4.0, pl_colour: 0xff0000,

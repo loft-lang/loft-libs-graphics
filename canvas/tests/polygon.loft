@@ -17,6 +17,7 @@ fn filled(fc: const canvas::Canvas) -> integer {
 }
 
 // A rectangle as a polygon: x 2..11 and y 2..7 INCLUSIVE, so 10 wide by 6 tall.
+#test
 fn test_a_convex_polygon_fills_its_own_area() {
   c = canvas::canvas(14, 14, 0);
   pts: vector<canvas::Coord> = [
@@ -32,6 +33,7 @@ fn test_a_convex_polygon_fills_its_own_area() {
 // Rows 1..4 are solid: 4 rows x 12 = 48.  Rows 5..12 are two 4-wide arms:
 // 8 rows x 8 = 64.  112 in total, and the notch is EMPTY, which is the whole
 // point of testing a concave outline rather than another box.
+#test
 fn test_a_concave_polygon_leaves_its_notch_empty() {
   c = canvas::canvas(14, 14, 0);
   pts: vector<canvas::Coord> = [
@@ -48,6 +50,7 @@ fn test_a_concave_polygon_leaves_its_notch_empty() {
 
 // A bowtie: the simplest outline that crosses itself.  Symmetric hourglass on its
 // side, rows 2..11 counting 2,4,6,8,10,10,8,6,4,2 = 60.
+#test
 fn test_a_self_intersecting_polygon_is_filled_even_odd() {
   c = canvas::canvas(14, 14, 0);
   pts: vector<canvas::Coord> = [
@@ -62,6 +65,7 @@ fn test_a_self_intersecting_polygon_is_filled_even_odd() {
 // EVEN-ODD, stated as the property that distinguishes it: a star's centre is
 // covered twice by the outline and is therefore OUTSIDE.  Non-zero winding fills
 // it, so this assertion is what says which rule this is.
+#test
 fn test_even_odd_leaves_a_stars_centre_hollow() {
   c = canvas::canvas(21, 21, 0);
   pts: vector<canvas::Coord> = [
@@ -80,6 +84,7 @@ fn test_even_odd_leaves_a_stars_centre_hollow() {
 // Proven able to fail: with `fill_polygon`'s closing-row rule left half-open,
 // 15000 of the 15625 disagree (the 625 survivors are the degenerate single-row
 // ones), by up to 21 pixels.
+#test
 fn test_a_triangle_through_the_polygon_path_is_the_triangle() {
   bad = 0;
   for i in 0..25 {
@@ -104,6 +109,7 @@ fn test_a_triangle_through_the_polygon_path_is_the_triangle() {
 
 // Fewer than three points is not a polygon, and draws nothing rather than
 // guessing at a closing edge.
+#test
 fn test_a_degenerate_polygon_draws_nothing() {
   c = canvas::canvas(8, 8, 0);
   none: vector<canvas::Coord> = [];

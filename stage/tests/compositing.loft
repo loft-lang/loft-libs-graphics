@@ -22,6 +22,7 @@ fn other_than(cv: const graphics::Canvas, a: u32, b: u32) -> integer {
 }
 
 // Alpha 1 is exactly the colour — the degenerate case proved, not assumed.
+#test
 fn test_full_alpha_is_the_colour() {
   st = stage::stage_new();
   _ = st.node_add(-1, stage::Place { pl_w: 4.0, pl_h: 4.0, pl_colour: 0xc03030 });
@@ -34,6 +35,7 @@ fn test_full_alpha_is_the_colour() {
 }
 
 // Alpha 0 leaves the destination untouched.
+#test
 fn test_zero_alpha_paints_nothing() {
   st = stage::stage_new();
   _ = st.node_add(-1, stage::Place { pl_w: 4.0, pl_h: 4.0, pl_colour: 0xffffff,
@@ -48,6 +50,7 @@ fn test_zero_alpha_paints_nothing() {
 //   premultiplied source red = (255*128 + 127) / 255 = 32767/255 = 128
 //   over(128, 0, 128)        = (128*255 + 0*127 + 127) / 255 = 32767/255 = 128
 // so pure red at half alpha over black is exactly 0xff800000.
+#test
 fn test_half_alpha_over_black() {
   st = stage::stage_new();
   _ = st.node_add(-1, stage::Place { pl_w: 4.0, pl_h: 4.0, pl_colour: 0xff0000,
@@ -65,6 +68,7 @@ fn test_half_alpha_over_black() {
 //   dst = 0x40, src premultiplied = 128
 //   over(128, 64, 128) = (128*255 + 64*127 + 127) / 255 = (32640+8128+127)/255
 //                      = 40895/255 = 160
+#test
 fn test_half_alpha_over_a_colour() {
   st = stage::stage_new();
   _ = st.node_add(-1, stage::Place { pl_w: 4.0, pl_h: 4.0, pl_colour: 0xff0000,
@@ -85,6 +89,7 @@ fn test_half_alpha_over_a_colour() {
 //   R: over(128, 128, 128) = (128*255 + 128*127 + 127)/255 = 49023/255 = 192
 //   G: over(128,   0, 128) = (128*255 +   0*127 + 127)/255 = 32767/255 = 128
 //   B: same as G                                                        = 128
+#test
 fn test_two_translucent_nodes_stack_in_order() {
   st = stage::stage_new();
   _ = st.node_add(-1, stage::Place { pl_w: 4.0, pl_h: 4.0, pl_colour: 0xff0000,
@@ -100,6 +105,7 @@ fn test_two_translucent_nodes_stack_in_order() {
 
 // Tint is the node's own colour: two nodes of the same shape and alpha differ only
 // by it, and the difference survives compositing.
+#test
 fn test_tint_reaches_the_composite() {
   st = stage::stage_new();
   _ = st.node_add(-1, stage::Place { pl_x: 0.0, pl_w: 2.0, pl_h: 2.0, pl_colour: 0x00ff00 });
@@ -113,6 +119,7 @@ fn test_tint_reaches_the_composite() {
 
 // The two paths agree where alpha is 1 — `render` (a lavition_ui command list) and
 // `render_stage` must not drift into two different pictures.
+#test
 fn test_the_two_render_paths_agree_at_full_alpha() {
   st = stage::stage_new();
   _ = st.node_add(-1, stage::Place { pl_x: 2.0, pl_y: 3.0, pl_w: 5.0, pl_h: 4.0,

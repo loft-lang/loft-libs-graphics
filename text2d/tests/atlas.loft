@@ -20,6 +20,7 @@ fn ink(cv: const canvas::Canvas, colour: u32) -> integer {
 
 // THE GATE.  Six hundred different strings over one digit set: the sheet is
 // written ten times — once per distinct glyph — and never again.
+#test
 fn test_a_changing_label_costs_no_writes() {
   at = text2d::atlas_new(1, 64);
   digits = ["0","1","2","3","4","5","6","7","8","9"];
@@ -40,6 +41,7 @@ fn test_a_changing_label_costs_no_writes() {
 }
 
 // A glyph new to the sheet costs exactly one write, and only the first time.
+#test
 fn test_a_new_glyph_costs_one_write() {
   at = text2d::atlas_new(1, 64);
   _ = at.layout("A", 0, 0);
@@ -51,6 +53,7 @@ fn test_a_new_glyph_costs_one_write() {
 }
 
 // Layout places one quad per character at the same pitch the direct blitter uses.
+#test
 fn test_layout_places_one_quad_per_character() {
   at = text2d::atlas_new(1, 64);
   qs = at.layout("ABC", 10, 20);
@@ -64,6 +67,7 @@ fn test_layout_places_one_quad_per_character() {
 
 // THE BASELINE.  Blitting from the sheet must give the same pixels as blitting
 // direct — one bit-walk, two paths, and they may not drift.
+#test
 fn test_the_sheet_reproduces_the_direct_blit() {
   s = "HELLO 42";
   direct = canvas::canvas(80, 16, 0xff000000);
@@ -81,6 +85,7 @@ fn test_the_sheet_reproduces_the_direct_blit() {
 
 // A full sheet refuses rather than corrupting: the quad carries -1 and draws
 // nothing, so a caller sees a gap instead of another glyph's pixels.
+#test
 fn test_a_full_sheet_refuses() {
   at = text2d::atlas_new(1, 2);
   _ = at.layout("AB", 0, 0);
@@ -93,6 +98,7 @@ fn test_a_full_sheet_refuses() {
 }
 
 // Scale is a property of the sheet, so a scaled sheet reproduces the scaled blit.
+#test
 fn test_the_sheet_honours_its_scale() {
   at = text2d::atlas_new(2, 64);
   viaatlas = canvas::canvas(64, 32, 0xff000000);

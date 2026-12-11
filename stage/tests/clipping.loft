@@ -18,6 +18,7 @@ fn count_of(cv: const graphics::Canvas, want: u32) -> integer {
 // A clipping parent cuts its child at the exact boundary.
 // Parent clips to (0,0)-(10,10); the child covers (5,5)-(25,25); the visible part
 // is (5,5)-(10,10) = 5 x 5 = 25 pixels.
+#test
 fn test_a_child_is_cut_at_the_parent_boundary() {
   st = stage::stage_new();
   p = st.node_add(-1, stage::Place { pl_w: 10.0, pl_h: 10.0, pl_clips: true });
@@ -33,6 +34,7 @@ fn test_a_child_is_cut_at_the_parent_boundary() {
 // Nested two deep: the inner clip is the INTERSECTION, never the innermost alone.
 // Outer clips to (0,0)-(20,20); inner clips to (10,10)-(40,40); the intersection is
 // (10,10)-(20,20).  A child covering everything therefore shows 10 x 10 = 100.
+#test
 fn test_nested_clips_intersect() {
   st = stage::stage_new();
   outer = st.node_add(-1, stage::Place { pl_w: 20.0, pl_h: 20.0, pl_clips: true });
@@ -48,6 +50,7 @@ fn test_nested_clips_intersect() {
 }
 
 // Clips that do not overlap show nothing at all — the empty intersection.
+#test
 fn test_disjoint_clips_show_nothing() {
   st = stage::stage_new();
   outer = st.node_add(-1, stage::Place { pl_w: 10.0, pl_h: 10.0, pl_clips: true });
@@ -61,6 +64,7 @@ fn test_disjoint_clips_show_nothing() {
 }
 
 // A clipper does not clip its SIBLINGS, only its own subtree.
+#test
 fn test_a_clip_reaches_only_its_own_subtree() {
   st = stage::stage_new();
   clipper = st.node_add(-1, stage::Place { pl_w: 8.0, pl_h: 8.0, pl_clips: true });
@@ -76,6 +80,7 @@ fn test_a_clip_reaches_only_its_own_subtree() {
 
 // The degenerate case, proved rather than assumed: no clip anywhere is the same
 // picture as before clipping existed.
+#test
 fn test_an_unclipped_scene_is_unchanged() {
   st = stage::stage_new();
   _ = st.node_add(-1, stage::Place { pl_x: 3.0, pl_y: 4.0, pl_w: 6.0, pl_h: 5.0,
@@ -89,6 +94,7 @@ fn test_an_unclipped_scene_is_unchanged() {
 // ⚠ A CLIP CHANGE BREAKS A BATCH.  Two nodes on the SAME atlas under DIFFERENT
 // clips are two runs — a scissor is state, exactly like a texture. Grouping by
 // atlas alone would draw the second under the first's scissor.
+#test
 fn test_a_clip_change_breaks_a_run() {
   st = stage::stage_new();
   // ⚠ A clip region is SIZED so it has a rect, and INVISIBLE so it is not itself
@@ -108,6 +114,7 @@ fn test_a_clip_change_breaks_a_run() {
 }
 
 // Two nodes under the SAME clip stay one run — the break is a change, not a clip.
+#test
 fn test_one_clip_is_still_one_run() {
   st = stage::stage_new();
   c = st.node_add(-1, stage::Place { pl_w: 20.0, pl_h: 20.0, pl_clips: true,
@@ -125,6 +132,7 @@ fn test_one_clip_is_still_one_run() {
 // the camera moved.  A6 and P2 were each green alone.
 // A clipping parent at world (0,0) 10x10 with a child filling it.  Pan the
 // camera by 20: the whole thing should move 20 left and stay 10x10.
+#test
 fn test_a_clip_follows_its_content_under_a_camera() {
   st = stage::stage_new();
   p = st.node_add(-1, stage::Place { pl_w: 10.0, pl_h: 10.0, pl_x: 30.0, pl_y: 0.0,

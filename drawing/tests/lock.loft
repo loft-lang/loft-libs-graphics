@@ -42,6 +42,7 @@ fn sprite_source() -> text {
   `
 }
 
+#test
 fn test_a_lock_on_a_sprite_is_the_oracles() {
   sc = parse_scene(sprite_source());
   assert(len(sc.unparsed) == 0, "every line parsed");
@@ -92,6 +93,7 @@ fn ground_source() -> text {
   `
 }
 
+#test
 fn test_a_curved_lock_on_a_ground_is_the_oracles() {
   sc = parse_scene(ground_source());
   assert(len(sc.unparsed) == 0, "every line parsed");
@@ -202,6 +204,7 @@ fn lock_source() -> text {
   `
 }
 
+#test
 fn test_the_lock_has_the_shape_it_claims() {
   cv = render(parse_scene(lock_source()));
   // The lock runs x = 6..114; its body ends at t = 0.8 (x ≈ 92), the spikes after.
@@ -225,6 +228,7 @@ fn layers_source() -> text {
   `
 }
 
+#test
 fn test_a_lock_paints_over_the_lock_behind_it() {
   cv = render(parse_scene(layers_source()));
   both = band_mean(cv, 40, 80, 27, 33);
@@ -233,6 +237,7 @@ fn test_a_lock_paints_over_the_lock_behind_it() {
   assert(red_only.r > red_only.b + 30.0, "the earlier (red) lock is untouched where they do not");
 }
 
+#test
 fn test_a_lock_names_a_brush_that_exists_or_is_reported() {
   sc = parse_scene("size 8x8\nLock (0.1,0.5) (0.9,0.5) brush=nope\n"
                    + "Brush fur hair w=6 period=8\nLock (0.1,0.5) (0.9,0.5) brush=fur\n");

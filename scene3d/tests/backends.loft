@@ -122,6 +122,7 @@ fn rounding(first: text) -> integer {
   if first == "gpu_gl" && gpu_gl::renderer() == "Apple Software Renderer" { 2 } else { 0 }
 }
 
+#test
 fn test_a_town_in_perspective_is_one_picture_but_for_pixels_on_an_edge() {
   if !display() { return; }
   tables = backends();

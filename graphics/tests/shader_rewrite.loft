@@ -45,6 +45,7 @@ out vec4 FragColor;
 void main() {{ FragColor = vec4(uColor, 1.0); }}
 `;
 
+#test
 fn test_loose_uniforms_become_one_block_in_both_stages() {
   r = rewrite_shader(GROUND_V, GROUND_F);
   assert(r.fault == "", "no fault: {r.fault}");
@@ -100,6 +101,7 @@ fn field(r: const Rewritten, name: text) -> text {
   "none"
 }
 
+#test
 fn test_every_kind_a_block_holds_and_the_samplers_by_slot() {
   r = rewrite_shader(KINDS_V, KINDS_F);
   assert(r.fault == "", "no fault: {r.fault}");
@@ -119,6 +121,7 @@ fn test_every_kind_a_block_holds_and_the_samplers_by_slot() {
 
 // A line of the author's is where it was: the count of lines, and the line each one is on
 // once what was written in and its `#line` are left out.
+#test
 fn test_every_line_keeps_its_number() {
   r = rewrite_shader(KINDS_V, KINDS_F);
   before = KINDS_F.split('\n');
@@ -136,6 +139,7 @@ fn test_every_line_keeps_its_number() {
   }
 }
 
+#test
 fn test_a_shader_without_loose_uniforms_is_left_as_written() {
   plain_v = "#version 330 core\nlayout(location = 0) in vec3 pos;\nlayout(std140) uniform Block {{ vec4 color; }};\nvoid main() {{ gl_Position = vec4(pos, 1.0); }}\n";
   plain_f = "#version 330 core\nout vec4 frag;\nvoid main() {{ frag = vec4(1.0); }}\n";
@@ -151,6 +155,7 @@ fn fault_of(vertex: text, fragment: text) -> text {
   r.fault
 }
 
+#test
 fn test_what_a_block_cannot_hold_is_a_fault_that_names_its_line() {
   head = "#version 330 core\n";
   tail = "void main() {{}}\n";
@@ -184,6 +189,7 @@ out vec3 vColor;
 void main() {{ vColor = aColor; gl_Position = uMVP * vec4(aLat + aBase.xy + aVisUV, 0.0, 1.0); }}
 `;
 
+#test
 fn test_an_input_at_a_location_of_its_own_is_moved_to_gpus() {
   got = with_locations(HEX_V, [5, 1, 6, 2, 7, 3]);
   assert(got.contains("layout (location = 0) in vec3 aBase;    // (dx_lattice, dy_world, 0)"), "location 0 is not named and stays:\n{got}");
