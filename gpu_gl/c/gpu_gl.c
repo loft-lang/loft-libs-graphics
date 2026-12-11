@@ -22,10 +22,10 @@
 #define GQ_UNIFORM_BUFFER 0x8A11
 #define GQ_MAX_SLOTS 16
 #define GQ_ACTIVE_UNIFORM_BLOCKS 0x8A36
+#define GQ_UNIFORM_BLOCK_INDEX 0x8A3A
 #define GQ_UNIFORM_OFFSET 0x8A3B
 #define GQ_UNIFORM_BLOCK_DATA_SIZE 0x8A40
-#define GQ_UNIFORM_BLOCK_ACTIVE_UNIFORMS 0x8A42
-#define GQ_UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES 0x8A43
+#define GQ_ACTIVE_UNIFORMS 0x8B86
 
 /* The GL entry points a uniform block needs, which graphics' table does not hold. */
 typedef struct {
@@ -582,16 +582,26 @@ static void gq_t_capture(int64_t dev, int64_t target, uint32_t *out, int64_t n) 
  * size in whole vectors, and every field the driver reports starting where a declared field starts.  Says both
  * on stderr when not. */
 static int gq_block_matches(gq_dev *d, unsigned program, const gpu_program *p) {
-    int size = 0, count = 0, i, j, ok = 1;
-    unsigned indices[GPU_MAX_FIELDS * 2];
+    int size = 0, active = 0, count = 0, i, j, ok = 1;
     int offsets[GPU_MAX_FIELDS * 2];
+    unsigned u;
     d->more.glGetActiveUniformBlockiv(program, 0, GQ_UNIFORM_BLOCK_DATA_SIZE, &size);
-    d->more.glGetActiveUniformBlockiv(program, 0, GQ_UNIFORM_BLOCK_ACTIVE_UNIFORMS, &count);
-    if (count < 0 || count > GPU_MAX_FIELDS * 2) count = 0;
-    if (count > 0) {
-        d->more.glGetActiveUniformBlockiv(program, 0, GQ_UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES,
-                                          (int *) indices);
-        d->more.glGetActiveUniformsiv(program, count, indices, GQ_UNIFORM_OFFSET, offsets);
+    /* The block's fields are the active uniforms whose block is 0, each asked for its own
+     * block and offset.  The block's member list (UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES) is not
+     * read: the Android emulator's GLES translator answers it with the wrong indices — the
+     * sampler beside the block, whose offset is -1 — while it answers each uniform's own
+     * block and offset as the program has them. */
+    d->w->api.glGetProgramiv(program, GQ_ACTIVE_UNIFORMS, &active);
+    for (u = 0; active > 0 && u < (unsigned) active; u++) {
+        int block = -1, offset = -1;
+        d->more.glGetActiveUniformsiv(program, 1, &u, GQ_UNIFORM_BLOCK_INDEX, &block);
+        if (block != 0) continue;
+        d->more.glGetActiveUniformsiv(program, 1, &u, GQ_UNIFORM_OFFSET, &offset);
+        if (count == GPU_MAX_FIELDS * 2) {
+            ok = 0;
+            break;
+        }
+        offsets[count++] = offset;
     }
     /* A driver may report the size as it is or rounded up to a whole vector (WebGL2 reports
      * 20 bytes where OpenGL reports 32 for a vector and a float): compare the rounded one. */
