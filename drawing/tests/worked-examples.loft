@@ -11,6 +11,7 @@ use canvas::*;
 // scene.  The same marks at two sizes parse to the same points and measure the same element
 // box; only the canvas they are drawn on changes.  A coordinate written as a pixel (`(16,16)`)
 // is a point sixteen papers away.
+#test
 fn test_coordinates_are_fractions_of_the_paper() {
   body = "Background transparent\nname sq\nPoly (0.25,0.25) (0.75,0.25) (0.75,0.75) (0.25,0.75) rgb=200,40,40";
   small = parse_scene("size 16x16\n" + body);
@@ -28,6 +29,7 @@ fn test_coordinates_are_fractions_of_the_paper() {
 // `unparsed` (a typo reads as a syntax problem, not as a missing shape), and a mark this release
 // recognises but does not draw lands in `deferred` — so the caller learns the picture is
 // incomplete without comparing it by eye.
+#test
 fn test_what_is_not_drawn_is_listed() {
   sk = parse_scene("size 8x8\nPloy (0.1,0.1) (0.9,0.1) (0.5,0.9) rgb=1,2,3\nPetals (0.5,0.5) n=6 r=0.1");
   assert(len(sk.ops) == 0, "nothing was drawn");
@@ -38,6 +40,7 @@ fn test_what_is_not_drawn_is_listed() {
 // @DRW-003 — `name` tags EVERY mark after it until the next `name`, and an element named but
 // never drawn is an absence (`seen` false), not a box at the origin.  A `check` measures those
 // boxes, so a mark left under the wrong name moves the measurement, not the picture.
+#test
 fn test_a_name_tags_what_follows_it() {
   sk = parse_scene(
     "size 40x40\nname a\nPoly (0.1,0.1) (0.3,0.1) (0.3,0.3) (0.1,0.3) rgb=1,1,1\n" +

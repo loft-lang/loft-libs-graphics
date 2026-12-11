@@ -66,6 +66,7 @@ fn frame_log() -> text {
   ])
 }
 
+#test
 fn test_a_frame_arrives_at_the_backend_call_for_call() {
   dev = open();
   pipe = dev.pipeline(view(), gpu::State { depth: gpu::DEPTH_TEST_WRITE })!;
@@ -113,6 +114,7 @@ fn copies_log() -> text {
   ])
 }
 
+#test
 fn test_copies_indices_a_target_and_a_scissor_arrive_too() {
   dev = open();
   // blend(ONE, ONE_MINUS_SRC_ALPHA) is 1 + 8 * 1 + 3
@@ -148,6 +150,7 @@ fn after_open() -> text {
   gpu_record::log()[len("open 1 64x48 \"frame\"\n")..]
 }
 
+#test
 fn test_a_call_that_breaks_the_rule_never_reaches_the_backend() {
   dev = open();
   mesh = dev.buffer([0.0f, 0.0f, 0.0f]);
@@ -232,6 +235,7 @@ fn make_and_drop(dev: const gpu::Device) -> integer {
   held
 }
 
+#test
 fn test_every_object_is_released_when_its_owner_dies() {
   dev = open();
   held = make_and_drop(dev);
@@ -240,6 +244,7 @@ fn test_every_object_is_released_when_its_owner_dies() {
   assert(len(after_open()) > 0, "the backend saw them made and released");
 }
 
+#test
 fn test_an_object_outliving_its_device_dies_quietly() {
   dev = open();
   mesh = dev.buffer([0.0f]);
@@ -256,6 +261,7 @@ struct Kept { pair: Pair? }
 
 // Objects held in a record a program empties later are released when it is emptied, also when
 // that is after their device closed and a second one is open: the second keeps what it made.
+#test
 fn test_objects_of_a_closed_device_let_go_beside_a_second_device() {
   first = open();
   kept = Kept { pair: Pair { mesh: first.buffer([0.0f]), image: first.texture(4, 4) } };
@@ -269,12 +275,14 @@ fn test_objects_of_a_closed_device_let_go_beside_a_second_device() {
   assert(mine.floats() == 2, "the second device's buffer is whole");
 }
 
+#test
 fn test_a_depth_written_without_a_test_reaches_the_backend_as_its_own_state() {
   dev = open();
   assert(dev.pipeline(copies(), gpu::State { depth: gpu::DEPTH_WRITE }) != null, "this backend takes the state");
   assert(after_open().contains("  state shape 0 depth 3 blend 0 cull 0 into 0"), "the state arrives as 3:\n{after_open()}");
 }
 
+#test
 fn test_a_program_without_this_backends_source_builds_no_pipeline() {
   dev = open();
   p = gpu::Program { vertex: [gpu::F3], instance: [], block: [], textures: 0, sources: [gpu::source("other", "v", "f")] };
@@ -282,6 +290,7 @@ fn test_a_program_without_this_backends_source_builds_no_pipeline() {
   assert(after_open() == "", "the backend was not asked:\n{after_open()}");
 }
 
+#test
 fn test_a_block_with_a_three_float_field_builds_no_pipeline() {
   dev = open();
   p = gpu::Program { vertex: [gpu::F3], instance: [], block: [gpu::F3], textures: 0, sources: [gpu::source("record", "v", "f")] };
@@ -289,6 +298,7 @@ fn test_a_block_with_a_three_float_field_builds_no_pipeline() {
   assert(after_open() == "", "the backend was not asked:\n{after_open()}");
 }
 
+#test
 fn test_a_backend_that_compiles_nothing_refuses_a_source_and_takes_a_blob() {
   dev = open();
   gpu_record::refuse_source(true);
@@ -298,10 +308,12 @@ fn test_a_backend_that_compiles_nothing_refuses_a_source_and_takes_a_blob() {
   gpu_record::refuse_source(false);
 }
 
+#test
 fn test_no_table_opens_no_device() {
   assert(gpu::open(0, 64, 48, "none") == null, "a backend whose stack is absent answers table 0");
 }
 
+#test
 fn test_input_a_small_machines_pixels_and_a_targets_pixels_reach_the_backend() {
   dev = open();
   // the recording backend has no keys, no pointer and no events: each answers nothing
@@ -334,6 +346,7 @@ fn test_input_a_small_machines_pixels_and_a_targets_pixels_reach_the_backend() {
   assert(after_open().starts_with(want), "what arrived:\n{after_open()}");
 }
 
+#test
 fn test_a_window_over_the_whole_screen_is_asked_for_as_one() {
   gpu_record::reset();
   dev = gpu::open_fullscreen(gpu_record::table(), "whole") ?? return assert(false, "no device");
@@ -344,6 +357,7 @@ fn test_a_window_over_the_whole_screen_is_asked_for_as_one() {
 
 // A pipeline that moves its depth (a decal's) says by how much; one that moves it by nothing
 // logs as before.
+#test
 fn test_a_bias_arrives_with_its_state() {
   dev = open();
   _ = dev.pipeline(copies(), gpu::State { depth: gpu::DEPTH_TEST, blend: gpu::blend(gpu::SRC_ALPHA, gpu::ONE_MINUS_SRC_ALPHA), bias: 2 })!;

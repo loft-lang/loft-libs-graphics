@@ -9,6 +9,7 @@ use gpu;
 use gpu_record;
 use scene3d;
 
+#test
 fn test_a_32_bit_view_gives_its_arrays_as_they_are() {
   gpu_record::reset();
   dev = gpu::open(gpu_record::table(), 800, 480, "w32") ?? return assert(false, "no device");

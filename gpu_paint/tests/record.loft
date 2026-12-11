@@ -16,6 +16,7 @@ fn lines(of: const vector<text>) -> text {
   out
 }
 
+#test
 fn test_a_painter_asks_for_six_pipelines_and_four_calls_a_draw() {
   gpu_record::reset();
   dev = gpu::open(gpu_record::table(), 64, 48, "paint")!;
@@ -64,6 +65,7 @@ fn test_a_painter_asks_for_six_pipelines_and_four_calls_a_draw() {
   assert(len(dev.refusals()) == 0, "nothing refused: {dev.refusals()}");
 }
 
+#test
 fn test_a_sheet_names_its_cell_in_the_block() {
   gpu_record::reset();
   dev = gpu::open(gpu_record::table(), 64, 48, "sheet")!;

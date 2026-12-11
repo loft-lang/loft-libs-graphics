@@ -5,6 +5,7 @@
 // a function, a method, a constant colour helper and a struct, with no `use canvas`.
 use graphics::*;
 
+#test
 fn test_the_canvas_names_come_in_with_a_glob() {
   cv = canvas(3, 3, rgb(1, 2, 3));
   cv.set_pixel(1, 1, rgba(9, 8, 7, 255));

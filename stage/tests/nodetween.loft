@@ -45,6 +45,7 @@ fn shot(st: Stage) -> graphics::Canvas {
 
 // THE GATE.  Eight frames of a tweened `x`, byte-identical to eight frames of a
 // hand-moved one.
+#test
 fn test_a_tweened_property_draws_what_a_hand_moved_one_draws() {
   auto = stage_new();
   a = mover(auto);
@@ -72,6 +73,7 @@ fn test_a_tweened_property_draws_what_a_hand_moved_one_draws() {
 // ⚠ THE CONTROL for the gate: the comparison can FAIL.  One pixel of offset on
 // the hand side and the canvases part — so a green gate above is a statement
 // about the values, not about a comparison that never fires.
+#test
 fn test_the_pixel_comparison_can_fail() {
   a_st = stage_new();
   a_n = mover(a_st);
@@ -87,6 +89,7 @@ fn test_the_pixel_comparison_can_fail() {
 
 // ⚠ THE SWITCH, cell by cell.  Nine properties, and a write to one must move
 // that one and NOTHING else — the copy-paste failure a nine-arm match invites.
+#test
 fn test_each_property_writes_its_own_field_and_no_other() {
   props = [Prop.X, Prop.Y, Prop.Rot, Prop.ScaleX, Prop.ScaleY,
            Prop.OriginX, Prop.OriginY, Prop.Alpha, Prop.Depth];
@@ -115,6 +118,7 @@ fn test_each_property_writes_its_own_field_and_no_other() {
 
 // ⚠⚠ AT MOST ONE TWEEN PER (NODE, PROPERTY) — a second REPLACES the first, so
 // one number never has two writers.
+#test
 fn test_a_second_tween_replaces_the_first() {
   st = stage_new();
   n = mover(st);
@@ -139,6 +143,7 @@ fn test_a_second_tween_replaces_the_first() {
 
 // ⚠ A FINISHED TWEEN STOPS WRITING, so a later hand-set sticks instead of being
 // re-asserted every frame.
+#test
 fn test_a_finished_tween_releases_the_property() {
   st = stage_new();
   n = mover(st);
@@ -155,6 +160,7 @@ fn test_a_finished_tween_releases_the_property() {
 
 // `from` is read when the tween STARTS, so one begun mid-flight carries on from
 // where the property actually is.
+#test
 fn test_from_is_read_at_the_moment_it_starts() {
   st = stage_new();
   n = mover(st);
@@ -165,6 +171,7 @@ fn test_from_is_read_at_the_moment_it_starts() {
 }
 
 // Cancelling leaves the property where it had got to.
+#test
 fn test_cancel_leaves_the_value_where_it_is() {
   st = stage_new();
   n = mover(st);
@@ -179,6 +186,7 @@ fn test_cancel_leaves_the_value_where_it_is() {
 // ⚠ ONE CLOCK.  The same `advance` drives an animation sequence and a property
 // tween — which is the whole reason the binding lives here and takes MICROSECONDS
 // rather than `tween`'s own unit-agnostic count.
+#test
 fn test_one_advance_drives_both_the_sequence_and_the_tween() {
   st = stage_new();
   q = st.add_sequence(0, 8, 10.0, LOOP);       // 8 frames at 10 fps = 0.8 s
@@ -195,6 +203,7 @@ fn test_one_advance_drives_both_the_sequence_and_the_tween() {
 }
 
 // A tween on a node index that does not exist is dropped, not stored.
+#test
 fn test_a_bad_node_index_is_refused() {
   st = stage_new();
   _ = mover(st);

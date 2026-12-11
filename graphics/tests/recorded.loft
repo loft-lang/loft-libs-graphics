@@ -39,6 +39,7 @@ fn lines_with(log: text, word: text) -> integer {
 
 // A frame's 3-D half on passes and materials: each pass begins cleared and ends, a draw of copies
 // is one draw, and a clear inside a scissor is a draw of its own.
+#test
 fn test_a_frame_on_passes_asks_gpu_the_same() {
   gpu_record::reset();
   w = graphics::open_window_on(gpu_record::table(), 64, 48, "recorded") ?? return assert(false, "the recorder opens with no display");
@@ -82,6 +83,7 @@ fn test_a_frame_on_passes_asks_gpu_the_same() {
 // A pass bound again (`p = w.pass_keep()` after `p = w.pass_into(…)`) begins after the first
 // has ended: the new value is made before the old one ends, so the window ends the open pass
 // first.  A call on a pass a later one ended is refused, not drawn into the later pass.
+#test
 fn test_a_pass_bound_again_ends_the_one_before() {
   gpu_record::reset();
   w = graphics::open_window_on(gpu_record::table(), 64, 48, "recorded") ?? return assert(false, "the recorder opens");
@@ -110,6 +112,7 @@ fn test_a_pass_bound_again_ends_the_one_before() {
 
 // A decal's material asks `gpu` for a pipeline that tests depth, writes none, blends and moves
 // its depth by the bias; the same material without a bias is another pipeline.
+#test
 fn test_a_decal_material_asks_for_a_bias() {
   gpu_record::reset();
   w = graphics::open_window_on(gpu_record::table(), 64, 48, "recorded") ?? return assert(false, "the recorder opens");

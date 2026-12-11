@@ -57,6 +57,7 @@ fn the_stream() -> vector<Ev> {
 }
 
 // THE GATE.  Eight events, and the exact state of both buttons after each.
+#test
 fn test_a_replayed_stream_drives_the_exact_state_sequence() {
   // Hand-computed from the stream above.  B is `Normal` at step 3 because a
   // press in flight suppresses `Over` everywhere — dragging across a neighbour
@@ -83,6 +84,7 @@ fn test_a_replayed_stream_drives_the_exact_state_sequence() {
 // ⚠⚠ THE INVARIANT: a node reads `Down` exactly when a release at the current
 // pointer would fire it.  Swept over five release positions — the picture and
 // the click come from one predicate, so they cannot disagree.
+#test
 fn test_down_means_exactly_that_a_release_would_fire() {
   xs = [5.0, 9.5, 11.0, 25.0, 100.0];
   ys = [5.0, 9.5, 5.0,  5.0,  100.0];
@@ -110,6 +112,7 @@ fn test_down_means_exactly_that_a_release_would_fire() {
 
 // ⚠⚠ ON TOUCH THERE IS NO `Over` — replayed on the SAME stream, so what changes
 // is only what is SHOWN, never what fires.
+#test
 fn test_touch_never_shows_over_and_fires_the_same() {
   mouse_fired: vector<integer> = [];
   st_m = stage_new();
@@ -152,6 +155,7 @@ fn test_touch_never_shows_over_and_fires_the_same() {
 
 // Leaving and coming back RE-ARMS: the capture is held the whole time, so the
 // press is not lost by drifting off and back.
+#test
 fn test_leaving_and_returning_re_arms() {
   st = stage_new();
   a = two_buttons(st);
@@ -166,6 +170,7 @@ fn test_leaving_and_returning_re_arms() {
 }
 
 // `Disabled` outranks the other three, and refuses to fire.
+#test
 fn test_a_disabled_node_never_fires_and_always_looks_disabled() {
   st = stage_new();
   a = two_buttons(st);
@@ -185,6 +190,7 @@ fn test_a_disabled_node_never_fires_and_always_looks_disabled() {
 
 // `release` is untouched by D1 — it still answers who took the press, whether or
 // not the pointer is still there.  `click` is the other door.
+#test
 fn test_release_still_answers_the_captured_node() {
   st = stage_new();
   a = two_buttons(st);
@@ -196,6 +202,7 @@ fn test_release_still_answers_the_captured_node() {
 }
 
 // A press on nothing captures nothing, and a release then fires nothing.
+#test
 fn test_pressing_empty_space_fires_nothing() {
   st = stage_new();
   a = two_buttons(st);

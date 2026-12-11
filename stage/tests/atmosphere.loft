@@ -31,6 +31,7 @@ fn band(st: stage::Stage, x: float, w: float, layer: integer, colour: u32) -> in
 // ⚠ DENSITY 0 IS BIT-IDENTICAL TO NO FOG.  Setting a fog colour must not tint
 // anything until an author asks for density, or the feature changes games that
 // never used it.
+#test
 fn test_fog_at_density_zero_is_bit_identical() {
   plain = stage::stage_new();
   _ = band(plain, 0.0, 20.0, 0, 0xc03030);
@@ -49,6 +50,7 @@ fn test_fog_at_density_zero_is_bit_identical() {
 
 // ⚠ AND DENSITY 1 IS EXACTLY THE FOG COLOUR — the other end pinned, so the lerp
 // cannot be subtly wrong in the middle without one end giving it away.
+#test
 fn test_fog_at_density_one_is_exactly_the_fog_colour() {
   st = stage::stage_new();
   _ = band(st, 0.0, 20.0, 0, 0xc03030);
@@ -63,6 +65,7 @@ fn test_fog_at_density_one_is_exactly_the_fog_colour() {
 // Hand-computed on the way between, with the same rounding the haze mix uses:
 // t = round(0.5 * 255) = 128, and (192,48,48) toward (32,64,255) gives
 // (112, 56, 152) = 0x703898.
+#test
 fn test_fog_between_the_ends_is_hand_computed() {
   st = stage::stage_new();
   _ = band(st, 0.0, 20.0, 0, 0xc03030);
@@ -75,6 +78,7 @@ fn test_fog_between_the_ends_is_hand_computed() {
 
 // ⚠ FOG IS PER LAYER, so a foggy distance leaves the foreground alone.  That is
 // the whole reason it is layer data and not a stage-wide setting.
+#test
 fn test_fog_reaches_only_its_own_layer() {
   st = stage::stage_new();
   _ = band(st, 0.0, 10.0, 0, 0xc03030);     // background
@@ -90,6 +94,7 @@ fn test_fog_reaches_only_its_own_layer() {
 // ── blur ────────────────────────────────────────────────────────────────────
 
 // Radius 0 is no blur at all — the degenerate case, again bit-identical.
+#test
 fn test_blur_radius_zero_is_bit_identical() {
   plain = stage::stage_new();
   _ = band(plain, 0.0, 20.0, 0, 0xc03030);
@@ -110,6 +115,7 @@ fn test_blur_radius_zero_is_bit_identical() {
 // statement of *the border does not darken*: every sample is equal, so every
 // average is that value — unless the kernel reads outside the image and counts
 // black, which is the classic bug and shows up as a dark frame around the edge.
+#test
 fn test_a_uniform_layer_blurs_to_itself() {
   st = stage::stage_new();
   _ = band(st, 0.0, 40.0, 0, 0x808080);     // fills the whole canvas
@@ -125,6 +131,7 @@ fn test_a_uniform_layer_blurs_to_itself() {
 // ⚠ AND A NON-UNIFORM LAYER PRESERVES TOTAL LUMINANCE.  Sampling outside as
 // black loses light everywhere the kernel overhangs; clamping to the edge keeps
 // it.  Rounding may move the total by a pixel or two, never by a border's worth.
+#test
 fn test_blur_preserves_total_luminance() {
   sharp = stage::stage_new();
   _ = band(sharp, 0.0, 12.0, 0, 0xffffff);
@@ -152,6 +159,7 @@ fn test_blur_preserves_total_luminance() {
 // ⚠ BLUR IS PER LAYER, BEFORE THE LAYERS ABOVE COMPOSITE — which a fullscreen
 // blur cannot do and is the entire point.  A blurred distance under a sharp
 // foreground: the far edge goes soft, the near one stays a hard step.
+#test
 fn test_a_sharp_foreground_over_a_blurred_background_stays_sharp() {
   st = stage::stage_new();
   _ = band(st, 0.0, 20.0, 0, 0xffffff);     // background, edge at x = 20
@@ -176,6 +184,7 @@ fn test_a_sharp_foreground_over_a_blurred_background_stays_sharp() {
 // three parallel vectors in an earlier draft, which is exactly the shape that
 // put a sequence's name on another sequence's cells in P5: each list stays
 // well-formed on its own and only the correspondence goes wrong.
+#test
 fn test_a_layers_facts_travel_together() {
   st = stage::stage_new();
   st.set_layer_blur(3, 4);                  // reaches PAST the layers below it
@@ -191,6 +200,7 @@ fn test_a_layers_facts_travel_together() {
 }
 
 // A layer nobody configured is the plain one: parallax 1, no fog, no blur.
+#test
 fn test_an_unconfigured_layer_is_plain() {
   st = stage::stage_new();
   assert(near(st.parallax_of(7), 1.0), "the world plane");
@@ -203,6 +213,7 @@ fn test_an_unconfigured_layer_is_plain() {
 // blurs at all, and returns before this is reached.  Two guards, two jobs; each
 // is gated where it lives, which is what keeps them from becoming one rule with
 // two homes.
+#test
 fn test_blur_region_of_radius_zero_is_the_identity() {
   cv = graphics::canvas(8, 4, 0xff000000);
   cv.set_pixel(1, 1, 0xffffffff);

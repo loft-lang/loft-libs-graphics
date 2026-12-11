@@ -125,6 +125,7 @@ fn left_half() -> vector<single> {
   out
 }
 
+#test
 fn test_put_replaces_a_region() {
   wo = open_window(64, 48, "g5-put");
   if !display() { return; }
@@ -144,6 +145,7 @@ fn test_put_replaces_a_region() {
 
 // A PNG drawn 1:1 is the PNG: its top row on top, every pixel its own (a texel's centre samples
 // exactly, so linear filtering changes nothing).  Fully transparent texels are not drawn.
+#test
 fn test_a_png_becomes_a_texture() {
   wo = open_window(64, 32, "g8-png");
   if !display() { return; }
@@ -172,6 +174,7 @@ fn test_a_png_becomes_a_texture() {
   assert(!w.load_texture("no-such.png"), "a missing file is null");
 }
 
+#test
 fn test_a_canvas_becomes_a_texture() {
   wo = open_window(64, 48, "b1-texture");
   if !display() { return; }
@@ -195,6 +198,7 @@ fn test_a_canvas_becomes_a_texture() {
   assert(at(c, 48, 12) == WHITE, "canvas (1, 1) the top right: {at(c, 48, 12):x}");
 }
 
+#test
 fn test_draws_into_a_framebuffer() {
   wo = open_window(64, 48, "b1-framebuffer");
   if !display() { return; }
@@ -219,6 +223,7 @@ fn test_draws_into_a_framebuffer() {
 }
 
 // A pass into a depth-only framebuffer leaves the window as it was; the next pass draws into it.
+#test
 fn test_the_window_is_the_target_again() {
   wo = open_window(64, 48, "b1-target");
   if !display() { return; }

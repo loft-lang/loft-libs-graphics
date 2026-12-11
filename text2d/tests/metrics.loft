@@ -25,6 +25,7 @@ LINE_H = 19;
 // hypothetical: asking for `DejaVuSansMono.ttf` gives a fixed-pitch face on the
 // desktop and a PROPORTIONAL fallback in the browser, because the browser
 // resolves the base name to a CSS family it does not know.
+#test
 fn test_two_runs_decide_fixed_pitch() {
   mono = text2d::metrics_measured(WIDE_10, NARROW_10, 10, LINE_H);
   prop = text2d::metrics_measured(WIDE_10, 42.0, 10, LINE_H);
@@ -41,6 +42,7 @@ fn test_two_runs_decide_fixed_pitch() {
 
 // Hand-computed: 96.0 over ten characters is 9.6 px, and 9.6 x 64 = 614.4, which
 // stores as 614.
+#test
 fn test_the_advance_is_carried_in_sixty_fourths() {
   m = text2d::metrics_measured(WIDE_10, NARROW_10, 10, LINE_H);
   assert(m.advance64() == 614, "9.6 px in 1/64 px — got {m.advance64()}");
@@ -54,6 +56,7 @@ fn test_the_advance_is_carried_in_sixty_fourths() {
 // under-estimates by 36 px, which is how a subject line came out 31 px narrower
 // than it rasterised, and under-estimating is the direction that overflows a box
 // already proved to fit.
+#test
 fn test_no_whole_pixel_advance_can_express_this_face() {
   m = text2d::metrics_measured(WIDE_10, NARROW_10, 10, LINE_H);
   line = "";
@@ -69,6 +72,7 @@ fn test_no_whole_pixel_advance_can_express_this_face() {
 // character and the safe direction to spend it is outwards: an over-estimate
 // reserves a pixel too many and the text still fits, an under-estimate spills
 // out of a box that was just measured as fitting.
+#test
 fn test_the_width_never_under_estimates() {
   m = text2d::metrics_measured(WIDE_10, NARROW_10, 10, LINE_H);
   s = "";
@@ -84,6 +88,7 @@ fn test_the_width_never_under_estimates() {
 
 // A face nobody measured answers zero rather than a plausible number, so a
 // caller cannot mistake "not measured" for "everything fits".
+#test
 fn test_unmeasured_metrics_are_zero_not_plausible() {
   m = text2d::metrics_measured(96.0, 96.0, 0, LINE_H);
   assert(m.advance64() == 0, "a run of zero characters measures nothing");
@@ -99,6 +104,7 @@ fn test_unmeasured_metrics_are_zero_not_plausible() {
 // the INK extent (what you centre by) and `Metrics.width` is the ADVANCE extent
 // (what you reserve a box by).  They differ by exactly the one trailing gap the
 // ink extent leaves off.
+#test
 fn test_the_builtin_face_answers_through_the_seam() {
   for scale in 1..3 {
     m = text2d::metrics_builtin(scale);
@@ -115,6 +121,7 @@ fn test_the_builtin_face_answers_through_the_seam() {
 
 // ── fitting ─────────────────────────────────────────────────────────────────
 
+#test
 fn test_fits_answers_the_box_question() {
   m = text2d::metrics_builtin(1);              // 6 px per character
   assert(m.fits("ABCDE", 30), "5 x 6 = 30 fits exactly");
@@ -124,6 +131,7 @@ fn test_fits_answers_the_box_question() {
 // ⚠ AN UNTOUCHED STRING COMES BACK UNTOUCHED.  A caller must not be able to tell
 // "fitted" from "never measured" by looking for the marker, so the marker only
 // ever appears when something was actually removed.
+#test
 fn test_fit_text_marks_only_a_real_cut() {
   m = text2d::metrics_builtin(1);
   assert(m.fit_text("ABCDE", 30) == "ABCDE", "it fits, so it is returned whole");
@@ -139,6 +147,7 @@ fn test_fit_text_marks_only_a_real_cut() {
 
 // A box too small for the marker itself still gets an honest answer rather than
 // a string that is wider than the box it was asked to fit.
+#test
 fn test_a_box_too_small_for_the_marker_still_fits() {
   m = text2d::metrics_builtin(1);              // 6 px per character
   assert(m.fit_text("ABCDEFGH", 12) == "AB", "room for two characters, no marker");
@@ -147,6 +156,7 @@ fn test_a_box_too_small_for_the_marker_still_fits() {
 
 // An unmeasured face cannot truncate, so it returns the string rather than
 // silently emptying every label on the screen.
+#test
 fn test_an_unmeasured_face_does_not_truncate() {
   m = text2d::metrics_measured(0.0, 0.0, 0, LINE_H);
   assert(m.fit_text("ABCDEFGH", 10) == "ABCDEFGH", "nothing measured, nothing cut");

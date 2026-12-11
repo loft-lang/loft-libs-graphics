@@ -26,18 +26,21 @@ fn source() -> text {
   `
 }
 
+#test
 fn test_paper_and_background() {
   sc = parse_scene(source());
   assert(sc.sw == 256 && sc.sh == 200, "size WxH");
   assert(sc.transparent, "Background transparent");
 }
 
+#test
 fn test_a_line_no_command_accepts_is_reported() {
   sc = parse_scene(source());
   assert(len(sc.unparsed) == 1, "exactly one unparsed line, got {len(sc.unparsed)}");
   assert(sc.unparsed[0]?.contains("Wobble"), "the report names the line: {sc.unparsed[0]?}");
 }
 
+#test
 fn test_five_marks_five_ops() {
   sc = parse_scene(source());
   assert(len(sc.ops) == 5, "five marks, got {len(sc.ops)}");
@@ -45,6 +48,7 @@ fn test_five_marks_five_ops() {
   assert(sc.ops[2]?.kind == Stroke, "a Line strokes");
 }
 
+#test
 fn test_rgb_is_a_fill_and_stroke_is_a_pen_colour() {
   sc = parse_scene(source());
   fill_c = sc.ops[0]?.paint.c1;
@@ -57,6 +61,7 @@ fn test_rgb_is_a_fill_and_stroke_is_a_pen_colour() {
   assert(sc.ops[3]?.paint.pk == Stroked, "…and leaves the mark unfilled");
 }
 
+#test
 fn test_an_uncoloured_mark_takes_the_default_ink() {
   sc = parse_scene(source());
   ink = sc.ops[2]?.color;
@@ -65,6 +70,7 @@ fn test_an_uncoloured_mark_takes_the_default_ink() {
          && canvas::color_b(ink) == drawing::DEFAULT_INK_B, "the dark default ink");
 }
 
+#test
 fn test_circle_takes_its_segment_count_and_closes_itself() {
   sc = parse_scene(source());
   // `n=12` is twelve segments, so thirteen points: the first is repeated at the
@@ -72,6 +78,7 @@ fn test_circle_takes_its_segment_count_and_closes_itself() {
   assert(len(sc.ops[1]?.pts) == 13, "n=12 gives 13 points, got {len(sc.ops[1]?.pts)}");
 }
 
+#test
 fn test_per_point_width_becomes_a_taper() {
   sc = parse_scene(source());
   w = sc.ops[3]?.widths;
@@ -79,6 +86,7 @@ fn test_per_point_width_becomes_a_taper() {
   assert(w[0]? == 6.0 && w[1]? == 2.0, "@6 and @2");
 }
 
+#test
 fn test_a_smooth_point_expands_the_outline() {
   sc = parse_scene(source());
   // Three control points, all `~`, open: the first point plus ten samples per
@@ -87,6 +95,7 @@ fn test_a_smooth_point_expands_the_outline() {
   assert(len(sc.ops[0]?.pts) == 3, "a Poly with no `~` is left alone");
 }
 
+#test
 fn test_name_measures_the_marks_that_follow() {
   sc = parse_scene(source());
   assert(len(sc.elems) == 1, "one named element");
@@ -96,6 +105,7 @@ fn test_name_measures_the_marks_that_follow() {
   assert(e.bx0 == 0.0 && e.bx1 == 1.0, "the box spans everything drawn after it");
 }
 
+#test
 fn test_a_gradient_fill_parses_with_its_own_spec() {
   sc = parse_scene("size 8x8\nCircle (0.5,0.5) r=0.3 radial=10,20,30>40,50,60 at=0.5,0.5,0.3\n");
   assert(len(sc.unparsed) == 0, "a radial fill is not a syntax problem");
@@ -108,6 +118,7 @@ fn test_a_gradient_fill_parses_with_its_own_spec() {
          && canvas::color_g(sc.ops[0]?.paint.c2) == 50, "both stops");
 }
 
+#test
 fn test_radial_beats_grad_beats_rgb() {
   // `_paint`'s order, which is not the order a reader would guess from the line:
   // the LAST-written option does not win, the most specific KIND does.
@@ -117,6 +128,7 @@ fn test_radial_beats_grad_beats_rgb() {
   assert(sc2.ops[0]?.paint.pk == Linear, "grad= outranks rgb=");
 }
 
+#test
 fn test_a_gradient_with_no_spec_falls_back_to_the_bounding_box() {
   sc = parse_scene("size 8x8\nPoly (0.1,0.1) (0.9,0.1) (0.5,0.9) grad=4,5,6>7,8,9\n");
   assert(sc.ops[0]?.paint.pk == Linear, "a linear fill");
@@ -124,6 +136,7 @@ fn test_a_gradient_with_no_spec_falls_back_to_the_bounding_box() {
          "with no dir=, so the renderer derives a top-to-bottom axis from the shape");
 }
 
+#test
 fn test_fronds_draws_and_petals_is_recognised_not_misread() {
   // Without their own branch these fall through to `Line`, whose regex would
   // find the two coordinates on the line and draw a segment nobody wrote.
@@ -137,6 +150,7 @@ fn test_fronds_draws_and_petals_is_recognised_not_misread() {
   assert(len(sc.unparsed) == 0, "neither is a syntax problem");
 }
 
+#test
 fn test_a_bowed_frond_curves_and_composes() {
   // The bow was the one axis of `Fronds` nothing covered, and the one reported broken: it
   // panicked the interpreter with `index out of bounds: the len is 30 but the index is
@@ -160,6 +174,7 @@ fn test_a_bowed_frond_curves_and_composes() {
   assert(len(both.unparsed) == 0, "and none of it is a syntax problem");
 }
 
+#test
 fn test_topc_is_not_top() {
   // `\btop\s*=` must not match inside `topc=`, or a colour ramp reads as a grey
   // one and the sky comes out monochrome.
@@ -169,6 +184,7 @@ fn test_topc_is_not_top() {
   assert(canvas::color_r(sc.ops[0]?.color2) == 92, "and the bottom colour is read too");
 }
 
+#test
 fn test_grey_rounds_half_to_even() {
   // Python's `round`, which `draw.py` uses here.  `0.5 * 255` is 127.5 and the
   // even neighbour is 128 — one level, and a byte diff finds it.

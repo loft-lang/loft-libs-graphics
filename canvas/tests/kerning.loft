@@ -4,6 +4,7 @@
 // a textbook negative-kern pair, so the kerned measure must be strictly less.
 use canvas::*;
 
+#test
 fn test_kerning_pair_narrows_measure() {
   // #255: the path is program-relative (resolved against THIS test file's dir),
   // so the fixture at the package root's examples/ is "../examples/".

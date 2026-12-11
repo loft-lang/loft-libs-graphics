@@ -109,6 +109,7 @@ fn at(c: const Canvas, x: integer, y: integer) -> u32 {
   (c.data[y * 64 + x] ?? return 0) | 0xFF000000
 }
 
+#test
 fn test_update_replaces_the_vertices() {
   wo = open_window(64, 48, "g5-update");
   if !display() { return; }
@@ -129,6 +130,7 @@ fn test_update_replaces_the_vertices() {
   assert(at(c, 36, 4) == BLACK, "the dropped one");
 }
 
+#test
 fn test_an_index_list_draws_what_it_names() {
   wo = open_window(64, 48, "b1-indices");
   if !display() { return; }
@@ -148,6 +150,7 @@ fn test_an_index_list_draws_what_it_names() {
   assert(at(c, 40, 24) == BLACK, "and nothing right of the middle");
 }
 
+#test
 fn test_instances_advance_once_per_copy() {
   wo = open_window(64, 48, "b1-instances");
   if !display() { return; }
@@ -169,6 +172,7 @@ fn test_instances_advance_once_per_copy() {
   assert(got == [BLACK, GREEN, BLACK, GREEN], "copies at dx 0.5 and 1.5: {got}");
 }
 
+#test
 fn test_lines_and_points() {
   wo = open_window(64, 48, "b1-modes");
   if !display() { return; }

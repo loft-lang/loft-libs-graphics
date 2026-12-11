@@ -28,6 +28,7 @@ fn mob_at(st: stage::Stage, x: float, y: float) -> integer {
 
 // ⚠ AN UNLIT SCENE IS UNTOUCHED.  Ambient is 1.0 and there are no lights, so a
 // game that never asks for light cannot be dimmed by this feature existing.
+#test
 fn test_no_lights_is_the_material_unchanged() {
   st = stage::stage_new();
   n = mob_at(st, 100.0, 200.0);
@@ -39,6 +40,7 @@ fn test_no_lights_is_the_material_unchanged() {
 
 // Dimming with no lights at all is the other degenerate case, and it is how a
 // night scene starts before a torch is put in it.
+#test
 fn test_ambient_alone_dims_everything_evenly() {
   st = stage::stage_new();
   a = mob_at(st, 0.0, 0.0);
@@ -56,6 +58,7 @@ fn test_ambient_alone_dims_everything_evenly() {
 // this phase's gate is hand-computed values, and a curve nobody can hand-compute
 // is a gate nobody maintains.  L2 owns the question of a prettier curve, and its
 // own gate says so: expectations GENERATED from the constants the shader uses.
+#test
 fn test_the_falloff_is_hand_computed_at_every_distance() {
   st = stage::stage_new();
   st.set_ambient(0.0);
@@ -73,6 +76,7 @@ fn test_the_falloff_is_hand_computed_at_every_distance() {
 
 // Equal distance, equal light — in any direction.  A falloff that used only x,
 // or the bounding box, passes the horizontal cell and fails this one.
+#test
 fn test_two_sprites_at_equal_distance_take_equal_tint() {
   st = stage::stage_new();
   st.set_ambient(0.0);
@@ -93,6 +97,7 @@ fn test_two_sprites_at_equal_distance_take_equal_tint() {
 // ⚠ A RED SPRITE UNDER A BLUE LIGHT GOES DARK, NOT BLUE.  Light multiplies the
 // material — overwriting it would throw away A5's tint, which is the attribute
 // this rides.  Hand-computed: (192,48,48) x (0,0,1) = (0,0,48).
+#test
 fn test_light_composes_with_the_material_tint() {
   st = stage::stage_new();
   st.set_ambient(0.0);
@@ -106,6 +111,7 @@ fn test_light_composes_with_the_material_tint() {
 // ⚠ TWO LIGHTS CANNOT OVERFLOW PAST THE MATERIAL.  Unclamped, 2.0 x 192 wraps
 // and a doubly-lit sprite comes out DARK — the classic brightness bug, and the
 // one everyone finds by standing between two torches.
+#test
 fn test_overlapping_lights_clamp_instead_of_wrapping() {
   st = stage::stage_new();
   st.set_ambient(0.0);
@@ -123,6 +129,7 @@ fn test_overlapping_lights_clamp_instead_of_wrapping() {
 // mobs standing on one tile must take the same light however tall their artwork
 // is; sample the corner instead and a tall sprite is lit as though it stood
 // further away, which is the 2.5-D wrong picture in another form.
+#test
 fn test_light_is_sampled_at_the_footprint_not_the_artwork() {
   st = stage::stage_new();
   st.set_ambient(0.0);
@@ -147,6 +154,7 @@ fn test_light_is_sampled_at_the_footprint_not_the_artwork() {
 
 // ⚠ LIGHT MUST NOT DISTURB THE DRAW.  It is a colour, not a pass — so the batch
 // count, the draw order and the geometry are all unchanged by lighting a scene.
+#test
 fn test_light_changes_no_batch_and_no_order() {
   st = stage::stage_new();
   _ = mob_at(st, 100.0, 200.0);
@@ -170,6 +178,7 @@ fn test_light_changes_no_batch_and_no_order() {
 // ⚠ BUT IT DOES DIRTY THE BUFFER, unlike the camera.  A light changes what is
 // IN the instance data, so honesty here matters: a moving torch re-packs every
 // frame, and that is exactly the cost L2's pass exists to take over.
+#test
 fn test_a_light_dirties_the_buffer_where_a_camera_does_not() {
   st = stage::stage_new();
   _ = mob_at(st, 100.0, 200.0);
@@ -190,6 +199,7 @@ fn test_a_light_dirties_the_buffer_where_a_camera_does_not() {
 // ⚠ THE LIT COLOUR IS DERIVED ONCE and both paths read it.  P6 shipped a defect
 // that was exactly this shape the other way round — a fact re-derived per path
 // and validated only where the derivations happened to coincide.
+#test
 fn test_both_render_paths_agree_about_the_light() {
   st = stage::stage_new();
   st.set_ambient(0.0);
@@ -224,6 +234,7 @@ fn test_both_render_paths_agree_about_the_light() {
 // where the raw falloff is -4.  With one light the final clamp hides it, so this
 // is the cell that catches it — and the control that removed the clamp passed
 // every other test in this file.
+#test
 fn test_a_light_out_of_range_does_not_subtract() {
   st = stage::stage_new();
   st.set_ambient(0.0);
@@ -240,6 +251,7 @@ fn test_a_light_out_of_range_does_not_subtract() {
 // show through it.  The invariant is `light_reach`'s, so it is tested on
 // `light_reach`: past the radius it answers exactly 0, never a negative that
 // would let a distant lamp DARKEN what a near one lit.
+#test
 fn test_the_reach_is_bounded_at_both_ends() {
   l = stage::StageLight { lt_x: 0.0, lt_y: 0.0, lt_r: 100.0,
                           lt_colour: 0xffffff, lt_power: 1.0 };

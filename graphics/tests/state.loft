@@ -116,6 +116,7 @@ fn pixel(w: Window, x: integer, y: integer) -> u32 {
   (c.data[y * 64 + x] ?? return 0) | 0xFF000000
 }
 
+#test
 fn test_blend() {
   wo = open_window(64, 48, "b1-blend");
   if !display() { return; }
@@ -135,6 +136,7 @@ fn test_blend() {
   assert(got == RED, "unblended {got:x}");
 }
 
+#test
 fn test_scissor_and_viewport() {
   wo = open_window(64, 48, "b1-rects");
   if !display() { return; }
@@ -168,6 +170,7 @@ fn test_scissor_and_viewport() {
 
 // The same scissored clear on the backend this machine has (Metal on a Mac): the clear is
 // graphics' one shader of its own, so it carries a source for every backend.
+#test
 fn test_a_scissored_clear_on_the_native_window() {
   wo = open_window_native(64, 48, "b1-native-clear");
   if !display() { return; }
@@ -181,6 +184,7 @@ fn test_a_scissored_clear_on_the_native_window() {
   assert(len(w.refusals()) == 0, "nothing refused: {w.refusals()}");
 }
 
+#test
 fn test_cull() {
   wo = open_window(64, 48, "b1-cull");
   if !display() { return; }
@@ -197,6 +201,7 @@ fn test_cull() {
   assert(pixel(w, 16, 24) == GREEN, "and drawn when the front faces are culled");
 }
 
+#test
 fn test_depth_write() {
   wo = open_window(64, 48, "b1-depth");
   if !display() { return; }
@@ -242,6 +247,7 @@ fn not_of(w: Window, colour: u32, r0: integer, r1: integer, c0: integer, c1: int
 // and it shows through no nearer wall.  Without the bias the two fight over one depth and the
 // wall shows through.  Columns 23 to 49 of rows 13 to 34 are the decal's alone, 14 to 20 under
 // the nearer wall.
+#test
 fn test_a_decal_lies_on_its_wall() {
   wo = open_window(64, 48, "decal");
   if !display() { return; }

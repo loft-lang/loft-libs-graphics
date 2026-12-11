@@ -9,6 +9,7 @@ use gpu_record;
 use shader_rewrite::*;
 use on_gpu::*;
 
+#test
 fn test_a_stride_is_the_inputs_the_meshes_of_this_library_carry() {
   assert(inputs_of(3) == [gpu::F3], "a position: {inputs_of(3)}");
   assert(inputs_of(6) == [gpu::F3, gpu::F3], "and a normal: {inputs_of(6)}");
@@ -81,6 +82,7 @@ fn at(block: const gpu::Block, starts: const vector<integer>, field: integer, n:
   out.trim()
 }
 
+#test
 fn test_a_uniform_set_by_name_lands_in_its_field() {
   r = rewrite_shader(V, F);
   assert(r.fault == "", "rewritten: {r.fault}");
@@ -112,6 +114,7 @@ fn test_a_uniform_set_by_name_lands_in_its_field() {
 }
 
 // What OpenGL ignores is ignored: the block is as it was.
+#test
 fn test_a_name_or_a_size_that_is_not_the_uniforms_changes_nothing() {
   r = rewrite_shader(V, F);
   u = block_for(r.uniforms);
@@ -137,6 +140,7 @@ fn said(s: const gpu::State) -> text {
 }
 
 // Every state a material can ask for: equal states share a key, and no two different ones do.
+#test
 fn test_a_key_names_one_state() {
   seen: vector<integer> = [];
   told: vector<text> = [];

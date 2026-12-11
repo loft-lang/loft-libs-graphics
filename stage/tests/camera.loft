@@ -21,6 +21,7 @@ fn same(a: const graphics::Canvas, b: const graphics::Canvas) -> boolean {
 
 // FLAT MODE IS THE DEGENERATE CASE: with every factor 1.0, panning the camera is
 // pixel-identical to having placed every node that much further left.
+#test
 fn test_a_pan_equals_moving_every_node() {
   panned = stage::stage_new();
   _ = panned.node_add(-1, stage::Place { pl_x: 30.0, pl_y: 10.0, pl_w: 8.0, pl_h: 8.0,
@@ -42,6 +43,7 @@ fn test_a_pan_equals_moving_every_node() {
 }
 
 // A layer feels its OWN share of the pan: half the factor, half the movement.
+#test
 fn test_a_layer_moves_by_its_factor() {
   st = stage::stage_new();
   _ = st.node_add(-1, stage::Place { pl_w: 4.0, pl_h: 4.0, pl_layer: 0 });
@@ -57,6 +59,7 @@ fn test_a_layer_moves_by_its_factor() {
 }
 
 // A layer with no factor set behaves as 1.0 — the world plane, without ceremony.
+#test
 fn test_an_unset_layer_is_the_world_plane() {
   st = stage::stage_new();
   st.set_camera(7.0, 0.0);
@@ -67,6 +70,7 @@ fn test_an_unset_layer_is_the_world_plane() {
 // ⚠ THE PROPERTY THE DESIGN TURNS ON: a pure camera move re-uploads NOTHING.
 // Baking the camera into node positions would rewrite every node and re-upload the
 // whole instance buffer on every scrolled frame.
+#test
 fn test_a_camera_move_does_not_dirty_the_buffer() {
   st = stage::stage_new();
   for i in 0..8 {
@@ -85,6 +89,7 @@ fn test_a_camera_move_does_not_dirty_the_buffer() {
 // ⚠ PICKING UN-APPLIES THE CAMERA PER LAYER.  One screen point is a different
 // world point in each layer, so a single inverse picks the wrong thing the moment
 // a layer lags.
+#test
 fn test_picking_un_applies_the_camera_per_layer() {
   st = stage::stage_new();
   back = st.node_add(-1, stage::Place { pl_x: 0.0, pl_y: 0.0, pl_w: 10.0, pl_h: 10.0,
@@ -103,6 +108,7 @@ fn test_picking_un_applies_the_camera_per_layer() {
 
 // Parallax TRANSLATES; it never resizes.  Distance-as-smaller is the depth cue's
 // job, which scales about the origin and keeps a sprite's feet planted.
+#test
 fn test_parallax_does_not_resize() {
   st = stage::stage_new();
   n = st.node_add(-1, stage::Place { pl_w: 10.0, pl_h: 10.0, pl_layer: 0 });

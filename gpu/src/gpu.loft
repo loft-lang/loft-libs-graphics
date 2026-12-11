@@ -275,7 +275,7 @@ pub struct Device {
   refused: vector<text>,
 }
 
-fn OpDrop(self: Device) {
+operator drop(self: Device) {
   if self.handle != 0 { gp_close(self.table, self.handle); }
 }
 
@@ -429,7 +429,7 @@ pub struct Buffer {
   size: integer,
 }
 
-fn OpDrop(self: Buffer) {
+operator drop(self: Buffer) {
   if self.handle != 0 { gp_release(self.table, self.handle); }
 }
 
@@ -457,7 +457,7 @@ pub struct IndexBuffer {
   size: integer,
 }
 
-fn OpDrop(self: IndexBuffer) {
+operator drop(self: IndexBuffer) {
   if self.handle != 0 { gp_release(self.table, self.handle); }
 }
 
@@ -483,7 +483,7 @@ pub struct Texture {
   depth: boolean,
 }
 
-fn OpDrop(self: Texture) {
+operator drop(self: Texture) {
   if self.handle != 0 { gp_release(self.table, self.handle); }
 }
 
@@ -549,7 +549,7 @@ pub struct Target {
   h: integer,
 }
 
-fn OpDrop(self: Target) {
+operator drop(self: Target) {
   if self.handle != 0 { gp_release(self.table, self.handle); }
 }
 
@@ -598,7 +598,7 @@ pub struct Pipeline {
   starts: vector<integer>,
 }
 
-fn OpDrop(self: Pipeline) {
+operator drop(self: Pipeline) {
   if self.handle != 0 { gp_release(self.table, self.handle); }
 }
 

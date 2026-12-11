@@ -25,6 +25,7 @@ fn counting() -> boolean {
   gpu_gl::checked() && (env_variable("GPU_GL_DEBUG") ?? "") != "abort"
 }
 
+#test
 fn test_an_unchecked_build_counts_nothing_and_a_checked_one_starts_at_none() {
   devo = gpu::open(gpu_gl::table(), 64, 48, "checked-none");
   if !display() { return; }
@@ -37,6 +38,7 @@ fn test_an_unchecked_build_counts_nothing_and_a_checked_one_starts_at_none() {
 }
 
 // A texture wider than any OpenGL takes: the call is an error OpenGL keeps to itself.
+#test
 fn test_a_checked_build_counts_an_error_opengl_kept() {
   devo = gpu::open(gpu_gl::table(), 64, 48, "checked-error");
   if !display() || !counting() { return; }
@@ -48,6 +50,7 @@ fn test_a_checked_build_counts_an_error_opengl_kept() {
 }
 
 // A buffer released twice and used after: two faults, and the program goes on.
+#test
 fn test_a_checked_build_refuses_a_handle_used_after_its_release() {
   devo = gpu::open(gpu_gl::table(), 64, 48, "checked-handle");
   if !display() || !counting() { return; }

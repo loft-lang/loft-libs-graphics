@@ -73,6 +73,7 @@ fn band(x0: float, x1: float) -> vector<single> {
 }
 
 // A text texture is the text with a 2-pixel margin, as 0.9's `create_text_texture` made it.
+#test
 fn test_a_text_texture_holds_its_text() {
   wo = open_window(64, 48, "g7-text-texture");
   if !display() { return; }
@@ -97,6 +98,7 @@ fn near_quad() -> vector<single> {
 // A pass paints through `gpu_paint`'s painter, sized to its target: what `resize` said is the
 // size of the target the pass draws into.
 
+#test
 fn test_rectangles_land_on_their_pixels() {
   wo = open_window(64, 48, "b2-painter");
   if !display() { return; }
@@ -119,6 +121,7 @@ fn test_rectangles_land_on_their_pixels() {
   assert(at(c, 32, 24) == BLACK && at(c, 31, 23) == BLACK, "and no further: {at(c, 32, 24):x} {at(c, 31, 23):x}");
 }
 
+#test
 fn test_an_image_keeps_its_rows_and_skips_the_transparent() {
   wo = open_window(64, 48, "b2-image");
   if !display() { return; }
@@ -138,6 +141,7 @@ fn test_an_image_keeps_its_rows_and_skips_the_transparent() {
   assert(at(c, 16, 24) == BLACK, "nothing left of the image");
 }
 
+#test
 fn test_a_sprite_shows_its_cell() {
   wo = open_window(64, 48, "b2-sprite");
   if !display() { return; }
@@ -158,6 +162,7 @@ fn test_a_sprite_shows_its_cell() {
   assert(at(c, 48, 24) == RED, "sprite 0 the left: {at(c, 48, 24):x}");
 }
 
+#test
 fn test_groups_reupload_on_their_own() {
   wo = open_window(64, 48, "b2-groups");
   if !display() { return; }
@@ -180,6 +185,7 @@ fn test_groups_reupload_on_their_own() {
 }
 
 // Painting on a pass is in call order over a 3-D frame whose depth holds a near quad.
+#test
 fn test_painting_is_in_call_order_over_a_3d_frame() {
   wo = open_window(64, 48, "b2-order");
   if !display() { return; }

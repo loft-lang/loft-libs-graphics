@@ -25,6 +25,7 @@ fn field_node(st: Stage, s: text) -> integer {
 
 // THE GATE.  A replayed keystroke sequence produces the exact buffer, and the
 // text arriving through `text_event` is what an IME commits.
+#test
 fn test_replayed_keystrokes_produce_the_exact_buffer() {
   st = stage_new();
   n = field_node(st, "");
@@ -51,6 +52,7 @@ fn test_replayed_keystrokes_produce_the_exact_buffer() {
 
 // ⚠⚠ THE NON-ASCII GATE.  Every one of these is a CHARACTER operation, and each
 // would come out differently if the caret were a byte offset.
+#test
 fn test_editing_counts_characters_and_not_bytes() {
   st = stage_new();
   n = field_node(st, "héllo");
@@ -82,6 +84,7 @@ fn test_editing_counts_characters_and_not_bytes() {
 // ⚠⚠ THE MODIFIER GATE.  `D0b` measured that `input`'s bindings cannot express a
 // modifier; the EVENT carries one, and here is the difference it makes: the same
 // key with and without Shift does two different things.
+#test
 fn test_the_same_key_with_shift_does_something_else() {
   st = stage_new();
   n = field_node(st, "abcdef");
@@ -101,6 +104,7 @@ fn test_the_same_key_with_shift_does_something_else() {
 }
 
 // Ctrl+C / Ctrl+X / Ctrl+V round-trip through our own clipboard.
+#test
 fn test_copy_cut_and_paste() {
   st = stage_new();
   n = field_node(st, "hello");
@@ -123,6 +127,7 @@ fn test_copy_cut_and_paste() {
 
 // Backspace with a selection deletes the SELECTION, not one character — the
 // classic off-by-a-lot.
+#test
 fn test_backspace_over_a_selection_deletes_the_selection() {
   st = stage_new();
   n = field_node(st, "abcdef");
@@ -136,6 +141,7 @@ fn test_backspace_over_a_selection_deletes_the_selection() {
 
 // ⚠ A plain arrow with a LIVE selection collapses to its near end rather than
 // stepping one further.
+#test
 fn test_an_arrow_collapses_a_selection_to_its_near_end() {
   st = stage_new();
   n = field_node(st, "abcdef");
@@ -151,6 +157,7 @@ fn test_an_arrow_collapses_a_selection_to_its_near_end() {
 }
 
 // Tab order is the DECLARED order, and it wraps in both directions.
+#test
 fn test_tab_order_follows_the_declared_order() {
   st = stage_new();
   a = st.node_add(-1, Place { pl_w: 10.0, pl_h: 10.0 });
@@ -182,6 +189,7 @@ fn test_tab_order_follows_the_declared_order() {
 
 // Tab is delivered as a key like any other, and moves the focus rather than
 // typing.
+#test
 fn test_tab_moves_the_focus_and_does_not_type() {
   st = stage_new();
   a = st.node_add(-1, Place { pl_w: 10.0, pl_h: 10.0 });
@@ -204,6 +212,7 @@ fn test_tab_moves_the_focus_and_does_not_type() {
 }
 
 // A press moves the keyboard: onto a focusable node, off everything else.
+#test
 fn test_a_press_moves_the_keyboard() {
   st = stage_new();
   a = st.node_add(-1, Place { pl_w: 10.0, pl_h: 10.0 });
@@ -222,6 +231,7 @@ fn test_a_press_moves_the_keyboard() {
 }
 
 // A disabled node cannot hold the keyboard and is skipped by tab.
+#test
 fn test_a_disabled_node_leaves_the_tab_order() {
   st = stage_new();
   a = st.node_add(-1, Place { pl_w: 10.0, pl_h: 10.0 });
@@ -241,6 +251,7 @@ fn test_a_disabled_node_leaves_the_tab_order() {
 
 // A click resolves to a CHARACTER index — the seam whoever draws the text uses
 // once it has turned an x-coordinate into a count.
+#test
 fn test_placing_the_caret_by_character_index() {
   st = stage_new();
   n = field_node(st, "héllo");

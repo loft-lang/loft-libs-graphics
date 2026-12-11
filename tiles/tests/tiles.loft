@@ -48,6 +48,7 @@ fn oriented(flip_h: boolean, flip_v: boolean, flip_d: boolean) -> text {
   show(tiles::pixels(s, 2, 2))
 }
 
+#test
 fn test_rgb565() {
   assert(tiles::rgb(255, 0, 0) == R && tiles::rgb(0, 255, 0) == G, "RGB565 red and green");
   assert(tiles::rgb(0, 0, 255) == B && tiles::rgb(255, 255, 255) == W, "RGB565 blue and white");
@@ -56,6 +57,7 @@ fn test_rgb565() {
 // A size far past any surface, as wide as this build's integer holds.
 fn huge(n: i64) -> integer { n as integer ?? 2147483647 }
 
+#test
 fn test_sheet_counts() {
   s = fixture();
   assert(s > 0, "the sheet is made");
@@ -64,6 +66,7 @@ fn test_sheet_counts() {
 }
 
 // At (1, 1) on a 4x3 surface; the transparent pixel leaves the background.
+#test
 fn test_draw_places_and_keeps_transparency() {
   s = tiles::surface(4, 3) ?? 0;
   tiles::draw(s, fixture(), 0, 1, 1);
@@ -71,6 +74,7 @@ fn test_draw_places_and_keeps_transparency() {
   assert(got == "0,0,0,0,0,{R},{G},0,0,{B},0,0,", "got {got}");
 }
 
+#test
 fn test_the_eight_orientations() {
   assert(oriented(false, false, false) == "{R},{G},{B},0,", "as is: {oriented(false, false, false)}");
   assert(oriented(true, false, false) == "{G},{R},0,{B},", "mirrored: {oriented(true, false, false)}");
@@ -83,6 +87,7 @@ fn test_the_eight_orientations() {
 }
 
 // Tile 1 (white) half off the surface at either corner: only the pixel inside is drawn.
+#test
 fn test_clipping() {
   s = tiles::surface(2, 2) ?? 0;
   tiles::draw(s, fixture(), 1, -1, -1);
@@ -104,6 +109,7 @@ fn test_clipping() {
 
 // A 7x4 sheet, margin 1, spacing 1: two 2x2 tiles at x 1..2 and 4..5, y 1..2, the rest magenta.
 // Tile 0 is red, tile 1 blue; neither may show magenta.
+#test
 fn test_margin_and_spacing() {
   bytes: vector<u8> = [];
   for y in 0..4 {
@@ -128,6 +134,7 @@ fn test_margin_and_spacing() {
 
 // A 2x1 layer [tile 0, tile 1] on a 4x2 surface scrolled one pixel right: tile 0's right column
 // at x 0 (G over transparent), tile 1 at x 1..2, and nothing past the map's end at x 3.
+#test
 fn test_layer_scrolls_to_the_pixel() {
   m = tiles::layer([tiles::cell(0), tiles::cell(1)], 2, 1) ?? 0;
   s = tiles::surface(4, 2) ?? 0;
@@ -137,6 +144,7 @@ fn test_layer_scrolls_to_the_pixel() {
 }
 
 // @TIL-001 — Tiled ids: bit 31 horizontal, 30 vertical, 29 diagonal; a cell is (tile + 1) | flags << 24.
+#test
 fn test_tiled_ids() {
   assert(tiles::from_tiled(2) == 2, "gid 2 is tile 1");
   assert(tiles::from_tiled(2147483650l) == 16777218, "0x80000002: tile 1 mirrored");
@@ -153,6 +161,7 @@ fn test_tiled_ids() {
 
 // A 2x1 surface [R, G] scaled 2: two rows of R R G G.  Rotated a quarter turn clockwise it is
 // 1x2 (R over G), and scaled 2 that is 2x4.
+#test
 fn test_present_scales_and_rotates() {
   s = tiles::surface(2, 1) ?? 0;
   tiles::draw(s, fixture(), 0, 0, 0);
@@ -165,6 +174,7 @@ fn test_present_scales_and_rotates() {
   assert(got == "{B},{R},0,{G},", "R G over B . turns to B R over . G: {got}");
 }
 
+#test
 fn test_clear() {
   s = tiles::surface(2, 1) ?? 0;
   tiles::clear(s, tiles::rgb(0, 255, 0));
@@ -172,6 +182,7 @@ fn test_clear() {
 }
 
 // 272 distinct RGB565 colours (red in 32 steps, green in 9) are more than a sheet's 255.
+#test
 fn test_too_many_colours() {
   bytes: vector<u8> = [];
   for i in 0..272 { bytes += px(i % 32 * 8, i / 32 * 4, 0, 255); }
@@ -184,6 +195,7 @@ fn test_too_many_colours() {
 // A shade multiplies each RGB565 channel by a level's factor out of 256, rounded down:
 // level 1 is 208 (red 31 -> 25: 51200; green 63 -> 51: 1632; blue 31 -> 25), level 7 is 58 (red 31 -> 7: 14336; white is red 7,
 // green 63 -> 14, blue 7: 14336 + 448 + 7 = 14791).  A shade past the last is the last.
+#test
 fn test_shades() {
   s = tiles::surface(2, 2) ?? 0;
   tiles::draw(s, fixture(), 0, 0, 0, false, false, false, 1);
@@ -200,6 +212,7 @@ fn test_shades() {
 // A filled rectangle is clipped at every edge.  On a 4x3 surface, (-1, 1) 3x5 covers x 0..1 and
 // y 1..2; (3, 2) 9x9 only the bottom-right pixel.  Off the surface, or with no width or height,
 // it draws nothing.
+#test
 fn test_rect_clips() {
   s = tiles::surface(4, 3) ?? 0;
   tiles::rect(s, -1, 1, 3, 5, G);
@@ -214,6 +227,7 @@ fn test_rect_clips() {
 
 // Sizes past 32 bits are clipped, not wrapped: 4294967297 is 2^32 + 1, which as a 32-bit
 // width would be 1 and fill one pixel of the two.
+#test
 fn test_rect_is_clipped_not_wrapped() {
   s = tiles::surface(2, 1) ?? 0;
   tiles::rect(s, 0, 0, huge(4294967297l), 1, W);
@@ -227,6 +241,7 @@ fn test_rect_is_clipped_not_wrapped() {
 // The outline of a 4x3 rectangle at (0, 0) leaves the two middle pixels; one 3x3 at (-1, -1)
 // on a 3x3 surface keeps only its bottom row (x 0..1 at y 1) and its right column (x 1, y 0);
 // a 1x1 frame is one pixel and a 0-wide one nothing.
+#test
 fn test_frame() {
   s = tiles::surface(4, 3) ?? 0;
   tiles::frame(s, 0, 0, 4, 3, R);
@@ -273,6 +288,7 @@ fn column(s: integer, x: integer, w: integer, h: integer) -> text {
 }
 
 // With every lift and shade 0 it is `draw`, in all eight orientations, transparency included.
+#test
 fn test_flat_ground_is_draw() {
   for o in 0..8 {
     fh = (o & 1) != 0;
@@ -289,6 +305,7 @@ fn test_flat_ground_is_draw() {
 
 // The top edge lifted 2 at y 2: rows 0 .. 5 (6 pixels for 4 rows), each taking the row under its
 // centre, floor((2k + 1) * 4 / 12): R G G B W W.
+#test
 fn test_a_lifted_edge_stretches() {
   s = tiles::surface(2, 8) ?? 0;
   tiles::draw_ground(s, rows_fixture(), 0, 0, 2, (2, 2, 0, 0));
@@ -296,6 +313,7 @@ fn test_a_lifted_edge_stretches() {
 }
 
 // The bottom edge lifted 2 at y 0: two pixels, rows floor(4 / 4) = 1 and floor(12 / 4) = 3.
+#test
 fn test_a_lifted_bottom_squeezes() {
   s = tiles::surface(2, 4) ?? 0;
   tiles::draw_ground(s, rows_fixture(), 0, 0, 0, (0, 0, 2, 2));
@@ -304,6 +322,7 @@ fn test_a_lifted_bottom_squeezes() {
 
 // The right corners lifted 4 at y 4: column 0 (centre 1/4 across) lifts round(1) = 1, column 1
 // (3/4) round(3) = 3 — a ramp, each column whole.
+#test
 fn test_a_ramp_shears_by_column() {
   s = tiles::surface(2, 8) ?? 0;
   tiles::draw_ground(s, rows_fixture(), 0, 0, 4, (0, 4, 0, 4));
@@ -312,6 +331,7 @@ fn test_a_ramp_shears_by_column() {
 }
 
 // Lowered 2 (negative lifts round down, floor(-1.5) = -2): rows 2 .. 5.
+#test
 fn test_a_negative_lift_lowers() {
   s = tiles::surface(2, 8) ?? 0;
   tiles::draw_ground(s, rows_fixture(), 0, 0, 0, (-2, -2, -2, -2));
@@ -320,6 +340,7 @@ fn test_a_negative_lift_lowers() {
 
 // Two tiles sharing their corners' lifts meet exactly: the north one (y 4, lifts 4 and 2) spans
 // rows 0 .. 5, the south one (y 8, lifts 2 and 0) rows 6 .. 11 — no gap, no overlap.
+#test
 fn test_shared_corners_meet_without_a_seam() {
   s = tiles::surface(2, 16) ?? 0;
   tiles::draw_ground(s, rows_fixture(), 0, 0, 4, (4, 4, 2, 2));
@@ -330,6 +351,7 @@ fn test_shared_corners_meet_without_a_seam() {
 // Clipped like draw: lifted 4 at y 2 the tile spans rows -2 .. 1, and only rows 0, 1 (tile rows
 // floor(20 / 8) = 2 and 3) are drawn.  A ramp (0, 4, 0, 4) at x -1 shows only its second
 // column, at the surface's x 0: lifted 3, it spans rows -3 .. 0, so only its last row (W) shows.
+#test
 fn test_ground_clips() {
   s = tiles::surface(2, 4) ?? 0;
   tiles::draw_ground(s, rows_fixture(), 0, 0, 2, (4, 4, 4, 4));
@@ -343,6 +365,7 @@ fn test_ground_clips() {
 // 4 and 12 sixteenths darker (interpolated at the row centres, (16 * 1 + 2) / 4 and
 // (16 * 3 + 2) / 4), so a pixel takes shade 1 where that exceeds its dither threshold — row 0
 // (thresholds 0, 8): the first; row 1 (12, 4): the second.  Shade 1 of white is 52857.
+#test
 fn test_shade_fades_with_a_dither() {
   s = tiles::surface(2, 2) ?? 0;
   tiles::draw_ground(s, fixture(), 1, 0, 0, (0, 0, 0, 0), (0, 0, 16, 16));
@@ -352,6 +375,7 @@ fn test_shade_fades_with_a_dither() {
 
 // Whole shades need no dither: 32 sixteenths everywhere is shade 2 on every pixel; past the
 // darkest it is the darkest (14791 for white), and below 0 it is the tile as it is.
+#test
 fn test_shade_whole_and_clamped() {
   s = tiles::surface(2, 2) ?? 0;
   tiles::draw(s, fixture(), 1, 0, 0, false, false, false, 2);
@@ -369,6 +393,7 @@ fn test_shade_whole_and_clamped() {
 
 // Half pixels round up: a ramp (0, 2, 0, 2) lifts column 0 by round(0.5) = 1 and column 1 by
 // round(1.5) = 2; lowered (0, -2, 0, -2), round(-0.5) = 0 and round(-1.5) = -1.
+#test
 fn test_half_pixels_round_up() {
   s = tiles::surface(2, 8) ?? 0;
   tiles::draw_ground(s, rows_fixture(), 0, 0, 2, (0, 2, 0, 2));
@@ -383,6 +408,7 @@ fn test_half_pixels_round_up() {
 // pixels, tile rows floor((2k + 1) * 4 / 14) = R R G B B W W; the south one from row 8 to 12,
 // rows floor((2k + 1) * 4 / 10) = R G B B W.  Column 1: lifts round(18 / 4) = 5 and
 // round(7 / 4) = 2 — north rows 0 .. 6, south 7 .. 12 (floor((2k + 1) * 4 / 12) = R G G B W W).
+#test
 fn test_uneven_corners_meet_without_a_seam() {
   s = tiles::surface(2, 16) ?? 0;
   tiles::draw_ground(s, rows_fixture(), 0, 0, 5, (3, 5, 1, 2));
@@ -392,6 +418,7 @@ fn test_uneven_corners_meet_without_a_seam() {
 }
 
 // A ramp in one whole shade: the ramp of test_a_ramp_shears_by_column, every pixel shade 2.
+#test
 fn test_a_ramp_in_one_shade() {
   s = tiles::surface(2, 8) ?? 0;
   tiles::draw_ground(s, rows_fixture(), 0, 0, 4, (0, 4, 0, 4), (32, 32, 32, 32));
@@ -403,6 +430,7 @@ fn test_a_ramp_in_one_shade() {
 // (floor((16 * (2q + 1) + 4) / 8)), so 2, 6, 10, 14; a pixel takes shade 1 where that exceeds
 // the dither threshold of its TILE row — column 0's thresholds 0, 12, 3, 15 darken rows 0 and 2,
 // column 1's 8, 4, 11, 7 rows 1 and 3 — and a stretched row's two pixels choose alike.
+#test
 fn test_a_stretched_tile_fades() {
   s = tiles::surface(2, 8) ?? 0;
   tiles::draw_ground(s, rows_fixture(), 0, 0, 2, (2, 2, 0, 0), (0, 0, 16, 16));
@@ -413,6 +441,7 @@ fn test_a_stretched_tile_fades() {
 // A pixel takes shade 1 where 8 exceeds its threshold: flat, the white 2x2 tile's thresholds
 // 0, 8 / 12, 4 darken its first and last pixel; on the ramp of test_a_ramp_shears_by_column,
 // column 0 (0, 12, 3, 15) darkens tile rows 0 and 2, column 1 (8, 4, 11, 7) rows 1 and 3.
+#test
 fn test_a_fraction_of_a_shade_dithers_evenly() {
   s = tiles::surface(2, 2) ?? 0;
   tiles::draw_ground(s, fixture(), 1, 0, 0, (0, 0, 0, 0), (8, 8, 8, 8));
@@ -442,6 +471,7 @@ fn census(s: integer, w: integer, h: integer) -> text {
 }
 
 // No turn is draw, in every orientation and about any pivot.
+#test
 fn test_no_turn_is_draw() {
   for o in 0..8 {
     a = tiles::surface(4, 3) ?? 0;
@@ -455,6 +485,7 @@ fn test_no_turn_is_draw() {
 // Quarter turns about the top-left pixel are draw's quarter turns, moved so that pixel stays:
 // 90 (a quarter turn clockwise) lands at x - 1, 180 (a half turn) at (x - 1, y - 1), 270 (a
 // quarter turn back) at y - 1; and -90 is 270, 450 is 90.
+#test
 fn test_quarter_turns_are_draw() {
   for c in [(90, -1, 0, true, false, true), (180, -1, -1, true, true, false), (270, 0, -1, false, true, true),
             (-90, 0, -1, false, true, true), (450, -1, 0, true, false, true)] {
@@ -471,6 +502,7 @@ fn test_quarter_turns_are_draw() {
 // v += round(0.707 u), u += round(-0.414 v): R (0, -3) to (2, -2) and (1, -3) to (3, -2); G
 // (0, -2) to (1, -1), (1, -2) to (2, -1); B (0, -1) stays, (1, -1) to (1, 0); W (0, 0) stays,
 // (1, 0) to (1, 1).
+#test
 fn test_forty_five_degrees() {
   s = tiles::surface(6, 6) ?? 0;
   tiles::draw_turned(s, rows_fixture(), 0, 2, 1, 45, (0, 3));
@@ -488,6 +520,7 @@ fn column_row(s: integer, y: integer, w: integer) -> text {
 
 // Every turn keeps every pixel: at each whole degree of a full turn, the column tile turned about
 // its middle on a surface it cannot leave shows its 8 pixels, two of each colour.
+#test
 fn test_every_turn_keeps_every_pixel() {
   s = tiles::surface(12, 12) ?? 0;
   bad = "";
@@ -501,6 +534,7 @@ fn test_every_turn_keeps_every_pixel() {
 }
 
 // Turned off the surface's edge it is clipped, and shaded like draw.
+#test
 fn test_turned_clips_and_shades() {
   s = tiles::surface(2, 2) ?? 0;
   tiles::draw_turned(s, fixture(), 1, -1, -1, 30, (1, 1));
@@ -514,6 +548,7 @@ fn test_turned_clips_and_shades() {
 // A ghost draws every other pixel, a checkerboard fixed to the surface: the white tile at (1, 1)
 // on a blue surface keeps (1, 1) and (2, 2) — x + y even — and leaves the blue at (2, 1) and
 // (1, 2); at (2, 1) it keeps (3, 1) and (2, 2).  Turned 0 degrees, the same.
+#test
 fn test_a_ghost_lets_what_is_behind_show() {
   s = tiles::surface(4, 3) ?? 0;
   tiles::clear(s, B);
@@ -533,6 +568,7 @@ fn test_a_ghost_lets_what_is_behind_show() {
 
 // ── A camera: drawing at the surface's own resolution ──
 
+#test
 fn test_a_camera_zoom_draws_each_texel_as_a_block() {
   s = tiles::surface(4, 4) ?? 0;
   tiles::camera(s, 2.0);
@@ -542,6 +578,7 @@ fn test_a_camera_zoom_draws_each_texel_as_a_block() {
 }
 
 // At zoom 2 a pixel is half a unit: a sprite half a unit right moves one pixel.
+#test
 fn test_half_a_unit_is_a_pixel_at_zoom_two() {
   s = tiles::surface(6, 2) ?? 0;
   tiles::camera(s, 2.0);
@@ -551,6 +588,7 @@ fn test_half_a_unit_is_a_pixel_at_zoom_two() {
 }
 
 // Pixel centres at zoom 1.5 are 1/3, 1 and 5/3 units: texel 0, then texel 1 twice.
+#test
 fn test_a_fractional_zoom_samples_pixel_centres() {
   s = tiles::surface(3, 1) ?? 0;
   tiles::camera(s, 1.5);
@@ -561,6 +599,7 @@ fn test_a_fractional_zoom_samples_pixel_centres() {
 
 // Under a camera a turn is a true rotation: a quarter turn clockwise about the tile's centre
 // takes R G over B . to B R over . G, here at zoom 2.
+#test
 fn test_a_quarter_turn_under_a_camera() {
   s = tiles::surface(4, 4) ?? 0;
   tiles::camera(s, 2.0);
@@ -576,6 +615,7 @@ fn test_a_quarter_turn_under_a_camera() {
   assert(got == "{R},{R},0,0,{R},{R},0,0,{G},{G},0,0,{G},{G},0,0,", "draw_turned under a camera: {got}");
 }
 
+#test
 fn test_the_camera_moves_the_view() {
   s = tiles::surface(2, 2) ?? 0;
   tiles::camera(s, 1.0, 1.0, 0.0);
@@ -586,6 +626,7 @@ fn test_the_camera_moves_the_view() {
 
 // A fill covers the pixels whose centres lie inside it: at zoom 4 the centres are 1/8, 3/8, 5/8
 // and 7/8, so 1/4 .. 3/4 covers the middle two.
+#test
 fn test_a_fill_covers_pixel_centres() {
   s = tiles::surface(4, 1) ?? 0;
   tiles::camera(s, 4.0);
@@ -594,6 +635,7 @@ fn test_a_fill_covers_pixel_centres() {
   assert(got == "0,{W},{W},0,", "the middle two: {got}");
 }
 
+#test
 fn test_a_sprite_stretches() {
   s = tiles::surface(4, 2) ?? 0;
   tiles::sprite(s, fixture(), 0, 0.0, 0.0, scale_x: 2.0);
@@ -602,6 +644,7 @@ fn test_a_sprite_stretches() {
 }
 
 // A ghost leaves out every other texel, so at zoom 2 the checkerboard is of 2x2 blocks.
+#test
 fn test_a_ghost_turns_with_the_tile() {
   s = tiles::surface(4, 4) ?? 0;
   tiles::camera(s, 2.0);
@@ -615,6 +658,7 @@ fn test_a_ghost_turns_with_the_tile() {
 // lifted 4, at zoom 2.  Column i's centre is a = (2i + 1) / 4 units in, so its top is at
 // 3 - 4a/2 = 3 - 2a: 2.5, 1.5, 0.5 and -0.5; row j's centre is (2j + 1) / 4, so the first
 // row covered is 5, 3, 1 and 0, and every column ends above the bottom at 5 units (row 9).
+#test
 fn test_ground_under_a_camera() {
   s = tiles::surface(4, 4) ?? 0;
   tiles::camera(s, 2.0);

@@ -7,6 +7,7 @@
 // glob import does not bring it in.
 use graphics::*;
 
+#test
 fn test_the_codes_are_reachable_by_a_glob_import() {
   assert(KEY_SPACE == 32 && KEY_A == 97 && KEY_LEFT == 130 && KEY_F12 > KEY_F1, "key codes");
   assert(BLEND_ONE != BLEND_ZERO, "blend factors");

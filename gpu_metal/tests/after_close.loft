@@ -89,6 +89,7 @@ fn fill(dev: gpu::Device, pipe: const gpu::Pipeline, mesh: const gpu::Buffer, r:
 }
 
 // A device's objects are let go after it closed, with nothing else open.
+#test
 fn test_objects_let_go_after_their_device_closed() {
   devo = gpu::open(gpu_metal::table(), 64, 48, "closed-first");
   if !display() { return; }
@@ -110,6 +111,7 @@ fn test_objects_let_go_after_their_device_closed() {
 // A closed device's objects are let go while a SECOND device is open and holds objects of its
 // own, made after the close: the late release frees none of them.  The second device draws a
 // frame before and a frame after, and the second frame reads as drawn.
+#test
 fn test_objects_of_a_closed_device_let_go_beside_a_second_device() {
   firsto = gpu::open(gpu_metal::table(), 64, 48, "first");
   if !display() { return; }

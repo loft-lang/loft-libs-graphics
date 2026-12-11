@@ -45,6 +45,7 @@ fn open() -> gpu::Device {
   gpu::open(gpu_record::table(), 800, 480, "scene")!
 }
 
+#test
 fn test_a_scene_is_two_pipelines_an_atlas_and_a_light_map() {
   dev = open();
   scene = scene3d::new_scene(dev, gpu::INTO_WINDOW, 0xFF94BFE6)!;
@@ -67,6 +68,7 @@ fn test_a_scene_is_two_pipelines_an_atlas_and_a_light_map() {
   assert(scene.offers_free_camera(), "an implementation on a GPU offers the free camera");
 }
 
+#test
 fn test_a_frame_draws_each_tile_that_holds_faces_then_the_actors() {
   dev = open();
   scene = scene3d::new_scene(dev, gpu::INTO_WINDOW, 0xFF94BFE6)!;
@@ -108,6 +110,7 @@ fn test_a_frame_draws_each_tile_that_holds_faces_then_the_actors() {
   assert(len(dev.refusals()) == 0, "nothing refused: {dev.refusals()}");
 }
 
+#test
 fn test_the_walls_in_front_of_the_hero_are_cut_away_and_shown_again() {
   dev = open();
   scene = scene3d::new_scene(dev, gpu::INTO_WINDOW, 0xFF94BFE6)!;
@@ -135,6 +138,7 @@ fn west(x: float, z: float, group: integer) -> vector<float> {
   quad(0, group, (0, 0, scene3d::NO_LIGHT), [x, 1.0, z, 0.0, 0.0, 1.0, x, 1.0, z + 1.0, 1.0, 0.0, 1.0, x, 0.0, z + 1.0, 1.0, 1.0, 1.0, x, 0.0, z, 0.0, 1.0, 1.0])
 }
 
+#test
 fn test_the_free_camera_cuts_away_the_walls_between_its_eye_and_the_hero() {
   dev = open();
   scene = scene3d::new_scene(dev, gpu::INTO_WINDOW, 0xFF94BFE6)!;
@@ -187,6 +191,7 @@ fn test_the_free_camera_cuts_away_the_walls_between_its_eye_and_the_hero() {
   assert("{scene.hidden_groups()}" == "[21,23]", "the fixed camera's: {scene.hidden_groups()}");
 }
 
+#test
 fn test_a_box_of_light_is_one_write_and_a_few_where_it_crosses_the_maps_edge() {
   dev = open();
   scene = scene3d::new_scene(dev, gpu::INTO_WINDOW, 0xFF94BFE6)!;
@@ -211,6 +216,7 @@ fn test_a_box_of_light_is_one_write_and_a_few_where_it_crosses_the_maps_edge() {
   assert(got == want, "the light's writes:\n{got}");
 }
 
+#test
 fn test_a_torch_is_its_reach_once_and_nine_numbers_a_frame() {
   dev = open();
   scene = scene3d::new_scene(dev, gpu::INTO_WINDOW, 0xFF94BFE6)!;
@@ -272,6 +278,7 @@ fn two(t: (integer, integer)) -> text {
   "({t.0},{t.1})"
 }
 
+#test
 fn test_a_screen_of_another_shape_than_the_window_is_fitted_in_its_middle() {
   dev = open();
   scene = scene3d::new_scene(dev, gpu::INTO_WINDOW, 0xFF94BFE6)!;

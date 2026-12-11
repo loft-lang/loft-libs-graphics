@@ -29,6 +29,7 @@ fn mob(st: stage::Stage, key: text) -> integer {
 // Screen space, y DOWN: angle 0 is +x (east), +pi/2 is +y (south).  Hand-computed
 // at every boundary, and the edges are HALF-OPEN like A4's picking — 45 degrees
 // belongs to south, not to east, so two facings never both claim one angle.
+#test
 fn test_the_compass_is_half_open_at_its_boundaries() {
   cases = [0.0, 44.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0, 359.0,
            -45.0, -46.0, -90.0];
@@ -47,6 +48,7 @@ fn test_the_compass_is_half_open_at_its_boundaries() {
 // this model avoids, so 24 facings must be ONE cell turned 24 ways — not 24
 // cells.  A sprite authored in a locked orientation (crawler's "front = up") is
 // what makes that legal.
+#test
 fn test_fifteen_degree_steps_cost_no_atlas_entries() {
   st = stage::stage_new();
   st.set_projection(stage::TOP_DOWN);
@@ -88,6 +90,7 @@ fn test_fifteen_degree_steps_cost_no_atlas_entries() {
 }
 
 // Top-down keeps the angle exactly: it is a rotation, not a bucket.
+#test
 fn test_top_down_rotation_is_continuous() {
   st = stage::stage_new();
   st.set_projection(stage::TOP_DOWN);
@@ -106,6 +109,7 @@ fn test_top_down_rotation_is_continuous() {
 // ⚠ A FACING CHANGE MID-WALK KEEPS THE PHASE.  Switching sequences must carry the
 // elapsed over, or a mob turning a corner snaps its legs back to frame 0 and
 // visibly stutters at exactly the moment the player is watching it.
+#test
 fn test_turning_mid_walk_keeps_the_frame_phase() {
   st = stage::stage_new();
   st.set_projection(stage::SIDE_ON);
@@ -129,6 +133,7 @@ fn test_turning_mid_walk_keeps_the_frame_phase() {
 // Hand-computed for w=10 h=20 ox=5 oy=20 at (100,200): east packs a=+10, tx=95;
 // west packs a=-10, tx=105 — and BOTH span x 95..105 with the origin at
 // (100,200).  The footprint does not move, exactly as P3's sway does not.
+#test
 fn test_west_is_east_mirrored_and_the_footprint_does_not_move() {
   st = stage::stage_new();
   st.set_projection(stage::SIDE_ON);
@@ -165,6 +170,7 @@ fn test_west_is_east_mirrored_and_the_footprint_does_not_move() {
 
 // North and south have no mirror partner — a front view flipped is still a front
 // view — so they fall back rather than borrowing the other one.
+#test
 fn test_north_and_south_do_not_mirror() {
   st = stage::stage_new();
   st.set_projection(stage::SIDE_ON);
@@ -181,6 +187,7 @@ fn test_north_and_south_do_not_mirror() {
 
 // ⚠ THE SAME CALL, TWO MODELS.  This is the phase's whole claim: `face` means
 // "point that way", and what that costs is the projection's decision.
+#test
 fn test_one_call_two_models() {
   top = stage::stage_new();
   top.set_projection(stage::TOP_DOWN);
@@ -207,6 +214,7 @@ fn test_one_call_two_models() {
 // ── by-name resolution: fall back, never fail ────────────────────────────────
 
 // Most specific wins, and each rung is reached only when the one above is absent.
+#test
 fn test_resolution_prefers_the_most_specific_name() {
   st = stage::stage_new();
   st.set_projection(stage::SIDE_ON);
@@ -229,6 +237,7 @@ fn test_resolution_prefers_the_most_specific_name() {
 // ⚠ A MISS FALLS BACK, IT DOES NOT FAIL.  A missing sprite must leave a mob
 // drawn with what it had rather than blanking it or stopping the frame — the
 // same rule crawler's `<key>.png` loader keeps.
+#test
 fn test_an_unknown_key_falls_back_rather_than_failing() {
   st = stage::stage_new();
   st.set_projection(stage::SIDE_ON);
@@ -246,6 +255,7 @@ fn test_an_unknown_key_falls_back_rather_than_failing() {
 // ── the degenerate case ──────────────────────────────────────────────────────
 
 // A flat 2-D game never calls any of this, and nothing above may reach it.
+#test
 fn test_a_flat_scene_is_untouched() {
   st = stage::stage_new();
   n = st.node_add(-1, stage::Place { pl_w: 10.0, pl_h: 20.0, pl_x: 3.0, pl_y: 4.0 });
@@ -266,6 +276,7 @@ fn test_a_flat_scene_is_untouched() {
 // mixing `add_sequence` with `add_named_sequence` shifted every name onto
 // somebody else's cells — silently, because both lists stayed individually
 // well-formed.  "orc" resolved to cell 900.
+#test
 fn test_mixing_registrars_keeps_names_on_their_own_sequence() {
   st = stage::stage_new();
   st.set_projection(stage::SIDE_ON);
@@ -280,6 +291,7 @@ fn test_mixing_registrars_keeps_names_on_their_own_sequence() {
 // Changing the projection changes what the NEXT `face` means — the model is the
 // stage's, so a mob that keeps facing each frame lands in the new one by itself.
 // (The projection belongs at setup; this is what happens if it moves anyway.)
+#test
 fn test_the_projection_decides_the_next_face() {
   st = stage::stage_new();
   _ = st.add_named_sequence("orc_walk_e", 100, 4, 10.0, stage::LOOP);

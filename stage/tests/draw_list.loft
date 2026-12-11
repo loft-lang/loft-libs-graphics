@@ -26,6 +26,7 @@ fn differing(a: const graphics::Canvas, b: const graphics::Canvas) -> integer {
 
 // THE GATE: a scene rendered through the stage is byte-identical to the same
 // rectangles drawn by hand.
+#test
 fn test_stage_matches_a_hand_written_pass() {
   st = stage::stage_new();
   _ = st.node_add(-1, stage::Place { pl_x: 10.0, pl_y: 12.0, pl_w: 30.0, pl_h: 20.0,
@@ -47,6 +48,7 @@ fn test_stage_matches_a_hand_written_pass() {
 
 // A CHILD inherits its parent's transform, and the hand-written equivalent has to
 // do that arithmetic itself — which is the ergonomic difference the arc exists for.
+#test
 fn test_a_child_is_placed_through_its_parent() {
   st = stage::stage_new();
   p = st.node_add(-1, stage::Place { pl_x: 20.0, pl_y: 30.0, pl_sx: 2.0, pl_sy: 2.0 });
@@ -71,6 +73,7 @@ fn test_a_child_is_placed_through_its_parent() {
 // stays exactly the colour it was cleared to.
 //
 // Example: @GFX-001
+#test
 fn test_the_alpha_byte_is_added_at_the_boundary() {
   assert(stage::opaque(0xc03030) == 0xffc03030, "0xRRGGBB gains an opaque alpha");
   assert(stage::opaque(0x80112233) == 0x80112233, "an explicit alpha is left alone");
@@ -86,6 +89,7 @@ fn test_the_alpha_byte_is_added_at_the_boundary() {
 
 // Scaffolding emits nothing: a parent that exists only to hold a transform has no
 // size, and a zero-sized node must not reach the list at all.
+#test
 fn test_a_sizeless_node_emits_nothing() {
   st = stage::stage_new();
   p = st.node_add(-1, stage::Place { pl_x: 10.0, pl_y: 10.0 });
@@ -99,6 +103,7 @@ fn test_a_sizeless_node_emits_nothing() {
 // A list shaped exactly as `lavition_ui`'s `panel_draw_list` produces renders
 // UNMODIFIED — no shim, no field rename.  The field names here are copied from
 // that package; if this ever needs adapting, the command shape has drifted.
+#test
 fn test_a_panel_shaped_list_renders_unmodified() {
   panel: vector<stage::DrawRect> = [
     stage::DrawRect { dr_rect: stage::UiRect { r_x: 2, r_y: 2, r_w: 40, r_h: 12 },

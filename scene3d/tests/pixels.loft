@@ -82,6 +82,7 @@ fn a_face_takes_its_cells_light_once_it_is_given_on(table: i64) {
   assert(len(dev.refusals()) == 0, "nothing refused: {dev.refusals()}");
 }
 
+#test
 fn test_a_face_takes_its_cells_light_once_it_is_given() {
   if !display() { return; }
   for table in backends() { a_face_takes_its_cells_light_once_it_is_given_on(table); }
@@ -132,6 +133,7 @@ fn an_actor_stands_over_the_land_and_the_overlay_over_both_on(table: i64) {
   assert(at(c, 0, 0) == GREEN, "no overlay: {at(c, 0, 0):x}");
 }
 
+#test
 fn test_an_actor_stands_over_the_land_and_the_overlay_over_both() {
   if !display() { return; }
   for table in backends() { an_actor_stands_over_the_land_and_the_overlay_over_both_on(table); }
@@ -166,6 +168,7 @@ fn the_free_camera_looks_where_it_is_pointed_on(table: i64) {
   assert(at(c, 10, 10) == GREEN && at(c, 60, 44) == SKY, "the fixed camera again: {at(c, 10, 10):x}");
 }
 
+#test
 fn test_the_free_camera_looks_where_it_is_pointed() {
   if !display() { return; }
   for table in backends() { the_free_camera_looks_where_it_is_pointed_on(table); }
@@ -186,6 +189,7 @@ fn a_scene_far_from_the_origin_is_drawn_as_one_near_it_on(table: i64) {
   assert(at(c, 10, 10) == GREEN && at(c, 10, 40) == SKY, "the cell 60 rows south: {at(c, 10, 10):x} {at(c, 10, 40):x}");
 }
 
+#test
 fn test_a_scene_far_from_the_origin_is_drawn_as_one_near_it() {
   if !display() { return; }
   for table in backends() { a_scene_far_from_the_origin_is_drawn_as_one_near_it_on(table); }
@@ -227,6 +231,7 @@ fn a_card_turns_to_face_the_free_camera_on(table: i64) {
   assert(at(c, 10, 10) == RED && at(c, 40, 10) == BLUE && at(c, 50, 10) == SKY, "for the fixed camera, in its plane: {at(c, 10, 10):x} {at(c, 40, 10):x} {at(c, 50, 10):x}");
 }
 
+#test
 fn test_a_card_turns_to_face_the_free_camera() {
   if !display() { return; }
   for table in backends() { a_card_turns_to_face_the_free_camera_on(table); }
@@ -271,6 +276,7 @@ fn the_hero_is_seen_through_a_wall_the_free_camera_looks_at_on(table: i64) {
   assert(at(c, 32, 24) == GREEN && at(c, 27, 24) == GREEN && at(c, 25, 24) == SKY, "the wall, shown: {at(c, 32, 24):x} {at(c, 27, 24):x} {at(c, 25, 24):x}");
 }
 
+#test
 fn test_the_hero_is_seen_through_a_wall_the_free_camera_looks_at() {
   if !display() { return; }
   for table in backends() { the_hero_is_seen_through_a_wall_the_free_camera_looks_at_on(table); }
@@ -297,6 +303,7 @@ fn a_pixel_on_a_texels_edge_takes_the_texel_before_it_on(table: i64) {
   assert(at(c, 10, 7) == GREEN && at(c, 2, 1) == RED && at(c, 3, 1) == RED, "elsewhere: {at(c, 10, 7):x} {at(c, 2, 1):x}");
 }
 
+#test
 fn test_a_pixel_on_a_texels_edge_takes_the_texel_before_it() {
   if !display() { return; }
   for table in backends() { a_pixel_on_a_texels_edge_takes_the_texel_before_it_on(table); }
@@ -361,6 +368,7 @@ fn a_picture_of_any_size_shows_every_texel_on(table: i64) {
   assert(len(dev.refusals()) == 0, "nothing refused: {dev.refusals()}");
 }
 
+#test
 fn test_a_picture_of_any_size_shows_every_texel() {
   if !display() { return; }
   for table in backends() { a_picture_of_any_size_shows_every_texel_on(table); }
@@ -392,6 +400,7 @@ fn a_screen_is_drawn_as_large_as_fits_in_the_window_on(table: i64) {
   assert(at(c, 0, 47) == GREEN && at(c, 63, 47) == GREEN, "no bars: {at(c, 0, 47):x}");
 }
 
+#test
 fn test_a_screen_is_drawn_as_large_as_fits_in_the_window() {
   if !display() { return; }
   for table in backends() { a_screen_is_drawn_as_large_as_fits_in_the_window_on(table); }
@@ -446,6 +455,7 @@ fn a_decal_lies_on_a_wall_on(table: i64) {
   assert(len(dev.refusals()) == 0, "nothing refused: {dev.refusals()}");
 }
 
+#test
 fn test_a_decal_lies_on_a_wall() {
   if !display() { return; }
   for table in backends() { a_decal_lies_on_a_wall_on(table); }

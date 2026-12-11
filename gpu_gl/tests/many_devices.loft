@@ -27,6 +27,7 @@ fn must_draw(can: boolean) -> boolean {
 
 // Every one of 300 devices opens, is its own size, and shows the colour it was cleared to: the
 // i-th is 8 + i % 5 pixels wide and red i % 256.
+#test
 fn test_every_device_in_a_long_row_opens() {
   if !display() { return; }
   // no device is kept beside the one in the loop: the server is left with no client between two

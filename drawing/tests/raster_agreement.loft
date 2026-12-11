@@ -30,6 +30,7 @@ fn mask_of(cv: const canvas::Canvas) -> text {
 
 fn ink() -> u32 { canvas::rgba(200, 40, 30, 255) }
 
+#test
 fn test_polygon_matches_pillow() {
   cv = canvas::canvas(N, N, 0);
   pts: vector<raster::Pt> = [raster::pt(2.5, 1.5), raster::pt(13.2, 3.9), raster::pt(7.1, 14.6)];
@@ -41,6 +42,7 @@ fn test_polygon_matches_pillow() {
     "......###..............##..............#........................", "triangle");
 }
 
+#test
 fn test_horizontal_edges_are_spans() {
   cv = canvas::canvas(N, N, 0);
   pts: vector<raster::Pt> = [raster::pt(2.0, 2.0), raster::pt(13.0, 2.0),
@@ -53,6 +55,7 @@ fn test_horizontal_edges_are_spans() {
     "..############....############..................................", "axis-aligned square");
 }
 
+#test
 fn test_even_odd_leaves_the_star_hollow() {
   cv = canvas::canvas(N, N, 0);
   pts: vector<raster::Pt> = [raster::pt(8.0, 0.5), raster::pt(10.4, 10.5), raster::pt(1.0, 4.5),
@@ -65,6 +68,7 @@ fn test_even_odd_leaves_the_star_hollow() {
     "................................................................", "self-intersecting star");
 }
 
+#test
 fn test_negative_crossings_round_the_mirrored_way() {
   cv = canvas::canvas(N, N, 0);
   pts: vector<raster::Pt> = [raster::pt(-9.0, 2.0), raster::pt(6.0, 1.0),
@@ -77,6 +81,7 @@ fn test_negative_crossings_round_the_mirrored_way() {
     "#####.............###...............#...........................", "polygon hanging off the left edge");
 }
 
+#test
 fn test_wide_line_is_a_filled_quad() {
   cv = canvas::canvas(N, N, 0);
   raster::wide_line(cv, 2.3, 3.1, 13.8, 12.4, ink(), 5);
@@ -87,6 +92,7 @@ fn test_wide_line_is_a_filled_quad() {
     "..........####.............##...............#...................", "width-5 segment");
 }
 
+#test
 fn test_thin_line_puts_its_last_pixel_back() {
   cv = canvas::canvas(N, N, 0);
   pts: vector<raster::Pt> = [raster::pt(1.0, 1.0), raster::pt(14.0, 4.0), raster::pt(3.0, 14.0)];
@@ -98,6 +104,7 @@ fn test_thin_line_puts_its_last_pixel_back() {
     ".....#..............#..............#............................", "thin polyline");
 }
 
+#test
 fn test_round_up_and_round_down_mirror_about_zero() {
   // The sign lives OUTSIDE the floor / ceil, so these are not `floor(f+0.5)` and
   // `ceil(f-0.5)`.  Getting this wrong loses a span that ends on column 0.

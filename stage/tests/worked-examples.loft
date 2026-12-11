@@ -25,6 +25,7 @@ fn close(a: float, b: float) -> boolean { a - b < EPS and b - a < EPS }
 // decides where it sits and the artwork decides nothing.  Move the origin and the
 // node pivots about the new point rather than sliding, so the same `pl_x`/`pl_y`
 // mean a different picture — the commonest surprise in this library.
+#test
 fn test_origin_is_what_a_node_is_anchored_by() {
   st = stage::stage_new();
   feet = st.node_add(-1, stage::Place { pl_x: 50.0, pl_y: 80.0, pl_ox: 8.0, pl_oy: 16.0,
@@ -42,6 +43,7 @@ fn test_origin_is_what_a_node_is_anchored_by() {
 // transform that had not been written yet and produce a plausible wrong frame —
 // the kind of bug that looks like an art problem.  Build parents first and the
 // invariant holds by construction.
+#test
 fn test_a_parent_must_already_exist() {
   st = stage::stage_new();
   assert(st.node_add(3, stage::Place {}) == -1, "a forward parent reference is refused");
@@ -57,6 +59,7 @@ fn test_a_parent_must_already_exist() {
 // once per frame, after the last mutation.  Skip it and the frame renders the
 // PREVIOUS state — every node in the right relative place, the whole scene one
 // step behind, which reads as input lag rather than as a missing call.
+#test
 fn test_compose_is_the_callers_to_run() {
   st = stage::stage_new();
   n = st.node_add(-1, stage::Place { pl_x: 10.0, pl_y: 20.0 });
@@ -77,6 +80,7 @@ fn test_compose_is_the_callers_to_run() {
 // the cure is upstream: sprites that draw near each other must share a page.
 // Batching cannot fix it without reordering, and reordering is the one thing it
 // may not do.
+#test
 fn test_the_batcher_never_reorders() {
   st = stage::stage_new();
   a = stage::Place { pl_w: 4.0, pl_h: 4.0, pl_atlas: 1 };
@@ -105,6 +109,7 @@ fn test_the_batcher_never_reorders() {
 // to fire when you press it and drift a single pixel.  `release` therefore answers
 // the CAPTURED node wherever the pointer went, and `released_on` is the separate
 // question a button actually asks — did the release land back on me.
+#test
 fn test_a_release_belongs_to_the_press() {
   st = stage::stage_new();
   btn = st.node_add(-1, stage::Place { pl_w: 10.0, pl_h: 10.0 });
@@ -120,6 +125,7 @@ fn test_a_release_belongs_to_the_press() {
 // which is what a panel or a tile wants; give a node a mask and its shape becomes
 // its art rather than its rectangle.  You can see through the tree, so you can
 // click through it.
+#test
 fn test_a_click_falls_through_a_hole() {
   st = stage::stage_new();
   behind = st.node_add(-1, stage::Place { pl_w: 40.0, pl_h: 40.0 });
@@ -138,6 +144,7 @@ fn test_a_click_falls_through_a_hole() {
 // and no paint of its own.  ⚠ The bound is AXIS-ALIGNED: a rotated clipper clips
 // to its bounding box, because a hardware scissor is axis-aligned and there is no
 // honest way to pretend otherwise.
+#test
 fn test_a_clip_inherits_and_intersects() {
   st = stage::stage_new();
   outer = st.node_add(-1, stage::Place { pl_w: 20.0, pl_h: 20.0, pl_clips: true,
@@ -164,6 +171,7 @@ fn test_a_clip_inherits_and_intersects() {
 // bounds and its hit area, because one that re-sorted as it swayed would flicker
 // past its neighbours and grass that dodged the pointer would be worse than grass
 // that ignored it.
+#test
 fn test_ambient_motion_is_free_and_visual_only() {
   st = stage::stage_new();
   a = st.node_add(-1, stage::Place { pl_x: 0.0, pl_w: 2.0, pl_h: 6.0, pl_sway: 4.0 });

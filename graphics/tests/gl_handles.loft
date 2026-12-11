@@ -11,6 +11,7 @@ fn sheet_texture(s: const Sprites) -> integer {
   s.texture.width()
 }
 
+#test
 fn test_a_custom_draw_reads_the_painter_and_sheet_objects() {
   binders = [sheet_texture];
   assert(len(binders) == 1, "every reader compiled");

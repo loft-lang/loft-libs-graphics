@@ -25,6 +25,7 @@ use imaging::*;
 // order — `data[y * width + x]` — which its `vector<Pixel>` type cannot say and
 // which column-major addressing gets wrong on every non-square image and on
 // half the pixels of a square one.
+#test
 fn test_load_answers_a_whole_image_or_null() {
   missing = file("no_such_image_qx9z.png").png();
   assert(missing == null, "a path that does not exist is null");
@@ -65,6 +66,7 @@ fn test_load_answers_a_whole_image_or_null() {
 // The case to hold on to is the file with NO alpha channel.  Its texels arrive at
 // `a == 255`, never 0: an omitted channel means opaque, and defaulting it to zero
 // would make every RGB PNG in the world decode to nothing at all.
+#test
 fn test_every_colour_type_arrives_as_rgba() {
   // RGBA — alphas in the file are 255, 128, 0, 255.
   rgba = file("fixture-rgba.png").png() ?? Image { };
@@ -120,6 +122,7 @@ fn test_every_colour_type_arrives_as_rgba() {
 // `Pixel{r, g, b}` literal written before alpha existed would have started
 // producing nothing on screen, silently, with the colour still right in the
 // struct — loft#914's `omitted-field-zero` in its purest form.
+#test
 fn test_a_pixel_written_without_an_alpha_is_opaque() {
   p = Pixel{r: 1, g: 2, b: 3};
   assert(p.a == 255, "the omitted channel defaults to opaque, not to zero");
@@ -135,6 +138,7 @@ fn test_a_pixel_written_without_an_alpha_is_opaque() {
 // the slot is a link, `p = &img.data[i]`: after the slot is overwritten it reads the
 // new colour.  To remember the previous colour, take the CHANNELS out (they are
 // scalars, so they copy) before the write.
+#test
 fn test_a_pixel_is_replaced_not_edited() {
   img = file("fixture-palette.png").png();
   first = &img.data[0];
@@ -169,6 +173,7 @@ fn test_a_pixel_is_replaced_not_edited() {
 // Both compile and neither warns, because both are answers to the same question.  The
 // second is almost always the one a picture wants; the first is here so the difference
 // is visible side by side.
+#test
 fn test_channels_do_not_clamp() {
   img = file("fixture-gray.png").png();
   mid = img.data[1] ?? Pixel{r: 0, g: 0, b: 0};
@@ -197,6 +202,7 @@ fn test_channels_do_not_clamp() {
 // before any memory is taken for them.  The default is 67,108,864 — an 8192 x 8192 image —
 // and `png(max_pixels)` sets another: lower for a program that only expects icons, higher
 // for one that really loads larger images.
+#test
 fn test_a_decode_has_a_pixel_budget() {
   huge = file("fixture-declares-8193x8192.png").png();
   assert(huge == null, "one pixel column past the default budget is null");

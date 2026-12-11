@@ -5,6 +5,7 @@
 // (dryopea's ground and entity passes): `GroupMeshes.has` and `count` answer without a window.
 use graphics::*;
 
+#test
 fn test_a_new_set_holds_no_groups() {
   set = group_meshes(10);
   assert(set.count() == 0, "a new set holds no groups, got {set.count()}");

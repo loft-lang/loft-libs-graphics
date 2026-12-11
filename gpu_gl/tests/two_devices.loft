@@ -61,6 +61,7 @@ fn fill(dev: gpu::Device, pipe: const gpu::Pipeline, mesh: const gpu::Buffer, r:
 
 // Two devices, their passes interleaved call for call: one green on blue with a red left half,
 // the other yellow on black with a white right half, and of another size.
+#test
 fn test_two_devices_draw_and_read_back_their_own_frames() {
   ao = gpu::open(gpu_gl::table(), 64, 48, "one");
   if !display() { return; }

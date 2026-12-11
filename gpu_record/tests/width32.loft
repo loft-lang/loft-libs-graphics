@@ -8,6 +8,7 @@
 use gpu;
 use gpu_record;
 
+#test
 fn test_a_32_bit_program_opens_a_device_and_clears_to_its_colour() {
   gpu_record::reset();
   table = gpu_record::table();

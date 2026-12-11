@@ -75,6 +75,7 @@ fn picture() -> vector<u32> {
 const NINTH: u32 = 0xFF948562;
 const PATCH: u32 = 0xFF00FF00;
 
+#test
 fn test_a_texture_put_and_refiltered_between_two_draws_of_a_pass() {
   if !display() { return; }
   dev = gpu::open(gpu_gl::table(), 64, 48, "in order") ?? return assert(false, "no device");
@@ -111,6 +112,7 @@ fn test_a_texture_put_and_refiltered_between_two_draws_of_a_pass() {
   assert(len(dev.refusals()) == 0, "nothing refused: {dev.refusals()}");
 }
 
+#test
 fn test_a_window_has_no_alpha_and_reads_back_the_frame_it_shows() {
   if !display() { return; }
   dev = gpu::open(gpu_gl::table(), 64, 48, "window") ?? return assert(false, "no device");
@@ -160,6 +162,7 @@ void main() {{ frag = color; }}
 // Each draw of a pass shows the block it was given, also when the block is given again after
 // it: three draws of one rectangle, a quarter of the window each, each its own colour.  The
 // same pipeline's one uniform buffer carries all three.
+#test
 fn test_a_block_given_again_between_draws_leaves_the_earlier_draws_as_drawn() {
   devo = gpu::open(gpu_gl::table(), 64, 48, "blocks-in-order");
   if !display() { return; }
@@ -212,6 +215,7 @@ void main() {{ frag = color; }}
 // `DEPTH_WRITE` covers what is there and leaves its own depth behind, tested by nothing: a near
 // red frame everywhere, then a green one at the far end inside a scissor over the left half,
 // then a yellow one further than the red, tested.  The yellow shows on the left only.
+#test
 fn test_a_depth_written_without_a_test_lets_a_further_draw_through() {
   devo = gpu::open(gpu_gl::table(), 64, 48, "depth-write");
   if !display() { return; }
@@ -266,6 +270,7 @@ void main() {{ frag = color; }}
 
 // A point is as large as its vertex stage says, here as on every other backend: one of 5
 // pixels at the centre of pixel (40, 24) covers the 5 x 5 around it, one of 1 its own pixel.
+#test
 fn test_a_point_has_the_size_its_shader_writes() {
   devo = gpu::open(gpu_gl::table(), 64, 48, "point-size");
   if !display() { return; }

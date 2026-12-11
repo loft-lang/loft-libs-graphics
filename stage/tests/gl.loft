@@ -53,6 +53,7 @@ fn both_ways(st: stage::Stage, width: integer, height: integer) -> graphics::Can
 
 // Two overlapping rectangles: green (2,2)-(22,12) = 200 pixels, red (12,6)-(32,16) = 200 drawn
 // after it, so the overlap (12,6)-(22,12) = 60 is red: 140 green, 200 red.
+#test
 fn test_overlapping_rectangles_match_the_software_canvas() {
   st = stage::stage_new();
   _ = st.node_add(-1, stage::Place { pl_x: 2.0, pl_y: 2.0, pl_w: 20.0, pl_h: 10.0,
@@ -66,6 +67,7 @@ fn test_overlapping_rectangles_match_the_software_canvas() {
 
 // A clipping parent: the scissor cuts the child at (5,5)-(10,10) = 25 pixels — and on GL the
 // scissor's y is measured from the bottom, the one flip the software path does not share.
+#test
 fn test_a_clipped_child_matches_the_software_canvas() {
   st = stage::stage_new();
   p = st.node_add(-1, stage::Place { pl_w: 10.0, pl_h: 10.0, pl_clips: true });
@@ -80,6 +82,7 @@ fn test_a_clipped_child_matches_the_software_canvas() {
 // few levels per channel (4 of 255 measured on Mesa's llvmpipe), never exactly; 6 leaves a
 // driver room, and a composite that is wrong — a light misplaced, the floor or the curve
 // dropped — misses by tens.
+#test
 fn test_the_light_map_matches_the_software_canvas() {
   st = stage::stage_new();
   st.set_ambient(0.1);

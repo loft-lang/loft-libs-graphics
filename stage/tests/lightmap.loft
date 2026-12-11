@@ -36,6 +36,7 @@ fn slab(st: stage::Stage, layer: integer) -> integer {
 
 // ⚠ THE MAP IS OFF UNTIL ASKED.  With it off the scene is exactly what L1 drew,
 // byte for byte — so a game that wants light across its SPRITES keeps it.
+#test
 fn test_the_map_is_off_by_default_and_l1_is_untouched() {
   a = stage::stage_new();
   a.set_ambient(0.5);
@@ -67,6 +68,7 @@ fn test_the_map_is_off_by_default_and_l1_is_untouched() {
 // ⚠ THIS IS WHAT L1 CANNOT DO.  One sprite, one light near its left end: the
 // near end is brighter than the far end.  Per-sprite lighting gives the whole
 // slab ONE value, so it fails this by construction.
+#test
 fn test_light_falls_across_a_single_sprite() {
   st = stage::stage_new();
   st.set_ambient(0.0);
@@ -87,6 +89,7 @@ fn test_light_falls_across_a_single_sprite() {
 // ⚠ AND IT LIGHTS THE GAPS.  A fullscreen composite reaches the background
 // between sprites, which is the reason it earns a pass at all — a per-sprite
 // tint cannot touch a pixel no sprite covers.
+#test
 fn test_the_composite_lights_the_background_too() {
   st = stage::stage_new();
   st.set_ambient(0.0);
@@ -108,6 +111,7 @@ fn test_the_composite_lights_the_background_too() {
 // along a ray from the light the level never rises, and never drops below the
 // floor the ambient sets.  Hand-computing a curve per pixel is not a gate
 // anyone maintains; this is.
+#test
 fn test_the_falloff_along_a_ray_is_monotonic_and_floored() {
   st = stage::stage_new();
   floor = 0.25;
@@ -132,6 +136,7 @@ fn test_the_falloff_along_a_ray_is_monotonic_and_floored() {
 // ⚠ GENERATED FROM THE SAME SYMBOL THE RENDERER USES.  Not a second table of
 // numbers to keep in step — if the curve is retuned, this test retunes with it,
 // which is the whole point of the technique.
+#test
 fn test_the_level_agrees_with_the_shared_reach_function() {
   st = stage::stage_new();
   st.set_ambient(0.1);
@@ -153,6 +158,7 @@ fn test_the_level_agrees_with_the_shared_reach_function() {
 // ⚠ THE COMMENT BECOMES A TEST.  "The HUD draws after, unlit" is only true if
 // its pixels are BIT-IDENTICAL with the light on and off — anything less and a
 // dark room quietly dims the health bar.
+#test
 fn test_the_hud_is_bit_identical_with_the_light_on_and_off() {
   lit = stage::stage_new();
   lit.set_hud_layer(10);
@@ -197,6 +203,7 @@ fn test_the_hud_is_bit_identical_with_the_light_on_and_off() {
 // ⚠ ONE LIGHTING MODEL AT A TIME.  With the map on, a sprite is packed with its
 // RAW material and the map does the lighting — otherwise every sprite would be
 // lit twice and a torch-lit mob would come out darker than the floor it stands on.
+#test
 fn test_the_map_replaces_per_sprite_lighting() {
   st = stage::stage_new();
   st.set_ambient(0.5);
@@ -214,6 +221,7 @@ fn test_the_map_replaces_per_sprite_lighting() {
 
 // A multiply composite after the scene cannot depend on the order the scene was
 // drawn in, so it does not fight A3a's *never reorder*.
+#test
 fn test_the_composite_is_order_independent() {
   one = stage::stage_new();
   one.set_light_map(true);
@@ -248,6 +256,7 @@ fn test_the_composite_is_order_independent() {
 // than a number baked into its text.  Baking it would be a second copy, and
 // interpolating it is worse than it looks: loft renders `2.0` as `2`, which GLSL
 // takes as an int and refuses.
+#test
 fn test_the_composite_shader_takes_the_falloff_as_a_uniform() {
   src = stage::composite_shader_source();
   assert(src.contains("uniform float uFalloff"), "the shader declares the uniform");

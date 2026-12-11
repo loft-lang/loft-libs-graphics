@@ -34,6 +34,7 @@ fn marked(st: stage::Stage) -> integer {
 
 // A stage nobody split has exactly ONE view, and the old camera calls are that
 // view — one code path, as P2's parallax 1.0 is.
+#test
 fn test_one_view_is_the_default_and_the_old_camera_is_it() {
   st = stage::stage_new();
   assert(st.view_count() == 1, "a fresh stage already has its view");
@@ -49,6 +50,7 @@ fn test_one_view_is_the_default_and_the_old_camera_is_it() {
 
 // ⚠ THE PHASE'S WHOLE CLAIM.  View 0's frame must be byte-identical whether or
 // not a second view exists — otherwise split-screen is a different game.
+#test
 fn test_a_second_view_does_not_change_the_first() {
   alone = stage::stage_new();
   _ = marked(alone);
@@ -76,6 +78,7 @@ fn test_a_second_view_does_not_change_the_first() {
 // ⚠ TWO VIEWS, ONE UPLOAD.  The scene is packed once and every view draws from
 // it; a view that re-packed would spend A3's entire budget on looking twice.
 // This is P2's property — the camera is a uniform — carried to N cameras.
+#test
 fn test_two_views_cost_one_upload() {
   st = stage::stage_new();
   _ = marked(st);
@@ -97,6 +100,7 @@ fn test_two_views_cost_one_upload() {
 // View 1 is the rect (200,0,200,100) with its camera at 100, so the mark lands
 // at 100 - 100 + 200 = 200 — the left edge of that viewport, because the camera
 // is looking straight at it.
+#test
 fn test_each_view_uses_its_own_camera_and_viewport() {
   st = stage::stage_new();
   _ = marked(st);
@@ -120,6 +124,7 @@ fn test_each_view_uses_its_own_camera_and_viewport() {
 
 // ⚠ A VIEW PAINTS ONLY INSIDE ITS OWN RECT.  Without that, one player's world
 // bleeds across the other's screen, which is the failure everybody sees first.
+#test
 fn test_a_view_paints_only_inside_its_viewport() {
   st = stage::stage_new();
   _ = marked(st);                       // world x 100..110
@@ -147,6 +152,7 @@ fn test_a_view_paints_only_inside_its_viewport() {
 // ⚠ ONE SCREEN POINT IS A DIFFERENT WORLD POINT IN EACH VIEW — the same reason
 // P2 un-applies the camera per LAYER, now per view as well.  A click routed
 // through the wrong view picks the wrong entity, silently.
+#test
 fn test_picking_un_applies_the_view_under_the_point() {
   st = stage::stage_new();
   m = marked(st);
@@ -170,6 +176,7 @@ fn test_picking_un_applies_the_view_under_the_point() {
 // view that does not even paint there.  An earlier version of this test put the
 // point where the camera missed anyway, so it passed either way and proved
 // nothing; the control is what exposed that.
+#test
 fn test_a_point_outside_a_view_picks_nothing_in_it() {
   st = stage::stage_new();
   m = marked(st);
@@ -184,6 +191,7 @@ fn test_a_point_outside_a_view_picks_nothing_in_it() {
 }
 
 // The unsplit path is unchanged: `pick` is view 0's pick.
+#test
 fn test_pick_is_view_zeros_pick() {
   st = stage::stage_new();
   m = marked(st);
@@ -197,6 +205,7 @@ fn test_pick_is_view_zeros_pick() {
 
 // Adding a view adds no nodes, no sequences and no geometry — it is a way of
 // LOOKING, and the scene cannot tell how many are looking.
+#test
 fn test_a_view_is_presentation_not_world() {
   st = stage::stage_new();
   m = marked(st);
@@ -225,6 +234,7 @@ fn batch_at(clipped: boolean, x0: float, y0: float, x1: float, y1: float) -> sta
 }
 fn zero() -> stage::P2 { stage::P2 { p_x: 0.0, p_y: 0.0 } }
 
+#test
 fn test_the_scissor_is_the_view_rect_met_with_the_clip() {
   st = stage::stage_new();
   v1 = st.add_view(200, 0, 200, 100);

@@ -21,6 +21,7 @@ fn must_draw(can: boolean) -> boolean {
   can
 }
 
+#test
 fn test_clear_reads_back() {
   wo = open_window(64, 48, "g4");
   if !display() { return; }
@@ -44,6 +45,7 @@ fn test_clear_reads_back() {
 // A window closes when it dies.  Each one holds an X connection, and the server serves at most
 // 256 clients by default (`-maxclients`), so 300 windows that outlived their turn of the loop would
 // be refused long before the last.
+#test
 fn test_drop_closes() {
   if !display() { return; }
   for i in 0..300 {
@@ -54,6 +56,7 @@ fn test_drop_closes() {
 
 // `close` ends a window early; its death afterwards does nothing more, and a closed window
 // answers false to `poll` and zero for its size.
+#test
 fn test_close_then_drop() {
   if !display() { return; }
   w = open_window(16, 16, "g4-close") ?? return assert(false, "no window");

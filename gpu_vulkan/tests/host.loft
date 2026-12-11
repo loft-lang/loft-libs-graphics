@@ -77,6 +77,7 @@ fn frame() -> vector<single> {
   [-1.0f, -1.0f, 1.0f, -1.0f, 1.0f, 1.0f, -1.0f, -1.0f, 1.0f, 1.0f, -1.0f, 1.0f]
 }
 
+#test
 fn test_a_small_machines_frame_is_shown_in_its_colours() {
   if !display() { return; }
   dev = gpu::open(gpu_vulkan::table(), 64, 48, "host-565") ?? return assert(false, "no device");
@@ -107,6 +108,7 @@ fn test_a_small_machines_frame_is_shown_in_its_colours() {
   assert(up_right == 0xFF848242, "a mixed one widens by repeating its high bits: {up_right:x}");
 }
 
+#test
 fn test_a_targets_pixels_are_what_the_window_shows_of_it() {
   if !display() { return; }
   dev = gpu::open(gpu_vulkan::table(), 64, 48, "host-target") ?? return assert(false, "no device");
@@ -153,6 +155,7 @@ fn begin_into(dev: gpu::Device, colour: const gpu::Texture) {
 // A target that is dropped inside the pass drawing into it (one that leaves its scope before
 // `end`) is drawn into until that pass ends.  A second target made right after it takes the
 // room the first one's record had, were that freed: the draws must not land in `other`.
+#test
 fn test_a_target_dropped_inside_its_pass_is_drawn_into_until_the_pass_ends() {
   if !display() { return; }
   dev = gpu::open(gpu_vulkan::table(), 64, 48, "host-dropped") ?? return assert(false, "no device");
@@ -186,6 +189,7 @@ fn test_a_target_dropped_inside_its_pass_is_drawn_into_until_the_pass_ends() {
   assert((beside[47 * 64] ?? 0) == 0xFF000000 && (beside[63] ?? 0) == 0xFF000000, "the other target's texture stays as it was cleared: {beside[47 * 64] ?? 0:x} {beside[63] ?? 0:x}");
 }
 
+#test
 fn test_a_window_nobody_touches_holds_no_key_and_no_text() {
   if !display() { return; }
   dev = gpu::open(gpu_vulkan::table(), 64, 48, "host-input") ?? return assert(false, "no device");
