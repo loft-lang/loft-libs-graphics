@@ -360,8 +360,9 @@ fn test_a_window_over_the_whole_screen_is_asked_for_as_one() {
 #test
 fn test_a_bias_arrives_with_its_state() {
   dev = open();
-  _ = dev.pipeline(copies(), gpu::State { depth: gpu::DEPTH_TEST, blend: gpu::blend(gpu::SRC_ALPHA, gpu::ONE_MINUS_SRC_ALPHA), bias: 2 })!;
-  _ = dev.pipeline(copies(), gpu::State { depth: gpu::DEPTH_TEST })!;
+  // Both pipelines are held to the end, so the log has no release between them.
+  biased = dev.pipeline(copies(), gpu::State { depth: gpu::DEPTH_TEST, blend: gpu::blend(gpu::SRC_ALPHA, gpu::ONE_MINUS_SRC_ALPHA), bias: 2 })!;
+  plain = dev.pipeline(copies(), gpu::State { depth: gpu::DEPTH_TEST })!;
   want = lines([
     "open 1 64x48 \"frame\"",
     "pipeline 2 vertex 3 instance 4 2 block 2x1@0 size 4 textures 0",
