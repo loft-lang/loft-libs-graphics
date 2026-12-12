@@ -46,8 +46,10 @@ fn software_reference() -> boolean {
 // The two pictures agree: at most `pixels` of them differ, none by more than `step` of 255 in
 // a channel; against the software renderer any pixel may differ by 2 at most.  A scene of one
 // colour proves nothing and fails.
-fn agree(gl: const vector<u32>, metal: const vector<u32>, what: text, pixels: integer, step: integer) {
+fn agree(gl: const vector<u32>, metal: const vector<u32>, what: text, max_pixels: integer, max_step: integer) {
   assert(len(gl) == len(metal) && len(gl) > 0, "{what}: {len(gl)} pixels through OpenGL, {len(metal)} through Metal");
+  pixels = max_pixels;
+  step = max_step;
   if software_reference() {
     if pixels < len(gl) { pixels = len(gl); }
     if step < 2 { step = 2; }
