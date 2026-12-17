@@ -147,7 +147,7 @@ fn test_copies_indices_a_target_and_a_scissor_arrive_too() {
 
 // What the backend saw after `open`: nothing, when every call was refused.
 fn after_open() -> text {
-  gpu_record::log()[len("open 1 64x48 \"frame\"\n")..]
+  gpu_record::log()[size("open 1 64x48 \"frame\"\n")..]
 }
 
 #test
@@ -207,7 +207,7 @@ fn test_a_call_that_breaks_the_rule_never_reaches_the_backend() {
   assert(len(got) == len(want), "{len(want)} refusals, got {len(got)}: {got}");
   for w in want { assert((got[w#index] ?? "") == w, "refusal {w#index}: {got[w#index] ?? ""}"); }
   // Of the 26 calls only the pass, the binds and what was given to a bound pipeline arrived: no draw.
-  seen = gpu_record::log()[len(made)..];
+  seen = gpu_record::log()[size(made)..];
   expect = lines([
     "begin 0 keep",
     "  bind 4",
