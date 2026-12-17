@@ -60,7 +60,7 @@ fn test_a_painter_asks_for_six_pipelines_and_four_calls_a_draw() {
     "  draw from 0 count 6 copies 0",
     "end",
   ]);
-  got = gpu_record::log()[len(made)..];
+  got = gpu_record::log()[size(made)..];
   assert(got == drawn, "a rectangle and an image:\n{got}");
   assert(len(dev.refusals()) == 0, "nothing refused: {dev.refusals()}");
 }
@@ -84,7 +84,7 @@ fn test_a_sheet_names_its_cell_in_the_block() {
     "  draw from 0 count 6 copies 0",
     "end",
   ]);
-  got = gpu_record::log()[len(before)..];
+  got = gpu_record::log()[size(before)..];
   assert(got == drawn, "a sprite in a scene:\n{got}");
   assert(gpu_record::log().starts_with(lines(["open 1 64x48 \"sheet\"", "pipeline 2 vertex 3 instance block 16x1@0 4x1@16 size 20 textures 1", "  state shape 0 depth 2 blend 0 cull 0 into 0"])), "its pipeline tests and writes depth:\n{before}");
 }

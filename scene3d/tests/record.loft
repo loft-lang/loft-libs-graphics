@@ -105,7 +105,7 @@ fn test_a_frame_draws_each_tile_that_holds_faces_then_the_actors() {
     "  draw from 0 count 6 copies 0",
     "end",
   ]);
-  got = gpu_record::log()[len(before)..];
+  got = gpu_record::log()[size(before)..];
   assert(got == drawn, "a frame:\n{got}");
   assert(len(dev.refusals()) == 0, "nothing refused: {dev.refusals()}");
 }
@@ -206,7 +206,7 @@ fn test_a_box_of_light_is_one_write_and_a_few_where_it_crosses_the_maps_edge() {
   scene.set_light(s([0.0, -1.0, 0.0, 1.0, 1.0, 0.0]));
   // Too few lights for the box: nothing is written.
   scene.set_light(s([0.0, 0.0, 0.0, 2.0, 2.0, 1.0]));
-  got = gpu_record::log()[len(before)..];
+  got = gpu_record::log()[size(before)..];
   want = lines([
     "texture_put 5 at 10,276 3x2 first ffffff00",
     "texture_put 5 at 254,0 2x1 first ff800000",
@@ -231,7 +231,7 @@ fn test_a_torch_is_its_reach_once_and_nine_numbers_a_frame() {
   // plus one), and its square is the atlas's second, at x 16.  0.5 is 32768: red 80, green 00.
   assert(scene.set_torch_reach(s([8.0, 0.0, 4.0, 9.0, 1.0, 1.0, 0.5])), "a second reach");
   assert(scene.torches() == 2, "two torches, got {scene.torches()}");
-  got = gpu_record::log()[len(before)..];
+  got = gpu_record::log()[size(before)..];
   want = lines([
     "texture_put 7 at 0,0 16x16 first ffffff00",
     "texture_put 6 at 4,9 3x2 first 00010000",
@@ -248,14 +248,14 @@ fn test_a_torch_is_its_reach_once_and_nine_numbers_a_frame() {
   mid = gpu_record::log();
   scene.fixed_camera(0, 0);
   scene.draw(dev);
-  frame = gpu_record::log()[len(mid)..];
+  frame = gpu_record::log()[size(mid)..];
   assert(!frame.contains("texture_put"), "a flicker writes no texture:\n{frame}");
   assert(frame.contains("  uniforms floats 528 first 0.120 last 0.000\n"), "the torches ride in the block:\n{frame}");
   // Moved a cell east, torch 7's old box is ranked again as well as its new one: at cell
   // (4, 9) only torch 8 is left (square 1 plus one, first), and the new box starts at (5, 9).
   mid = gpu_record::log();
   assert(scene.set_torch_reach(s([7.0, 0.0, 5.0, 9.0, 3.0, 2.0, 1.0, 0.5, 0.25, 0.5, 0.5, 0.25])), "moved");
-  got = gpu_record::log()[len(mid)..];
+  got = gpu_record::log()[size(mid)..];
   assert(got == lines([
     "texture_put 7 at 0,0 16x16 first ffffff00",
     "texture_put 6 at 4,9 3x2 first 00020000",
@@ -264,7 +264,7 @@ fn test_a_torch_is_its_reach_once_and_nine_numbers_a_frame() {
   // Dropped, the cells it reached are ranked again: none is left at cell (5, 9).
   mid = gpu_record::log();
   scene.drop_torch(7);
-  got = gpu_record::log()[len(mid)..];
+  got = gpu_record::log()[size(mid)..];
   assert(got == lines(["texture_put 6 at 5,9 3x2 first 00000000"]), "torch 7 dropped:\n{got}");
   assert(scene.torches() == 1, "one torch left");
 }
@@ -314,13 +314,13 @@ fn test_a_screen_of_another_shape_than_the_window_is_fitted_in_its_middle() {
     "  sample 3 texture 7",
     "end",
   ]);
-  got = gpu_record::log()[len(before)..];
+  got = gpu_record::log()[size(before)..];
   assert(got == fitted, "a fitted frame:\n{got}");
   // The screen the window's size again: the whole window, cleared to the sky, nothing made.
   scene.resize(800, 480);
   before = gpu_record::log();
   scene.draw(dev);
-  got = gpu_record::log()[len(before)..];
+  got = gpu_record::log()[size(before)..];
   assert(got.starts_with("begin 0 clear ff94bfe6\n  bind 2\n"), "the whole window:\n{got}");
   // A screen of the window's shape at half its size fills it: no bars.
   scene.resize(400, 240);
