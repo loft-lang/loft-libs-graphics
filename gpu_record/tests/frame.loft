@@ -330,7 +330,9 @@ fn test_input_a_small_machines_pixels_and_a_targets_pixels_reach_the_backend() {
   target = dev.colour_target(t);
   got = dev.capture_of(target);
   assert(len(got) == 2, "a target's capture is its own size, got {len(got)}");
-  deep = dev.depth_target(dev.depth_texture(4, 4));
+  // The depth texture is held to the end, as the target that draws into it needs it.
+  depth = dev.depth_texture(4, 4);
+  deep = dev.depth_target(depth);
   assert(len(dev.capture_of(deep)) == 0, "a target with no colour has no pixels to read");
   whole = dev.capture();
   assert(len(whole) == 64 * 48, "the window's capture is the window's size");
