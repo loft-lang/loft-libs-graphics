@@ -903,7 +903,7 @@ pub fn draw_all(self: Pass, set: const GroupMeshes, m: Material) {
 
 fn drawn_with(self: Pass, mesh: const GpuMesh, m: Material, indexed: boolean, records: const InstanceBuffer?, first: integer, copies: integer) {
   if !self.live("draw") { return; }
-  dev = self.win.dev;
+  dev = &self.win.dev;
   found = pipe_of(mesh, dev, m.shader, m.state_for(self.into), records != null);
   if found < 0 { return; }
   bind_with(dev, m.shader, found, m.block);
