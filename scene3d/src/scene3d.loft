@@ -865,8 +865,8 @@ fn bounds_of(solid: const vector<float>) -> vector<float> {
   while j + 10 <= len(solid) {
     for k in 0..9 {
       v = solid[j + 1 + k] ?? 0.0;
-      if v < lo[k % 3] { lo[k % 3] = v; }
-      if v > hi[k % 3] { hi[k % 3] = v; }
+      if v < lo[k % 3]! { lo[k % 3] = v; }
+      if v > hi[k % 3]! { hi[k % 3] = v; }
     }
     j += 10;
   }
@@ -1240,8 +1240,8 @@ fn crossed(self: const Scene, c: const vector<float>) -> vector<integer> {
   for k in 0..12 {
     v = c[k] ?? 0.0;
     mid[k % 3] += v / 4.0;
-    if v < lo[k % 3] { lo[k % 3] = v; }
-    if v > hi[k % 3] { hi[k % 3] = v; }
+    if v < lo[k % 3]! { lo[k % 3] = v; }
+    if v > hi[k % 3]! { hi[k % 3] = v; }
   }
   ends: vector<float> = mid;
   for k in 0..12 { ends += [((mid[k % 3] ?? 0.0) + (c[k] ?? 0.0)) / 2.0]; }

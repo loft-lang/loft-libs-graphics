@@ -926,7 +926,8 @@ fn tt_u32(b: const vector<u8>, at: integer) -> integer {
 // billions; a count its table cannot hold marks the table malformed, and a malformed table reads
 // as empty, the way a short one reads as zeros.
 fn tt_fit(count: integer, size: integer, room: integer) -> integer {
-  if count >= 0 && room >= 0 && count <= room / size { count } else { 0 }
+  fit = room / size;
+  if count >= 0 && room >= 0 && fit != null && count <= fit { count } else { 0 }
 }
 
 // The directory record of table `tag`, or -1 when the font has none.
@@ -1097,7 +1098,7 @@ fn glyph_of(self: const Font, c: character) -> integer {
   hi = len(self.cmap) - 1;
   while lo <= hi {
     mid = (lo + hi) / 2;
-    r = self.cmap[mid];
+    r = self.cmap[mid]!;
     if code < r.first { hi = mid - 1; }
     else if code > r.last { lo = mid + 1; }
     else { return (r.glyph + (code - r.first)) ?? 0; }

@@ -558,8 +558,8 @@ fn order_nodes(self: Stage) {
 // smaller depth, so it draws later and stands in front — and it is GameMaker's
 // convention, which is the vocabulary this model borrows throughout.
 fn after(self: const Stage, x: integer, y: integer) -> boolean {
-    a = self.st_nodes[x];
-    b = self.st_nodes[y];
+    a = self.st_nodes[x]!;
+    b = self.st_nodes[y]!;
     if a.nd_layer != b.nd_layer { return a.nd_layer > b.nd_layer; }
     if a.nd_depth != b.nd_depth { return a.nd_depth < b.nd_depth; }
     x > y
@@ -1246,7 +1246,7 @@ pub fn hits(self: const Stage, idx: integer, sx: float, sy: float) -> boolean {
 // Is the node's own texel at this LOCAL point solid?  Split out of `hits` so the
 // per-view test uses the same sampling rather than a second copy of it.
 fn solid_at(self: const Stage, idx: integer, u: float, v: float) -> boolean {
-    n = self.st_nodes[idx];
+    n = self.st_nodes[idx]!;
     if n.nd_mask < 0 or n.nd_mask >= len(self.st_masks) { return true; }
     // ⚠ Reached through a BOUNDED loop rather than `st_masks[n.nd_mask]`.  A
     // vector element indexed by an arbitrary integer types as NULLABLE, where a
