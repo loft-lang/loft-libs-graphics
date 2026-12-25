@@ -166,7 +166,7 @@ fn round_trip() {
 //
 // And `limit(0, 255)` is a RANGE, not a clamp. A channel built from a value
 // that may not fit — `bright.r * 2` can reach 510 — is REFUSED at compile time
-// (`cannot implicitly narrow integer to integer(0, 255)`), so you say what an
+// (`cannot implicitly narrow integer (here 0..=510) to integer limit(0, 255)`), so you say what an
 // unfitting value becomes. `?? 255` is the saturating brighten: a value that fits
 // is kept, one that does not becomes 255. (`min(…, 255)` is not accepted as that
 // proof; the fallback is the spelling the compiler reads.)

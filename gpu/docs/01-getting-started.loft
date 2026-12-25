@@ -180,7 +180,7 @@ fn the_pass_rule_and_refusals() {
 // `gpu_record::log()` records every call since `gpu_record::reset()`, numbering handles from 1
 // in creation order, and `gpu_record::live()` counts the GPU resources (`Pipeline`, `Buffer`,
 // `IndexBuffer`, `Texture`, `Target`) still alive. When their loft owners go out of scope,
-// `OpDrop` releases them into the backend that created them and `live()` drops back to 0.
+// their `operator drop` releases them into the backend that created them and `live()` drops back to 0.
 
 fn reading_the_recorded_frame() {
   gpu_record::reset();
@@ -209,11 +209,11 @@ fn reading_the_recorded_frame() {
 //
 // Two loft rules surface right away when writing `gpu` code:
 //
-//   1. **Write `fn view() -> gpu::Program`, not `VIEW = gpu::Program { ... };`.** File-scope
-//      `const` declarations hold scalar or text literals only — `gpu::Program` is a struct
-//      containing vectors of field tags and `Source` records, so a program descriptor is
-//      written as a small helper function and handed to `dev.pipeline(view(), state)` once at
-//      setup.
+//   1. **Write `fn view() -> gpu::Program`, not `VIEW = gpu::Program { ... };`.** A constant
+//      may be a flat vector or a struct of scalars, but not a struct that holds a vector or
+//      another record, and `gpu::Program` holds vectors of field tags and `Source` records.
+//      So a program descriptor is written as a small helper function and handed to
+//      `dev.pipeline(view(), state)` once at setup.
 //   2. **A clear colour is a `u32`, packed `0xAARRGGBB`.** A `u32` holds all 32 bits on a
 //      64-bit build and under `--width 32` alike, where a plain `integer` is signed 32-bit (max
 //      `0x7FFFFFFF`) and has no room for an alpha byte of 128 or more.  Write the literal where

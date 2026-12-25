@@ -107,7 +107,7 @@ fn the_origin_is_the_anchor() {
 
 // ## A `Place` declares its defaults, so an omitted field is not a zero
 //
-// `Place` has twenty-two fields and you will name three of them. The rest take
+// `Place` has many fields and you will name three of them. The rest take
 // the value the DECLARATION chose, and several of those are deliberately not
 // zero: scale is `1.0`, `pl_visible` is `true`, the sprite rect's `u1`/`v1` are
 // `1.0`, and `pl_mask` is `-1` for "solid" — because `0` is a real mask index.
