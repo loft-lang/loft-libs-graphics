@@ -135,6 +135,27 @@ fn test_an_explicit_newline_breaks_a_line_that_would_fit() {
          "the box is huge, the break is the author's: {joined(m.wrap(\"ab\\ncd\", 600))}");
 }
 
+// ⚠ A HARD BREAK MAY COMPLETE MORE THAN ONE LINE.  When the word before it does not
+// fit beside the open line, that line is pushed first and the word after it, so
+// neither may take the other's place.  6 px per character throughout.
+#test
+fn test_a_word_pushed_out_by_a_hard_break_keeps_the_line_before_it() {
+  m = text2d::metrics_builtin(1);
+  one = m.wrap("aaa bbb\nccc", 18);
+  assert(joined(one) == "[aaa][bbb][ccc]", "3 characters wide: {joined(one)}");
+  two = m.wrap("aaa bbb\nccc ddd\neee", 18);
+  assert(joined(two) == "[aaa][bbb][ccc][ddd][eee]", "at every break: {joined(two)}");
+}
+
+// The same with a word that is itself broken: each full piece of it is a line, and
+// what is left of it is the line the hard break ends.
+#test
+fn test_a_word_broken_by_characters_before_a_hard_break_keeps_every_piece() {
+  m = text2d::metrics_builtin(1);
+  got = m.wrap("aaaaabbbbbcc\nd", 30);
+  assert(joined(got) == "[aaaaa][bbbbb][cc][d]", "5 characters wide: {joined(got)}");
+}
+
 // ── the degenerate cases ────────────────────────────────────────────────────
 
 #test
