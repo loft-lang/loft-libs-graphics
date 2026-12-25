@@ -400,7 +400,11 @@ pub fn wrap(self: const Metrics, s: text, px: integer) -> vector<text> {
     word = "";
     for c in s {
         if c == '\n' {
-            lines += [flush_word(self, line, word, px, lines)];
+            // Bound first: `flush_word` appends to `lines` itself, and an append reads
+            // its place before its right side, so `lines += [flush_word(…)]` would
+            // write over what the call added.
+            last = flush_word(self, line, word, px, lines);
+            lines += [last];
             // `flush_word` returns the line it could not place; a hard break
             // ends the line whatever is left on it.
             line = "";
