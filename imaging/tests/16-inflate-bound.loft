@@ -122,6 +122,7 @@ fn one_pixel_png(idat: const vector<u8>) -> vector<u8> {
   png
 }
 
+// Guards the finding written up in doc/security/2026-12-imaging-png-inflate-bound.md.
 #test
 fn test_a_one_pixel_png_inflating_to_a_gigabyte_answers_at_once() {
   path = "_tmp_inflate_bound.png";
@@ -136,6 +137,7 @@ fn test_a_one_pixel_png_inflating_to_a_gigabyte_answers_at_once() {
 
 // The stream builder is right: the same block cut to the 5 bytes a 1 x 1 RGBA image holds
 // (filter byte, then four zero channels) decodes, so a null above is the size and nothing else.
+// Guards the finding written up in doc/security/2026-12-imaging-png-inflate-bound.md.
 #test
 fn test_the_same_block_cut_to_one_pixel_decodes() {
   path = "_tmp_inflate_one.png";

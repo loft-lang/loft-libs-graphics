@@ -15,3 +15,4 @@ the reviews below cite findings by it.
 | 26 | [`imaging`: a PNG's stated size decided how much memory the decode took](2026-11-imaging-png-pixel-budget.md) | [loft-libs-graphics#136](https://github.com/loft-lang/loft-libs-graphics/issues/136) |
 | 32 | [`graphics`: a TrueType composite glyph that fans out kept the rasteriser busy for hours](2026-11-graphics-composite-glyph-fanout.md) | [loft-libs-graphics#137](https://github.com/loft-lang/loft-libs-graphics/issues/137) |
 | 48 | [`gpu_gl`, `gpu_vulkan`: input-method text over 63 bytes was read past a stack buffer on X11](2026-11-x11-input-method-text-overread.md) | [loft-libs-graphics#138](https://github.com/loft-lang/loft-libs-graphics/issues/138) |
+| 83 | [`imaging`: a PNG's data was inflated without a limit](2026-12-imaging-png-inflate-bound.md) | — |
