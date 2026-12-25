@@ -25,7 +25,7 @@ where the machine has no OpenGL: both are how a backend says "not here".
 M3 Max", "llvmpipe (LLVM 19.1.7, 256 bits)", "Apple Software Renderer"); empty in a page.  A
 test that measures another backend against this one reads it to know what it measures against.
 
-Built for consumers, none yet: `graphics` and `stage` move onto `gpu` next.
+`graphics` draws through this backend, and `stage` through `graphics`.
 
 ## What a shader source for it follows
 
@@ -113,7 +113,7 @@ own tests draw through it since graphics 0.14.
 
 | Host | State |
 |---|---|
-| macOS (OpenGL 4.1 through AppKit) | The tests pass on the interpreter, the C backend, a shipped program and the Rust backend |
+| macOS (OpenGL 4.1 through AppKit) | The tests pass on the interpreter, the C backend and a shipped program |
 | macOS, a GitHub runner (Apple Software Renderer) | The tests pass on the interpreter and the C backend, in the library CI (`.macos_window`) |
 | A browser page (WebGL2, headless Chrome) | graphics' page check passes (`graphics/browser/check.sh`, the repository's `browser` workflow) |
 | Linux (X11 and GLX, under Xvfb: llvmpipe) | The tests pass on the interpreter and the C backend |

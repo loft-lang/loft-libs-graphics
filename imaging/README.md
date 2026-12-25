@@ -58,8 +58,7 @@ than edited (and a `&` link follows its slot), `@IMG-004`
 | target | state |
 |---|---|
 | interpreter | ✓ suite green |
-| `--native` | ✓ suite green |
-| C backend (`--native-c`) | ✓ suite matches the interpreter on x86-64, 32-bit x86 and 32-bit RISC-V (under qemu) |
+| `--native` (the C backend) | ✓ suite matches the interpreter on x86-64, 32-bit x86 and 32-bit RISC-V (under qemu) |
 | `--native-wasm` / `--html` | the shim builds for wasm32 freestanding, as loft builds it there |
 
 ## Provenance
