@@ -36,6 +36,9 @@ upstream   = "https://github.com/lvandeve/lodepng"
 commit     = "18105343a86deef4c9f0a2d4892a4573257f11eb"
 digest     = "sha256:9cc166f4ccf0cb313f6c18f9c0ac4237600ac3a22f76617a7d7f28ae7e6e59b9"
 renames    = { "lodepng.c" = "lodepng.cpp" }
+# Read up to here: the commits after the pin change two lines of lodepng.c for decoding speed
+# (an `inline`, RGB bytes copied without memcpy) and repeat the empty-block fix our pin holds.
+upstream-reviewed = "e0ef5da96da641549292b5087f085d358c62f3bf"
 advisories = ["nvd:lodepng", "osv:commit"]
 
 [thirdparty.lodepng.reviewed]
