@@ -1032,7 +1032,8 @@ pub fn load_font(path: text) -> Font? {
   cmap = tt_table(b, "cmap");
   if head < 0 || hhea < 0 || hmtx < 0 || cmap < 0 { return null; }
   upem = tt_u16(b, head + 18);
-  if upem == 0 { return null; }
+  // the format's own range; outside it a glyph's size in pixels means nothing
+  if upem < 16 || upem > 16384 { return null; }
   f = Font {
     units_per_em: upem,
     ascender: tt_i16(b, hhea + 4),
@@ -1071,20 +1072,25 @@ pub fn load_font(path: text) -> Font? {
     at = kern + 4;
     for _ in 0..tt_fit(tt_u16(b, kern + 2), 6, kern_end - at) {
       length = tt_u16(b, at + 2);
+      used = 0;
       coverage = tt_u16(b, at + 4);
       // a subtable shorter than its own header, or past the table, ends the table
       if length < 6 || at + 6 > kern_end { break; }
       // A horizontal format 0 subtable that adjusts advances (no minimum, no cross-stream).
       // Its pairs are held to the table's end, not to `length`: a u16, it wraps on a long one.
       if coverage / 256 == 0 && (coverage & 7) == 1 {
-        for p in 0..tt_fit(tt_u16(b, at + 6), 6, kern_end - at - 14) {
+        pairs = tt_fit(tt_u16(b, at + 6), 6, kern_end - at - 14);
+        used = 14 + 6 * pairs;
+        for p in 0..pairs {
           e = at + 14 + 6 * p;
           f.kern += [
             KernPair { key: tt_u16(b, e)*65536 + tt_u16(b, e + 2), value: tt_i16(b, e + 4) },
           ];
         }
       }
-      at += length;
+      // The next subtable starts past the pairs just read, whatever `length` says: no byte is
+      // read as a pair twice.
+      at += if used > length { used } else { length };
     }
   }
   f.data = b;
@@ -1441,12 +1447,32 @@ fn tt_f2dot14(b: const vector<u8>, at: integer) -> single {
 // enter a handful.
 const TT_OUTLINE_BUDGET = 256;
 
+// The points one glyph may hold, its components' included: `maxp` states both as 16-bit counts.
+const TT_POINTS_MAX = 65535;
+
+// How far from the origin a point may lie, in font units: a coordinate is a signed 16-bit number,
+// in a glyph's points and in the box `glyf` states around a composite.
+const TT_COORDINATE_MAX = 32768.0f;
+
+// Whether the point (x, y), moved by this pen, lies further out than a coordinate can say.  A
+// component's transform may enlarge, and each level of nesting enlarges again.
+fn tt_beyond(self: const TtPen, x: single, y: single) -> boolean {
+  !self.plain && (self.tt_apply_x(x, y).abs() > TT_COORDINATE_MAX || self.tt_apply_y(x, y).abs() > TT_COORDINATE_MAX)
+}
+
+// How far the walk of one glyph has come, its components included.
+struct TtWalk {
+  outlines: integer, // outlines entered
+  points: integer,   // the points they hold
+  beyond: boolean,   // the glyph holds more, or lies further out, than the format can say
+}
+
 // Walk glyph `g`'s outline into `o` through a pen transformed by `pen` (ttf-parser's
-// `outline_impl`: composites recurse up to 32 deep), within `TT_OUTLINE_BUDGET`: `walked` counts
-// the outlines this glyph has entered so far, its components included.
-fn tt_outline(self: const Font, g: integer, pen: TtPen, o: Outliner, depth: integer, walked: &integer) {
-  if depth >= 32 || walked >= TT_OUTLINE_BUDGET { return; }
-  walked += 1;
+// `outline_impl`: composites recurse up to 32 deep), within `TT_OUTLINE_BUDGET`.
+// `walked.beyond` set ends the walk: the glyph then has no outline.
+fn tt_outline(self: const Font, g: integer, pen: TtPen, o: Outliner, depth: integer, walked: TtWalk) {
+  if depth >= 32 || walked.outlines >= TT_OUTLINE_BUDGET { return; }
+  walked.outlines += 1;
   range = self.tt_glyph_range(g);
   start = range[0];
   end = range[1];
@@ -1461,6 +1487,11 @@ fn tt_outline(self: const Font, g: integer, pen: TtPen, o: Outliner, depth: inte
     for i in 0..contours { ends += [tt_u16(b, at + 2 * i)]; }
     total = (ends[contours - 1] ?? 0)+1;
     if total == 1 { return; }
+    walked.points += total;
+    if walked.points > TT_POINTS_MAX {
+      walked.beyond = true;
+      return;
+    }
     at += 2 * contours;
     at += 2 + tt_u16(b, at);
     flags: vector<integer> = [];
@@ -1514,7 +1545,12 @@ fn tt_outline(self: const Font, g: integer, pen: TtPen, o: Outliner, depth: inte
           left = if end > prev { end - prev - 1 } else { 0 };
         }
       } else { left -= 1; }
-      pen.tt_point(o, (xs[i] ?? 0) as single, y as single, (fl & 1) != 0, last);
+      px = (xs[i] ?? 0) as single;
+      if pen.tt_beyond(px, y as single) {
+        walked.beyond = true;
+        return;
+      }
+      pen.tt_point(o, px, y as single, (fl & 1) != 0, last);
     }
   } else if contours < 0 {
     more = true;
@@ -1576,6 +1612,7 @@ fn tt_outline(self: const Font, g: integer, pen: TtPen, o: Outliner, depth: inte
       };
       sub.plain = sub.ta == 1.0f && sub.tb == 0.0f && sub.tc == 0.0f && sub.td == 1.0f && sub.te == 0.0f && sub.tf == 0.0f;
       self.tt_outline(comp, sub, o, depth + 1, walked);
+      if walked.beyond { return; }
       more = (fl & 32) != 0;
     }
   }
@@ -1638,11 +1675,11 @@ fn raster_glyph(self: const Font, g: integer, size: float) -> Glyph {
     lx: 0.0f,
     ly: 0.0f,
   };
-  walked = 0;
+  walked = TtWalk { outlines: 0, points: 0, beyond: false };
   self.tt_outline(g, pen, o, 0, walked);
   scale = (size as single / self.units_per_em as single) ?? 0.0f;
   advance = scale * self.advance_of(g) as single;
-  if len(o.v) == 0 && len(o.m) == 0 {
+  if walked.beyond || (len(o.v) == 0 && len(o.m) == 0) {
     return Glyph { xmin: 0, ymin: 0, width: 0, height: 0, advance: advance, coverage: [] };
   }
   reverse = o.area > 0.0f;

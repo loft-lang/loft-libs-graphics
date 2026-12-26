@@ -53,9 +53,16 @@ fn font_file(tables: const vector<Table>) -> vector<u8> {
 
 // `head`, `hhea` and `hmtx` of a 1000-unit em whose every glyph advances 500 units, then `more`.
 fn with_metrics(more: const vector<Table>) -> vector<Table> {
+  with_em(1000, more)
+}
+
+// The same, `upem` units to the em, with 32-bit `loca` entries.
+fn with_em(upem: integer, more: const vector<Table>) -> vector<Table> {
   head = zeros(18);
-  be16(head, 1000);
-  head += zeros(34);
+  be16(head, upem);
+  head += zeros(30);
+  be16(head, 1);
+  head += zeros(2);
   hhea = zeros(4);
   be16(hhea, 800);
   be16(hhea, 65536 - 200);
@@ -185,4 +192,107 @@ fn test_overlapping_format_4_segments_stop_the_map() {
   took = ticks() - t0;
   assert(loaded != null, "the font loads");
   assert(took < 2000000, "the load answers at once: {took} us");
+}
+
+// Each subtable is 6 bytes on from the one before and declares a length of 6, with a pair count
+// that reaches to the end of the table: 12000 of them over one 72 KB table.  Its bytes are read as
+// pairs once, not once for each subtable.
+#test
+fn test_kern_subtables_over_the_same_bytes_are_read_once() {
+  tables = 12000;
+  b: vector<u8> = [];
+  be16(b, 0);
+  be16(b, tables);
+  for i in 0..tables {
+    // the count of the subtable before this one, whose header it follows
+    be16(b, if i > 0 { tables - i } else { 0 });
+    be16(b, 6);
+    be16(b, 1);
+  }
+  b += zeros(8);
+  path = "{source_dir()}/_tmp_kern_overlap.ttf";
+  tables_of = with_metrics([cmap_of(format12(0, 2)), Table { tag: "kern", bytes: b }]);
+  assert(write_bytes(path, font_file(tables_of)), "the crafted font is written");
+  t0 = ticks();
+  loaded = canvas::load_font(path);
+  took = ticks() - t0;
+  assert(loaded != null, "the font loads");
+  assert(took < 2000000, "the load answers at once: {took} us");
+}
+
+// Two subtables one after the other are both read.
+#test
+fn test_two_kern_subtables_are_both_read() {
+  b = kern_of(2, 20, 1).bytes;
+  be16(b, 0);
+  be16(b, 20);
+  be16(b, 1);
+  be16(b, 1);
+  be16(b, 0);
+  be16(b, 0);
+  be16(b, 0);
+  be16(b, 2);
+  be16(b, 1);
+  be16(b, 65536 - 50);
+  f = load("kern_two", with_metrics([cmap_of(format12(0, 2)), Table { tag: "kern", bytes: b }])) ?? return;
+  assert(f.measure("AV", 1000.0) == 900.0, "A-V from the first: {f.measure("AV", 1000.0)}");
+  assert(f.measure("VA", 1000.0) == 950.0, "V-A from the second: {f.measure("VA", 1000.0)}");
+}
+
+// The units of an em are 16 to 16384 by the format; a font that states others is not one.
+#test
+fn test_the_units_of_an_em_are_in_the_formats_range() {
+  for upem in [0, 1, 15, 16385, 65535] {
+    assert(load("em_{upem}", with_em(upem, [cmap_of(format12(0, 2))])) == null, "{upem} units to the em is no font");
+  }
+  for upem in [16, 1000, 16384] {
+    assert(load("em_{upem}", with_em(upem, [cmap_of(format12(0, 2))])) != null, "{upem} units to the em is a font");
+  }
+}
+
+// The triangle (0 0) (100 0) (100 100), its last side a curve.
+fn curved_corner() -> vector<u8> {
+  b: vector<u8> = [];
+  be16(b, 1);
+  for _ in 0..4 { be16(b, 0); }
+  be16(b, 2);
+  be16(b, 0);
+  b += [1 as u8, 0 as u8, 1 as u8];
+  for d in [0, 100, 0, 0, 0, 100] { be16(b, d); }
+  b += zeros(1);
+  b
+}
+
+// Glyph 1 is `levels` composites deep, each its component at twice the size less a hair, and
+// ends at `curved_corner`.
+fn nested(levels: integer) -> vector<Table> {
+  glyf: vector<u8> = [];
+  loca: vector<u8> = [];
+  be32(loca, 0);
+  be32(loca, 0);
+  for i in 0..levels {
+    be16(glyf, 65535);
+    for _ in 0..4 { be16(glyf, 0); }
+    be16(glyf, 2 | 8);
+    be16(glyf, i + 2);
+    be16(glyf, 0);
+    be16(glyf, 32767);
+    be32(loca, len(glyf));
+  }
+  glyf += curved_corner();
+  be32(loca, len(glyf));
+  with_metrics([cmap_of(format12(0, 2)), Table { tag: "loca", bytes: loca }, Table { tag: "glyf", bytes: glyf }])
+}
+
+// A component may enlarge, and one inside it again.  While the points stay where a font's
+// coordinates reach they are drawn; a glyph with a point past that has no outline.
+#test
+fn test_a_composite_enlarged_past_the_coordinates_has_no_outline() {
+  f = load("nested_3", nested(3)) ?? return;
+  g = f.rasterize('A', 100.0);
+  assert(g.width == 80 && g.height == 80, "100 units, doubled three times, at a tenth: {g.width} x {g.height}");
+  f = load("nested_20", nested(20)) ?? return;
+  g = f.rasterize('A', 0.01);
+  assert(g.width == 0 && g.height == 0 && len(g.coverage) == 0, "doubled twenty times: {g.width} x {g.height}");
+  assert(g.advance > 0.0f, "it still advances the pen: {g.advance}");
 }
