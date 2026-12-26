@@ -159,7 +159,6 @@ given last.
 - **Torches** (`tests/torches.loft`): the light at a pixel against the reach weighed by
   hand between its four cells — by the torch, at its cell's edge and just past it, past a wall,
   under the cell's own light, at half its glow, with five torches at a cell, on a card.
-- On a Mac on the interpreter, the C backend, the Rust backend and a shipped program, and in
-  both writers' browser pages.  Ten planted breaks each turn a test red.
+- On a Mac on the interpreter, the C backend and a shipped program, and in a browser page.  Ten planted breaks each turn a test red.
 - **On Linux** (X11, under Xvfb): the same tests on `gpu_gl` (llvmpipe) and `gpu_vulkan`
-  (RADV and lavapipe), on the interpreter, the C backend and the Rust backend.
+  (RADV and lavapipe), on the interpreter and the C backend.

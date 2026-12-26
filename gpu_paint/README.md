@@ -22,7 +22,7 @@ p.sprite(dev, sheet, 160.0, 10.0, 32.0, 32.0, 3);
 dev.end();
 ```
 
-Built for consumers, none yet: it stands beside graphics' own painter until that one goes.
+`graphics` paints on its passes through this library (§ How graphics uses it).
 
 ## What holds
 

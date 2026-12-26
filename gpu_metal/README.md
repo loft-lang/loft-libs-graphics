@@ -82,14 +82,14 @@ are; a depth is a 32-bit float.  The window's size is in points, as `gpu_gl`'s i
 
 ## Where its window code comes from
 
-The window, its keys, pointer and typed text are AppKit as the graphics library's C drives it
-(the macOS part of `graphics/c/graphics_gl.c`), written out here with a Metal layer where that
-has an OpenGL context: the same key codes and events.  It is a second copy by hand, not derived
-by a script as `gpu_gl`'s is, because the two differ in every function that touches the context.
+The window, its keys, pointer and typed text are AppKit as `gpu_gl` drives it (the macOS part of
+`gpu_gl/c/gl_base.h`), written out here with a Metal layer where that has an OpenGL context: the
+same key codes and events.  It is a second copy by hand, because the two differ in every function
+that touches the context.
 
 ## Verified
 
-On an Apple M3 Max; the tests on the interpreter, the C backend and the Rust backend, the
+On an Apple M3 Max; the tests on the interpreter and the C backend, the
 timed scene also as a shipped program (one executable that links the system library alone):
 
 - **`tests/same_as_gl.loft`** draws each scene through `gpu` on this backend and on `gpu_gl`,

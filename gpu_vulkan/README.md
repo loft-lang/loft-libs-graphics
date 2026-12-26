@@ -104,7 +104,7 @@ the colours worked out by hand.  The same pixels on both stacks except:
 
 | Host | State |
 |---|---|
-| Linux, X11 (Xvfb), RADV (AMD Radeon 890M) | The 18 tests pass on the interpreter, the Rust backend and the C backend, with the Khronos validation layer and its synchronisation checks reporting no error |
+| Linux, X11 (Xvfb), RADV (AMD Radeon 890M) | The 18 tests pass on the interpreter and the C backend, with the Khronos validation layer and its synchronisation checks reporting no error |
 | Linux, X11 (Xvfb), lavapipe | The same |
 | Linux, a desktop X server or XWayland | Not run |
 
