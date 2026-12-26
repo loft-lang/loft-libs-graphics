@@ -60,6 +60,11 @@ count is held to the bytes its table has, and a table whose count does not fit, 
 segments overlap, reads as empty, so a malformed font loads at once with fewer glyphs mapped
 rather than reading past its own bytes.
 
+`draw_text` makes only what falls on the canvas, so neither the size nor the length of a text sets
+the memory it takes.  `rasterize` and `rasterize_text` make the whole bitmap, and their last
+argument, `max_pixels` (67108864 when not given), is the most they make: a glyph over it answers
+as a space does, no coverage and its advance, and a line over it answers its advance alone.
+
 ### Native code and targets
 
 None: everything is loft, and PNG files are [`imaging`](../imaging/README.md)'s.  It answers

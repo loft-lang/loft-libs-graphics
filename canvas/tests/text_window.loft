@@ -1,0 +1,120 @@
+// Copyright (c) 2026 Jurjen Stellingwerff
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+// `draw_text` makes only what falls on the canvas, and the two rasterizers stop at a limit.  A
+// part of a text is checked against the same pixels of a canvas that holds all of it, and a solid
+// stem against the colour it was drawn in.
+use canvas::*;
+
+const FIXTURE = "../examples/LiberationSansNarrow-Bold.ttf";
+
+// The canvas `w` x `h` with `content` drawn from (x, y), black on white.
+fn drawn(f: const Font, content: text, size: float, w: integer, h: integer, x: integer, y: integer) -> Canvas {
+  cv = canvas(w, h, rgb(255, 255, 255));
+  cv.draw_text(f, content, size, x, y, rgb(0, 0, 0));
+  cv
+}
+
+// How many pixels of `part` differ from those of `all` from (x, y) on.
+fn differing(part: const Canvas, all: const Canvas, x: integer, y: integer) -> integer {
+  n = 0;
+  for py in 0..part.height {
+    for px in 0..part.width {
+      if part.data[py * part.width + px] != all.data[(y + py) * all.width + x + px] { n += 1; }
+    }
+  }
+  n
+}
+
+// Text left of, above, right of and below the canvas: a small canvas is a cut of a large one.
+#test
+fn test_a_canvas_is_a_cut_of_a_larger_one() {
+  f = load_font(FIXTURE) ?? return assert(false, "the fixture font loads");
+  all = drawn(f, "WAVE fjord", 40.0, 260, 60, 0, 0);
+  for at in [0, 7, 30, 90, 170] {
+    for down in [0, 9, 21] {
+      cut = drawn(f, "WAVE fjord", 40.0, 40, 20, -at, -down);
+      assert(differing(cut, all, at, down) == 0, "the cut at {at} {down}");
+    }
+  }
+}
+
+// Glyphs too large to be made whole: what lies left of the window counts in its row, what lies
+// right of it, above it or below it leaves no mark — an `H`'s stems are solid and nothing else is.
+#test
+fn test_a_window_of_a_huge_glyph() {
+  f = load_font(FIXTURE) ?? return assert(false, "the fixture font loads");
+  g = f.rasterize('H', 100.0);
+  assert(g.width > 30 && g.height > 60, "an H at 100: {g.width}x{g.height}");
+  // A row through both stems, off the bar: where they start and end, in hundredths of the size.
+  row = (g.height / 4)? * g.width;
+  first = 0;
+  while (g.coverage[row + first] ?? 0) < 255 { first += 1; }
+  last = first;
+  while (g.coverage[row + last] ?? 0) == 255 { last += 1; }
+  top = 0;
+  cap = drawn(f, "H", 100.0, 100, 140, 0, 0);
+  while cap.data[top * 100 + first] != rgb(0, 0, 0) { top += 1; }
+  size = 20000.0;
+  y = (top + (g.height / 4)?) * 200;
+  stem = drawn(f, "H", size, 30, 20, -((first + last) / 2)? * 200, -y);
+  for p in stem.data { assert(p == rgb(0, 0, 0), "inside the stem it is solid: {p}"); }
+  gap = drawn(f, "H", size, 30, 20, -(g.width / 2)? * 200, -y);
+  for p in gap.data { assert(p == rgb(255, 255, 255), "between the stems nothing is drawn: {p}"); }
+  // Across the stem's right edge: solid, one column in part, then nothing, alike in every row.
+  edge_x = 0;
+  for k in 0..40 {
+    x = last * 200 - 400 + 20 * k;
+    e = drawn(f, "H", size, 20, 3, -x, -y);
+    if e.data[0] == rgb(0, 0, 0) && e.data[19] == rgb(255, 255, 255) { edge_x = x; }
+  }
+  e = drawn(f, "H", size, 20, 9, -edge_x, -y);
+  assert(e.data[0] == rgb(0, 0, 0) && e.data[19] == rgb(255, 255, 255), "the stem's edge is in the window");
+  for k in 20..180 { assert(e.data[k] == e.data[k - 20], "each row is the row above it, at {k}"); }
+}
+
+// A text far longer than the canvas, one far larger, and one that misses it.
+#test
+fn test_what_misses_the_canvas_costs_nothing() {
+  f = load_font(FIXTURE) ?? return assert(false, "the fixture font loads");
+  long = "WAVE";
+  for _ in 0..16 { long += long; }
+  assert(differing(drawn(f, long, 20.0, 30, 20, 0, 0), drawn(f, "WAVE WAVE", 20.0, 30, 20, 0, 0), 0, 0) == 0,
+         "the start of a long text");
+  for at in [500, -9000] {
+    for p in drawn(f, "AV", 20.0, 30, 20, at, 0).data { assert(p == rgb(255, 255, 255), "beside the canvas at {at}"); }
+    for p in drawn(f, "AV", 20.0, 30, 20, 0, at).data { assert(p == rgb(255, 255, 255), "above or below it at {at}"); }
+  }
+  for p in drawn(f, "AV", 100000.0, 30, 20, 0, 0).data { assert(p == rgb(255, 255, 255), "the corner over a huge A is empty"); }
+}
+
+// Over the limit a glyph has no coverage and still advances; at it, it is made.
+#test
+fn test_the_limit_of_a_glyph() {
+  f = load_font(FIXTURE) ?? return assert(false, "the fixture font loads");
+  g = f.rasterize('A', 50.0);
+  n = g.width * g.height;
+  assert(n > 0 && len(g.coverage) == n, "an A at 50: {n} pixels");
+  fit = f.rasterize('A', 50.0, max_pixels: n);
+  assert(fit.coverage == g.coverage, "made at its size");
+  over = f.rasterize('A', 50.0, max_pixels: n - 1);
+  assert(over.width == 0 && over.height == 0 && len(over.coverage) == 0, "none one pixel under it");
+  assert(over.advance == g.advance, "and it advances as it did: {over.advance}");
+  huge = f.rasterize('A', 1000000.0);
+  assert(len(huge.coverage) == 0 && huge.advance > 500000.0f, "the limit it has by itself: {huge.advance}");
+}
+
+#test
+fn test_the_limit_of_a_line() {
+  f = load_font(FIXTURE) ?? return assert(false, "the fixture font loads");
+  t = f.rasterize_text("AV To", 50.0);
+  n = t.width * t.height;
+  assert(n > 0 && len(t.coverage) == n, "a line at 50: {n} pixels");
+  fit = f.rasterize_text("AV To", 50.0, max_pixels: n);
+  assert(fit.coverage == t.coverage && fit.width == t.width, "made at its size");
+  over = f.rasterize_text("AV To", 50.0, max_pixels: n - 1);
+  assert(over.width == 0 && over.height == 0 && len(over.coverage) == 0, "none one pixel under it");
+  assert(over.advance == t.advance, "and its advance is known: {over.advance}");
+  huge = f.rasterize_text("AV", 1000000.0);
+  assert(len(huge.coverage) == 0 && huge.advance > 500000.0f, "the limit it has by itself: {huge.advance}");
+}
