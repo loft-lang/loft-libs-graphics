@@ -1647,15 +1647,52 @@ fn ol_sign(v: single) -> single {
   if v < 0.0f { -1.0f } else { 1.0f }
 }
 
-fn ol_add(a: vector<single>, index: integer, height: single, mid_x: single) {
-  m = height * mid_x;
-  // the indices lie inside the buffer (fontdue sizes it w * h + 3 for the step past the end)
-  a[index] = (a[index] ?? 0.0f)+(height - m);
-  a[index + 1] = (a[index + 1] ?? 0.0f)+m;
+// The part of a glyph `w` pixels wide that is made: `ww` x `wh` pixels from (`wx`, `wy`).
+struct GlyphWindow {
+  wx: integer,
+  wy: integer,
+  ww: integer,
+  wh: integer
 }
 
-// The coverage of glyph `g` at `size` pixels to the em — fontdue's `rasterize_indexed`.
-fn raster_glyph(self: const Font, g: integer, size: float) -> Glyph {
+fn ol_count(a: vector<single>, at: integer, v: single) {
+  // a whole glyph's pixels lie inside the buffer (fontdue sizes it w * h + 3 for the step past
+  // the end); before its first there is none
+  if at >= 0 { a[at] = (a[at] ?? 0.0f)+v; }
+}
+
+// Count what a line covers in pixel (`col`, `row`) of a glyph `w` wide.  A pixel's coverage is
+// the sum of all that is counted up to it.  In a whole glyph that sum runs on from row to row, as
+// fontdue's does.  A window sums each row by itself — an outline is closed, so a row adds up to
+// nothing: what lies left of the window counts at the start of its row, what lies right of it,
+// above it or below it not at all.
+fn ol_add(a: vector<single>, win: const GlyphWindow, w: integer, whole: boolean, col: integer, row: integer, height: single, mid_x: single) {
+  m = height * mid_x;
+  if whole {
+    at = row * w + col;
+    ol_count(a, at, height - m);
+    ol_count(a, at + 1, m);
+  } else if row >= win.wy && row < win.wy + win.wh {
+    from = (row - win.wy) * win.ww;
+    at = max(col - win.wx, 0);
+    if at < win.ww { ol_count(a, from + at, height - m); }
+    at = max(col + 1 - win.wx, 0);
+    if at < win.ww { ol_count(a, from + at, m); }
+  }
+}
+
+// A glyph at one size before its coverage is made: its outline, its box and its advance.
+struct GlyphShape {
+  o: Outliner,
+  size: float,
+  scale: single,
+  offx: single,
+  offy: single,
+  gl: Glyph
+}
+
+// Glyph `g` at `size` pixels to the em, without its coverage (`cover_glyph` makes that).
+fn shape_glyph(self: const Font, g: integer, size: float) -> GlyphShape {
   o = ol_new(self.units_per_em);
   pen = TtPen {
     ta: 1.0f,
@@ -1680,9 +1717,11 @@ fn raster_glyph(self: const Font, g: integer, size: float) -> Glyph {
   scale = (size as single / self.units_per_em as single) ?? 0.0f;
   advance = scale * self.advance_of(g) as single;
   if walked.beyond || (len(o.v) == 0 && len(o.m) == 0) {
-    return Glyph { xmin: 0, ymin: 0, width: 0, height: 0, advance: advance, coverage: [] };
+    return GlyphShape {
+      o: ol_new(self.units_per_em), size: size, scale: scale, offx: 0.0f, offy: 0.0f,
+      gl: Glyph { xmin: 0, ymin: 0, width: 0, height: 0, advance: advance, coverage: [] }
+    };
   }
-  reverse = o.area > 0.0f;
   bx = o.xmin * scale;
   by = o.ymin * scale;
   bw = (o.xmax - o.xmin)*scale;
@@ -1701,10 +1740,43 @@ fn raster_glyph(self: const Font, g: integer, size: float) -> Glyph {
     advance: advance,
     coverage: [],
   };
-  if size <= 0.0 { return gl; }
-  acc: vector<single> = [];
-  for _ in 0..w * h + 3 { acc += [0.0f]; }
-  wf = w as single;
+  GlyphShape { o: o, size: size, scale: scale, offx: offx, offy: offy, gl: gl }
+}
+
+// Whether a bitmap of `w` x `h` holds at most `most` pixels.
+fn fits_in(w: integer, h: integer, most: integer) -> boolean {
+  w <= 0 || h <= 0 || w <= ((most / h) ?? 0)
+}
+
+// The coverage of `s` — fontdue's `rasterize_indexed`.  A glyph of at most `most` pixels is made
+// whole, and `win` then says so; of a larger one only `win` is made, clipped to the glyph.
+fn cover_glyph(s: const GlyphShape, win: GlyphWindow, most: integer) -> vector<u8> {
+  coverage: vector<u8> = [];
+  w = s.gl.width;
+  h = s.gl.height;
+  if !(s.size > 0.0) || !(w > 0) || !(h > 0) { return coverage; }
+  whole = fits_in(w, h, most);
+  if whole {
+    win.wx = 0;
+    win.wy = 0;
+    win.ww = w;
+    win.wh = h;
+  } else {
+    right = min(win.wx + win.ww, w);
+    low = min(win.wy + win.wh, h);
+    win.wx = max(win.wx, 0);
+    win.wy = max(win.wy, 0);
+    win.ww = right - win.wx;
+    win.wh = low - win.wy;
+    if win.ww <= 0 || win.wh <= 0 { return coverage; }
+  }
+  o = s.o;
+  reverse = o.area > 0.0f;
+  scale = s.scale;
+  offx = s.offx;
+  offy = s.offy;
+  n = win.ww * win.wh;
+  acc: vector<single> = [0.0f; n + 3];
   for raw in o.v {
     l = ol_reposition(raw, o, reverse);
     x0 = l.x0 * scale + offx;
@@ -1717,18 +1789,19 @@ fn raster_glyph(self: const Font, g: integer, size: float) -> Glyph {
     target_y = start_y + l.adjy;
     sy = ol_sign(y1 - y0);
     y_prev = y0;
-    index = (start_x + start_y * wf) as integer;
-    step = if sy < 0.0f { -w } else { w };
+    col = start_x as integer;
+    row = start_y as integer;
+    step = if sy < 0.0f { -1 } else { 1 };
     dist = (start_y - end_y).abs() as integer;
     mid_x = ol_fract(x0);
     while dist > 0 {
       dist -= 1;
-      ol_add(acc, index, y_prev - target_y, mid_x);
-      index += step;
+      ol_add(acc, win, w, whole, col, row, y_prev - target_y, mid_x);
+      row += step;
       y_prev = target_y;
       target_y += sy;
     }
-    ol_add(acc, (end_x + end_y * wf) as integer, y_prev - y1, mid_x);
+    ol_add(acc, win, w, whole, end_x as integer, end_y as integer, y_prev - y1, mid_x);
   }
   inv = (1.0f / scale) ?? 0.0f;
   for raw in o.m {
@@ -1755,13 +1828,15 @@ fn raster_glyph(self: const Font, g: integer, size: float) -> Glyph {
     tdy = tdy.abs();
     x_prev = x0;
     y_prev = y0;
-    index = (start_x + start_y * wf) as integer;
+    col = start_x as integer;
+    row = start_y as integer;
     step_x = if sx < 0.0f { -1 } else { 1 };
-    step_y = if sy < 0.0f { -w } else { w };
+    step_y = if sy < 0.0f { -1 } else { 1 };
     dist = ((start_x - end_x).abs()+(start_y - end_y).abs()) as integer;
     while dist > 0 {
       dist -= 1;
-      prev_index = index;
+      at_col = col;
+      at_row = row;
       y_next = 0.0f;
       x_next = 0.0f;
       if tmx < tmy {
@@ -1769,28 +1844,42 @@ fn raster_glyph(self: const Font, g: integer, size: float) -> Glyph {
         x_next = target_x;
         tmx += tdx;
         target_x += sx;
-        index += step_x;
+        col += step_x;
       } else {
         y_next = target_y;
         x_next = tmy * dx + x0;
         tmy += tdy;
         target_y += sy;
-        index += step_y;
+        row += step_y;
       }
-      ol_add(acc, prev_index, y_prev - y_next, ol_fract(((x_prev + x_next) / 2.0f) ?? 0.0f));
+      ol_add(acc, win, w, whole, at_col, at_row, y_prev - y_next, ol_fract(((x_prev + x_next) / 2.0f) ?? 0.0f));
       x_prev = x_next;
       y_prev = y_next;
     }
     ol_add(
       acc,
-      (end_x + end_y * wf) as integer,
+      win,
+      w,
+      whole,
+      end_x as integer,
+      end_y as integer,
       y_prev - y1,
       ol_fract(((x_prev + x1) / 2.0f) ?? 0.0f)
     );
   }
+  if !whole {
+    for row in 0..win.wh {
+      sum = 0.0f;
+      for col in 0..win.ww {
+        sum += acc[row * win.ww + col] ?? 0.0f;
+        c = (sum * 255.9f).abs();
+        coverage += [if c >= 255.0f { 255 } else { (c as integer) & 255 }];
+      }
+    }
+    return coverage;
+  }
   // fontdue's SSE prefix sum: four at a time — a lane adds its left neighbour, then the one two to
   // its left, then the running total of the group before — so the sums round as it rounds them.
-  n = w * h;
   carry = 0.0f;
   i = 0;
   while i < n {
@@ -1807,81 +1896,126 @@ fn raster_glyph(self: const Font, g: integer, size: float) -> Glyph {
     for k in 0..4 {
       if i + k < n {
         c = (lanes[k] * 255.9f).abs();
-        gl.coverage += [if c >= 255.0f { 255 } else { (c as integer) & 255 }];
+        coverage += [if c >= 255.0f { 255 } else { (c as integer) & 255 }];
       }
     }
     carry = lanes[3];
     i += 4;
   }
+  coverage
+}
+
+// The most pixels `rasterize` and `rasterize_text` make when they are not told otherwise.
+pub const RASTER_MAX_PIXELS = 67108864;
+
+// The coverage of character `c` at `size` pixels to the em.  A glyph of more than `max_pixels` has
+// none: it answers as a space does, with its advance.
+pub fn rasterize(self: const Font, c: character, size: float, max_pixels: integer = RASTER_MAX_PIXELS) -> Glyph {
+  s = self.shape_glyph(self.glyph_of(c), size);
+  gl = s.gl;
+  if !fits_in(gl.width, gl.height, max_pixels) {
+    return Glyph { xmin: 0, ymin: 0, width: 0, height: 0, advance: gl.advance, coverage: [] };
+  }
+  gl.coverage = cover_glyph(s, GlyphWindow { wx: 0, wy: 0, ww: 0, wh: 0 }, max_pixels);
   gl
 }
 
-// The coverage of character `c` at `size` pixels to the em.
-pub fn rasterize(self: const Font, c: character, size: float) -> Glyph {
-  self.raster_glyph(self.glyph_of(c), size)
+// Glyphs on one baseline, each kerned against the one before it: which, how far right each
+// starts, and the box of the line.
+struct TextLine {
+  glyphs: vector<integer>,
+  xs: vector<integer>,
+  pen: single,
+  width: integer,
+  height: integer,
+  baseline: integer
+}
+
+// A width no canvas has.
+const TEXT_FAR = 2147483647;
+
+// The layout of `content`, of which nothing at or right of `right` is asked: the walk ends where
+// the pen has passed that by more than one kern can bring it back.
+fn lay_out(self: const Font, content: text, size: float, right: integer) -> TextLine {
+  scale = (size as single / self.units_per_em as single) ?? 0.0f;
+  line = TextLine { glyphs: [], xs: [], pen: 0.0f, width: 0, height: 0, baseline: 0 };
+  past = right as single + 32768.0f * scale;
+  prev = -1;
+  cut = false;
+  for ch in content {
+    if right < TEXT_FAR && line.pen > past {
+      cut = true;
+      break;
+    }
+    g = self.glyph_of(ch);
+    if prev >= 0 { line.pen += self.kern_of(prev, g) as single * scale; }
+    line.glyphs += [g];
+    line.xs += [if line.pen > 0.0f { line.pen as integer } else { 0 }];
+    line.pen += scale * self.advance_of(g) as single;
+    prev = g;
+  }
+  line.width = if cut { TEXT_FAR } else { line.pen.ceil() as integer };
+  lines = (self.ascender - self.descender + self.line_gap) as single * scale;
+  line.height = lines.ceil() as integer;
+  line.baseline = (self.ascender as single * scale).round() as integer;
+  if lines <= 0.0f {
+    line.height = (size as single * 1.2f).ceil() as integer;
+    line.baseline = (size as single * 0.8f).round() as integer;
+  }
+  line
+}
+
+// The coverage of the part `win` of `line`; empty when no glyph of it has a bitmap.  `most` as
+// `cover_glyph`'s.
+fn cover_line(self: const Font, line: const TextLine, size: float, win: const GlyphWindow, most: integer) -> vector<u8> {
+  px: vector<u8> = [];
+  right = min(win.wx + win.ww, line.width);
+  low = min(win.wy + win.wh, line.height);
+  for k in 0..len(line.glyphs) {
+    x0 = line.xs[k]!;
+    if x0 >= right { continue; }
+    s = self.shape_glyph(line.glyphs[k]!, size);
+    if s.gl.height == 0 { continue; }
+    if len(px) == 0 { px = [0 as u8; win.ww * win.wh]; }
+    y0 = max(line.baseline - s.gl.height - s.gl.ymin, 0);
+    part = GlyphWindow { wx: win.wx - x0, wy: win.wy - y0, ww: win.ww, wh: win.wh };
+    coverage = cover_glyph(s, part, most);
+    if len(coverage) == 0 { continue; }
+    // what of the part made lies in the window, in the glyph's own pixels
+    for gy in max(part.wy, win.wy - y0)..min(part.wy + part.wh, low - y0) {
+      from = (gy - part.wy) * part.ww - part.wx;
+      to = (y0 + gy - win.wy) * win.ww + x0 - win.wx;
+      for gx in max(part.wx, win.wx - x0)..min(part.wx + part.ww, right - x0) {
+        src = coverage[from + gx] ?? 0;
+        if src > (px[to + gx] ?? 0) { px[to + gx] = src; }
+      }
+    }
+  }
+  px
 }
 
 // `content` as one coverage bitmap, `width` x `height` from its top-left: glyphs on one baseline
-// (`ascent` down), each kerned against the one before it — the layout 0.9 drew text with.
-pub fn rasterize_text(self: const Font, content: text, size: float) -> Glyph {
-  scale = (size as single / self.units_per_em as single) ?? 0.0f;
-  glyphs: vector<Glyph> = [];
-  kerns: vector<single> = [];
-  pen = 0.0f;
-  prev = -1;
-  for ch in content {
-    g = self.glyph_of(ch);
-    kern = if prev >= 0 { self.kern_of(prev, g) as single * scale } else { 0.0f };
-    pen += kern;
-    gl = self.raster_glyph(g, size);
-    pen += gl.advance;
-    kerns += [kern];
-    glyphs += [gl];
-    prev = g;
+// (`ascent` down), each kerned against the one before it — the layout 0.9 drew text with.  A line
+// of more than `max_pixels` has no bitmap, only its advance.
+pub fn rasterize_text(self: const Font, content: text, size: float, max_pixels: integer = RASTER_MAX_PIXELS) -> Glyph {
+  line = self.lay_out(content, size, TEXT_FAR);
+  out = Glyph { xmin: 0, ymin: 0, width: 0, height: 0, advance: line.pen, coverage: [] };
+  if !(line.width > 0) || !(line.height > 0) || !fits_in(line.width, line.height, max_pixels) { return out; }
+  all = GlyphWindow { wx: 0, wy: 0, ww: line.width, wh: line.height };
+  out.coverage = self.cover_line(line, size, all, max_pixels);
+  if len(out.coverage) > 0 {
+    out.width = line.width;
+    out.height = line.height;
   }
-  total = pen.ceil() as integer;
-  out = Glyph { xmin: 0, ymin: 0, width: 0, height: 0, advance: pen, coverage: [] };
-  max_h = 0;
-  for each in glyphs {
-    if each.height > max_h { max_h = each.height; }
-  }
-  if total <= 0 || max_h == 0 { return out; }
-  lines = (self.ascender - self.descender + self.line_gap) as single * scale;
-  line_h = lines.ceil() as integer;
-  baseline = (self.ascender as single * scale).round() as integer;
-  if lines <= 0.0f {
-    line_h = (size as single * 1.2f).ceil() as integer;
-    baseline = (size as single * 0.8f).round() as integer;
-  }
-  px: vector<u8> = [0 as u8; total * line_h];
-  x_pen = 0.0f;
-  for k in 0..len(glyphs) {
-    gl = glyphs[k];
-    x_pen += kerns[k];
-    x_cursor = if x_pen > 0.0f { x_pen as integer } else { 0 };
-    y_off = baseline - gl.height - gl.ymin;
-    if y_off < 0 { y_off = 0; }
-    for gy in 0..gl.height {
-      for gx in 0..gl.width {
-        dx = x_cursor + gx;
-        dy = y_off + gy;
-        if dx < total && dy < line_h {
-          src = gl.coverage[gy * gl.width + gx] ?? 0;
-          at = dy * total + dx;
-          if src > (px[at] ?? 0) { px[at] = src; }
-        }
-      }
-    }
-    x_pen += gl.advance;
-  }
-  out.width = total;
-  out.height = line_h;
-  out.coverage = px;
   out
 }
 
+// A glyph of a drawn text is made whole up to this many pixels, and only where it falls on the
+// canvas above that.
+const DRAW_WHOLE_PIXELS = 1048576;
+
 // Draw `content` with `font` at `size` pixels to the em, its top-left at (x, y), blending `color`
-// by each pixel's coverage.
+// by each pixel's coverage.  Only what falls on the canvas is made, whatever the size.
 pub fn draw_text(
   self: Canvas,
   font: const Font,
@@ -1891,14 +2025,21 @@ pub fn draw_text(
   y: integer,
   color: u32
 ) {
-  t = font.rasterize_text(content, size);
+  // the canvas, in the text's own pixels
+  win = GlyphWindow { wx: max(-x, 0), wy: max(-y, 0), ww: 0, wh: 0 };
+  line = font.lay_out(content, size, self.width - x);
+  win.ww = min(self.width - x, line.width) - win.wx;
+  win.wh = min(self.height - y, line.height) - win.wy;
+  if !(win.ww > 0) || !(win.wh > 0) { return; }
+  px = font.cover_line(line, size, win, DRAW_WHOLE_PIXELS);
+  if len(px) == 0 { return; }
   cr = color_r(color);
   cg = color_g(color);
   cb = color_b(color);
-  for by in 0..t.height {
-    for bx in 0..t.width {
-      a = t.coverage[by * t.width + bx] ?? 0;
-      if a > 0 { self.blend_pixel(x + bx, y + by, rgba(cr, cg, cb, a)); }
+  for by in 0..win.wh {
+    for bx in 0..win.ww {
+      a = px[by * win.ww + bx] ?? 0;
+      if a > 0 { self.blend_pixel(x + win.wx + bx, y + win.wy + by, rgba(cr, cg, cb, a)); }
     }
   }
 }
