@@ -3,11 +3,105 @@
 //
 // A renderer asks whether a group already has its buffers and how many groups a set holds
 // (dryopea's ground and entity passes): `GroupMeshes.has` and `count` answer without a window.
+//
+// Taking groups out is held on the backend that writes each call down (`gpu_record`), which
+// needs no display either.
 use graphics::*;
+use gpu_record;
 
 #test
 fn test_a_new_set_holds_no_groups() {
   set = group_meshes(10);
   assert(set.count() == 0, "a new set holds no groups, got {set.count()}");
   assert(!set.has(7), "and no group 7");
+}
+
+const V: text = `
+#version 330 core
+layout(location = 0) in vec3 pos;
+void main() {{ gl_Position = vec4(pos, 1.0); }}
+`;
+
+const F: text = `
+#version 330 core
+out vec4 frag;
+void main() {{ frag = vec4(1.0); }}
+`;
+
+// `n` triangles, so that a group is known in the log by how many vertices it draws.
+fn triangles(n: integer) -> vector<single> { [for _ in 0..n * 9 { 0.0f }] }
+
+// The vertices of each draw of the set, in order.
+fn drawn(w: Window, set: const GroupMeshes, look: Material) -> vector<integer> {
+  before = gpu_record::log().size();
+  { p = w.pass(0xFF000000); p.draw_all(set, look); }
+  log = gpu_record::log();
+  out: vector<integer> = [];
+  for line in log[before..].split('\n') {
+    words = line.trim().split(' ');
+    if words[0] == "draw" { out += [(words[4] ?? "") as integer ?? -1]; }
+  }
+  out
+}
+
+// How many floats the buffers written after `before` were given, in order.
+fn written(before: integer) -> vector<integer> {
+  log = gpu_record::log();
+  out: vector<integer> = [];
+  for line in log[before..].split('\n') {
+    words = line.trim().split(' ');
+    if words[0] == "buffer_update" { out += [(words[3] ?? "") as integer ?? -1]; }
+  }
+  out
+}
+
+#test
+fn test_a_group_taken_out_leaves_the_others_and_its_place_is_used_again() {
+  gpu_record::reset();
+  w = open_window_on(gpu_record::table(), 64, 48, "groups") ?? return assert(false, "the recorder opens with no display");
+  shader = w.shader(V, F) ?? return assert(false, "a shader");
+  look = shader.material();
+  set = group_meshes(3);
+  for g in 1..=4 { set.upsert(w, g, triangles(g), 0.0f, 0.0f, 0.0f, 0.0f); }
+  all = drawn(w, set, look);
+  assert(all == [3, 6, 9, 12], "all four, in order: {all}");
+  held = gpu_record::live();
+
+  before = gpu_record::log().size();
+  assert(set.remove(2), "group 2 was there");
+  assert(written(before) == [0], "its buffer is emptied: {written(before)}");
+  assert(!set.has(2) && set.has(1) && set.has(3) && set.has(4) && set.count() == 3, "and it is gone from the set");
+  rest = drawn(w, set, look);
+  assert(rest == [3, 9, 12], "the others are drawn as before: {rest}");
+  assert(!set.remove(2) && !set.remove(99) && set.count() == 3, "what is not there is not taken out");
+
+  // A group behind the one that went is still written to in its own place.
+  set.upsert(w, 4, triangles(7), 0.0f, 0.0f, 0.0f, 0.0f);
+  set.upsert(w, 9, triangles(5), 0.0f, 0.0f, 0.0f, 0.0f);
+  rest = drawn(w, set, look);
+  assert(rest == [3, 15, 9, 21], "4 has its new triangles, 9 the place of 2: {rest}");
+  assert(gpu_record::live() == held, "and no buffer was made for it: {gpu_record::live() - held}");
+
+  for g in [3, 1, 9, 4] { assert(set.remove(g), "group {g} was there"); }
+  assert(set.count() == 0 && len(drawn(w, set, look)) == 0, "an empty set draws nothing");
+  for g in 5..=9 { set.upsert(w, g, triangles(g), 0.0f, 0.0f, 0.0f, 0.0f); }
+  full = drawn(w, set, look);
+  full.sort();
+  assert(full == [15, 18, 21, 24, 27], "five new groups each have a place of their own: {full}");
+  assert(gpu_record::live() == held + 1, "and one buffer more than the four: {gpu_record::live() - held}");
+  assert(len(w.refusals()) == 0, "nothing was refused: {w.refusals()}");
+}
+
+// A world that is ridden through holds as many buffers as it shows at once, however long the ride.
+#test
+fn test_a_set_that_groups_come_to_and_leave_does_not_grow() {
+  gpu_record::reset();
+  w = open_window_on(gpu_record::table(), 64, 48, "groups") ?? return assert(false, "the recorder opens");
+  set = group_meshes(3);
+  before = gpu_record::live();
+  for g in 0..200 {
+    set.upsert(w, g, triangles(1), 0.0f, 0.0f, 0.0f, 0.0f);
+    if g >= 8 { assert(set.remove(g - 8), "group {g - 8} was there"); }
+  }
+  assert(set.count() == 8 && gpu_record::live() == before + 9, "eight groups, {gpu_record::live() - before} buffers");
 }
