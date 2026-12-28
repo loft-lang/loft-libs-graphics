@@ -1,6 +1,6 @@
 [package]
 name = "imaging"
-version = "0.6.2"
+version = "0.6.3"
 description = "PNG load/save and pixel manipulation for loft: one C source on every target, no Rust crate"
 loft = ">=2026.12.20261207"
 api_compatible_with  = "0.6.0"   # DECLARED BREAK: `Pixel.rgba()` and `Pixel.value()` answer a
@@ -37,8 +37,9 @@ commit     = "18105343a86deef4c9f0a2d4892a4573257f11eb"
 digest     = "sha256:9cc166f4ccf0cb313f6c18f9c0ac4237600ac3a22f76617a7d7f28ae7e6e59b9"
 renames    = { "lodepng.c" = "lodepng.cpp" }
 # Read up to here: the commits after the pin change two lines of lodepng.c for decoding speed
-# (an `inline`, RGB bytes copied without memcpy) and repeat the empty-block fix our pin holds.
-upstream-reviewed = "e0ef5da96da641549292b5087f085d358c62f3bf"
+# (an `inline`, RGB bytes copied without memcpy), repeat the empty-block fix our pin holds, and say
+# in lodepng.h that a state serves one session, which `ip_decode` keeps to.
+upstream-reviewed = "d8622d2fe47477756018fff32434e4563323204e"
 advisories = ["nvd:lodepng", "osv:commit"]
 
 [thirdparty.lodepng.reviewed]

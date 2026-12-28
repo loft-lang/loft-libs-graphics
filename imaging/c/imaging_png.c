@@ -67,6 +67,15 @@ static uint64_t ip_data_size(uint64_t w, uint64_t h, uint64_t bpp, int interlace
          + ip_rows_size(w, h / 2, bpp);
 }
 
+/* A state that decodes to 8-bit RGBA and keeps no text or unknown chunk. */
+static void ip_decode_state(LodePNGState *state) {
+    lodepng_state_init(state);
+    state->info_raw.colortype = LCT_RGBA;
+    state->info_raw.bitdepth = 8;
+    state->decoder.read_text_chunks = 0;
+    state->decoder.remember_unknown_chunks = 0;
+}
+
 /* Any PNG colour type and depth, as 8-bit RGBA: palette and greyscale expanded, a tRNS colour
  * key made transparent, 16 bits taken to their high byte, a missing alpha opaque.
  *
@@ -81,11 +90,7 @@ int64_t ip_decode(const uint8_t *png, int64_t n, int64_t max_pixels) {
     unsigned w = 0, h = 0, err;
     uint64_t size;
     if (n <= 0 || max_pixels <= 0) return 0;
-    lodepng_state_init(&state);
-    state.info_raw.colortype = LCT_RGBA;
-    state.info_raw.bitdepth = 8;
-    state.decoder.read_text_chunks = 0;
-    state.decoder.remember_unknown_chunks = 0;
+    ip_decode_state(&state);
     err = lodepng_inspect(&w, &h, &state, png, (size_t) n);
     if (err != 0 || w == 0 || h == 0 || (uint64_t) w * (uint64_t) h > (uint64_t) max_pixels) {
         lodepng_state_cleanup(&state);
@@ -93,10 +98,10 @@ int64_t ip_decode(const uint8_t *png, int64_t n, int64_t max_pixels) {
     }
     size = ip_data_size(w, h, lodepng_get_bpp(&state.info_png.color),
                         state.info_png.interlace_method != 0);
-    if (size == 0 || size > (uint64_t) SIZE_MAX) {
-        lodepng_state_cleanup(&state);
-        return 0;
-    }
+    lodepng_state_cleanup(&state);
+    if (size == 0 || size > (uint64_t) SIZE_MAX) return 0;
+    /* A state serves one session: the one that read the header does not decode. */
+    ip_decode_state(&state);
     state.decoder.zlibsettings.max_output_size = (size_t) size;
     err = lodepng_decode(&px, &w, &h, &state, png, (size_t) n);
     lodepng_state_cleanup(&state);
