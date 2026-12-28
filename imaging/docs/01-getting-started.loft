@@ -103,7 +103,7 @@ fn channels() {
   img = loaded ?? Image { };
 
   first = img.data[0];
-  assert(first, "the first pixel is in range");
+  assert(first != null, "the first pixel is in range");
   assert(first.r >= 0 && first.r <= 255, "red is a byte: {first.r}");
   assert(first.a == 255, "a PNG without alpha arrives opaque, not invisible");
   assert(first.value() == first.r * 0x10000 + first.g * 0x100 + first.b,
