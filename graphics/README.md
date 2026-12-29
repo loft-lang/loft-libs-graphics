@@ -58,7 +58,7 @@ while w.poll() {
   Two materials of one shader share its pipelines and nothing else.
 - `Shader` (`w.shader`, `w.shader_of` with sources for other backends), `GpuMesh` (`upload`,
   `quad`, `update`, `indices`, `instance_attrib` with an `InstanceBuffer`), `GroupMeshes` (a
-  mesh in groups re-uploaded one at a time).
+  mesh in groups re-uploaded, and taken out, one at a time).
 - `Texture` and `Target` are `gpu`'s own, handed on: `w.texture`, `w.depth_texture`,
   `w.texture_from(canvas)`, `w.load_texture(png)`, `w.text_texture`; `w.framebuffer(colour)`,
   `w.framebuffer_with_depth`, `w.depth_framebuffer` answer a `Target`.  `Sprites` (a sheet of

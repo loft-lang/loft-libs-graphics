@@ -898,7 +898,8 @@ pub fn draw_instanced(self: Pass, mesh: const GpuMesh, m: Material, records: con
 
 // Draw every group of `set` with `m`.
 pub fn draw_all(self: Pass, set: const GroupMeshes, m: Material) {
-  for g in set.meshes { self.drawn_with(g, m, false, null, 0, 0); }
+  // a place no group holds draws nothing
+  for g in set.meshes if g.vertices > 0 { self.drawn_with(g, m, false, null, 0, 0); }
 }
 
 fn drawn_with(self: Pass, mesh: const GpuMesh, m: Material, indexed: boolean, records: const InstanceBuffer?, first: integer, copies: integer) {
@@ -1129,22 +1130,50 @@ pub fn upsert(
     old.min_z = min_z;
     old.max_x = max_x;
     old.max_z = max_z;
-    mesh = &self.meshes[old.at]; // `at` names a mesh: slots and meshes grow together
+    mesh = &self.meshes[old.at]; // `at` names a mesh, and meshes are never taken out
     if mesh == null { return; }
     mesh.update(verts);
     return;
   }
+  at = self.free_place();
   self.slots += [
     GroupSlot {
       gk: gk,
-      at: len(self.meshes),
+      at: at,
       min_x: min_x,
       min_z: min_z,
       max_x: max_x,
       max_z: max_z,
     },
   ];
-  self.meshes += [w.upload(verts, self.stride)];
+  place = &self.meshes[at];
+  if place == null {
+    self.meshes += [w.upload(verts, self.stride)];
+  } else {
+    place.update(verts);
+  }
+}
+
+// Take group `gk` out of the set; answers whether it was there.  Its buffer is emptied and kept:
+// the next new group takes it, and its place in the drawing order, so a set that groups come to
+// and leave holds as many buffers as the most groups it ever held at once.
+pub fn remove(self: GroupMeshes, gk: i64) -> boolean {
+  slot = self.slots[gk] ?? return false;
+  at = slot.at;
+  mesh = &self.meshes[at];
+  if mesh != null { mesh.update([]); }
+  self.slots[gk] = null;
+  true
+}
+
+// The first place in `meshes` that no group holds (`remove` left it), or the one after the last.
+fn free_place(self: const GroupMeshes) -> integer {
+  n = len(self.meshes);
+  if len(self.slots) == n { return n; }
+  held = [for _ in 0..n { false }];
+  for s in self.slots { held[s.at] = true; }
+  for h in held { if !h { return h#index; } }
+  n
 }
 
 // Whether group `gk` has been uploaded.
@@ -1154,7 +1183,7 @@ pub fn has(self: const GroupMeshes, gk: i64) -> boolean {
 
 // How many groups the set holds.
 pub fn count(self: const GroupMeshes) -> integer {
-  len(self.meshes)
+  len(self.slots)
 }
 
 // --- Event tags, modifiers and the named keys ---
