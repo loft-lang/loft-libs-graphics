@@ -37,9 +37,10 @@ commit     = "18105343a86deef4c9f0a2d4892a4573257f11eb"
 digest     = "sha256:9cc166f4ccf0cb313f6c18f9c0ac4237600ac3a22f76617a7d7f28ae7e6e59b9"
 renames    = { "lodepng.c" = "lodepng.cpp" }
 # Read up to here: the commits after the pin change two lines of lodepng.c for decoding speed
-# (an `inline`, RGB bytes copied without memcpy), repeat the empty-block fix our pin holds, and say
-# in lodepng.h that a state serves one session, which `ip_decode` keeps to.
-upstream-reviewed = "d8622d2fe47477756018fff32434e4563323204e"
+# (an `inline`, RGB bytes copied without memcpy), set a buffer's size after it is allocated, which
+# changes no answer of ours, repeat the empty-block fix our pin holds, and say in lodepng.h that a
+# state serves one session, which `ip_decode` and `ip_encode` keep to.
+upstream-reviewed = "a8164821f0291bda02795edec335a13afe755572"
 advisories = ["nvd:lodepng", "osv:commit"]
 
 [thirdparty.lodepng.reviewed]
