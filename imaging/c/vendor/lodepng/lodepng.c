@@ -407,18 +407,24 @@ unsigned lodepng_save_file(const unsigned char* buffer, size_t buffersize, const
 typedef struct {
   ucvector* data;
   unsigned char bp; /*ok to overflow, indicates bit pos inside byte*/
+  unsigned error; /*loft: a byte could not be added, 83 once it happened*/
 } LodePNGBitWriter;
 
 static void LodePNGBitWriter_init(LodePNGBitWriter* writer, ucvector* data) {
   writer->data = data;
   writer->bp = 0;
+  writer->error = 0;
 }
 
 /*TODO: this ignores potential out of memory errors*/
 #define WRITEBIT(writer, bit){\
   /* append new byte */\
   if(((writer->bp) & 7u) == 0) {\
-    if(lodepng_addofls(writer->data->size, 1) || !ucvector_resize(writer->data, writer->data->size + 1)) return;\
+    if(writer->error) return;\
+    if(lodepng_addofls(writer->data->size, 1) || !ucvector_resize(writer->data, writer->data->size + 1)) {\
+      writer->error = 83; /*alloc fail*/\
+      return;\
+    }\
     writer->data->data[writer->data->size - 1] = 0;\
   }\
   (writer->data->data[writer->data->size - 1]) |= (bit << ((writer->bp) & 7u));\
@@ -884,9 +890,10 @@ static BPMNode* bpmnode_create(BPMLists* lists, int weight, unsigned index, BPMN
 }
 
 /*sort the leaves with stable mergesort*/
-static void bpmnode_sort(BPMNode* leaves, size_t num) {
+static unsigned bpmnode_sort(BPMNode* leaves, size_t num) {
   BPMNode* mem = (BPMNode*)lodepng_malloc(sizeof(*leaves) * num);
   size_t width, counter = 0;
+  if(!mem) return 83; /*alloc fail*/
   for(width = 1; width < num; width *= 2) {
     BPMNode* a = (counter & 1) ? mem : leaves;
     BPMNode* b = (counter & 1) ? leaves : mem;
@@ -904,6 +911,7 @@ static void bpmnode_sort(BPMNode* leaves, size_t num) {
   }
   if(counter & 1) lodepng_memcpy(leaves, mem, sizeof(*leaves) * num);
   lodepng_free(mem);
+  return 0;
 }
 
 /*Boundary Package Merge step, numpresent is the amount of leaves, and c is the current chain.*/
@@ -969,7 +977,10 @@ unsigned lodepng_huffman_code_lengths(unsigned* lengths, const unsigned* frequen
     BPMLists lists;
     BPMNode* node;
 
-    bpmnode_sort(leaves, numpresent);
+    if(bpmnode_sort(leaves, numpresent)) {
+      lodepng_free(leaves);
+      return 83; /*alloc fail*/
+    }
 
     lists.listsize = maxbitlen;
     lists.memsize = 2 * maxbitlen * (maxbitlen + 1);
@@ -1450,7 +1461,7 @@ static size_t searchCodeIndex(const unsigned* array, size_t array_size, size_t v
   return left;
 }
 
-static void addLengthDistance(uivector* values, size_t length, size_t distance) {
+static unsigned addLengthDistance(uivector* values, size_t length, size_t distance) {
   /*values in encoded vector are those used by deflate:
   0-255: literal bytes
   256: end
@@ -1463,7 +1474,6 @@ static void addLengthDistance(uivector* values, size_t length, size_t distance) 
   unsigned extra_distance = (unsigned)(distance - DISTANCEBASE[dist_code]);
 
   size_t pos = values->size;
-  /*TODO: return error when this fails (out of memory)*/
   unsigned ok = !lodepng_addofls(values->size, 4) && uivector_resize(values, values->size + 4);
   if(ok) {
     values->data[pos + 0] = length_code + FIRST_LENGTH_CODE_INDEX;
@@ -1471,6 +1481,7 @@ static void addLengthDistance(uivector* values, size_t length, size_t distance) 
     values->data[pos + 2] = dist_code;
     values->data[pos + 3] = extra_distance;
   }
+  return ok;
 }
 
 /*3 bytes of data get encoded into two bytes. The hash cannot use more than 3
@@ -1707,7 +1718,7 @@ static unsigned encodeLZ77(uivector* out, Hash* hash,
       length of only 3 may be not worth it then*/
       if(!uivector_push_back(out, in[pos])) ERROR_BREAK(83 /*alloc fail*/);
     } else {
-      addLengthDistance(out, length, offset);
+      if(!addLengthDistance(out, length, offset)) ERROR_BREAK(83 /*alloc fail*/);
       for(i = 1; i < length; ++i) {
         ++pos;
         wpos = pos & (windowsize - 1);
@@ -2094,6 +2105,7 @@ static unsigned lodepng_deflatev(ucvector* out, const unsigned char* in, size_t 
     }
   }
 
+  if(!error) error = writer.error;
   hash_cleanup(&hash);
 
   return error;

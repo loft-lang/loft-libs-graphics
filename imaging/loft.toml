@@ -34,8 +34,10 @@ kind       = "vendored"
 path       = "c/vendor/lodepng"
 upstream   = "https://github.com/lvandeve/lodepng"
 commit     = "a8164821f0291bda02795edec335a13afe755572"
-digest     = "sha256:ffb5c1bdbc5dba50bf0d39ac1a276bfadb035785ad5990502ea045d773396704"
+digest     = "sha256:ce80663d30eefa87847e0789aae3c1cc908db4213d0645cc0f12df8bb1a70b78"
 renames    = { "lodepng.c" = "lodepng.cpp" }
+# A failed allocation is reported (error 83).
+modified   = ["lodepng.c"]
 upstream-reviewed = "a8164821f0291bda02795edec335a13afe755572"
 advisories = ["nvd:lodepng", "osv:commit"]
 
