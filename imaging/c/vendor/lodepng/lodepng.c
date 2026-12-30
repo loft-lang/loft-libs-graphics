@@ -1,7 +1,7 @@
 /*
 LodePNG version 20261207
 
-Copyright (c) 2005-2026 Lode Vandevenne
+Copyright (c) 2005-2027 Lode Vandevenne
 
 This software is provided 'as-is', without any express or implied
 warranty. In no event will the authors be held liable for any damages
@@ -294,8 +294,9 @@ static unsigned ucvector_reserve(ucvector* p, size_t size) {
 
 /*returns 1 if success, 0 if failure ==> nothing done*/
 static unsigned ucvector_resize(ucvector* p, size_t size) {
+  if(!ucvector_reserve(p, size)) return 0;
   p->size = size;
-  return ucvector_reserve(p, size);
+  return 1; /*success*/
 }
 
 static ucvector ucvector_init(unsigned char* buffer, size_t size) {
@@ -1062,7 +1063,7 @@ static unsigned generateFixedDistanceTree(HuffmanTree* tree) {
 /*
 returns the code. The bit reader must already have been ensured at least 15 bits
 */
-static unsigned huffmanDecodeSymbol(LodePNGBitReader* reader, const HuffmanTree* codetree) {
+static LODEPNG_INLINE unsigned huffmanDecodeSymbol(LodePNGBitReader* reader, const HuffmanTree* codetree) {
   unsigned short code = peekBits(reader, FIRSTBITS);
   unsigned short l = codetree->table_len[code];
   unsigned short value = codetree->table_value[code];
@@ -3717,7 +3718,9 @@ static void getPixelColorsRGBA8(unsigned char* LODEPNG_RESTRICT buffer, size_t n
   } else if(mode->colortype == LCT_RGB) {
     if(mode->bitdepth == 8) {
       for(i = 0; i != numpixels; ++i, buffer += num_channels) {
-        lodepng_memcpy(buffer, &in[i * 3], 3);
+        buffer[0] = in[i * 3 + 0];
+        buffer[1] = in[i * 3 + 1];
+        buffer[2] = in[i * 3 + 2];
         buffer[3] = 255;
       }
       if(mode->key_defined) {
