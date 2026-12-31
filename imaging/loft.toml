@@ -33,15 +33,15 @@ shim = "c/imaging_png.c"
 kind       = "vendored"
 path       = "c/vendor/lodepng"
 upstream   = "https://github.com/lvandeve/lodepng"
-commit     = "a8164821f0291bda02795edec335a13afe755572"
-digest     = "sha256:ce80663d30eefa87847e0789aae3c1cc908db4213d0645cc0f12df8bb1a70b78"
+commit     = "8a5a082d227601b58d8216d94bc26cca1632c990"
+digest     = "sha256:c2930e509d2b997b229c12e19e3ca2b2d9b455b6b5ae50f718be53a776f880ae"
 renames    = { "lodepng.c" = "lodepng.cpp" }
 # A failed allocation is reported (error 83).
 modified   = ["lodepng.c"]
-upstream-reviewed = "a8164821f0291bda02795edec335a13afe755572"
+upstream-reviewed = "8a5a082d227601b58d8216d94bc26cca1632c990"
 advisories = ["nvd:lodepng", "osv:commit"]
 
 [thirdparty.lodepng.reviewed]
-CVE-2019-17178 = "fixed: HuffmanTree_makeFromFrequencies allocates with lodepng_malloc and has no realloc; our pin is 2026-12-30"
+CVE-2019-17178 = "fixed: HuffmanTree_makeFromFrequencies allocates with lodepng_malloc and has no realloc; our pin is 2026-12-31"
 CVE-2022-44081 = "not-reached: the crash is in pngdetail, a separate example program; only lodepng.c and lodepng.h are vendored"
 CVE-2026-112020 = "not-reached: getFilterTypesInterlaced is in lodepng_util.cpp, which is not vendored and has no counterpart in lodepng.c"
