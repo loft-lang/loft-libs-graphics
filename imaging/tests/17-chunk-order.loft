@@ -1,0 +1,57 @@
+// Copyright (c) 2026 Jurjen Stellingwerff
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+// The PNG format lets a file hold one palette, ahead of its pixels.  A file with a second
+// palette, or with the palette behind the pixels, says two things about its colours, so it
+// answers null.  The files are cut from `fixture-palette.png`, whose chunks stand at fixed
+// places: IHDR at 8, PLTE at 33, IDAT at 57, IEND at 81.
+
+use imaging::*;
+
+fn part(b: const vector<u8>, from: integer, till: integer) -> vector<u8> {
+  out: vector<u8> = [];
+  for i in from..till { out += [b[i] ?? 0]; }
+  out
+}
+
+// Writes the parts as one file, decodes it, and takes the file away again.
+fn decoded(path: text, png: const vector<u8>) -> Image? {
+  assert(write_bytes(path, png), "the crafted file is written");
+  img = file(path).png();
+  delete(path);
+  img
+}
+
+fn source() -> vector<u8> {
+  b = read_bytes("fixture-palette.png") ?? [];
+  assert(len(b) == 93, "the fixture's chunks stand where this test cuts: {len(b)} bytes");
+  b
+}
+
+// The parts put back in their own order decode, so a null below is the order and nothing else.
+#test
+fn test_the_parts_in_their_own_order_decode() {
+  b = source();
+  png = part(b, 0, 33);
+  png += part(b, 33, 57);
+  png += part(b, 57, 93);
+  img = decoded("_tmp_chunks_in_order.png", png);
+  assert(img != null, "the same bytes decode");
+}
+
+#test
+fn test_a_second_palette_is_refused() {
+  b = source();
+  png = part(b, 0, 57);
+  png += part(b, 33, 93);
+  assert(decoded("_tmp_two_palettes.png", png) == null, "a file has one palette");
+}
+
+#test
+fn test_a_second_palette_behind_the_pixels_is_refused() {
+  b = source();
+  png = part(b, 0, 81);
+  png += part(b, 33, 57);
+  png += part(b, 81, 93);
+  assert(decoded("_tmp_late_palette.png", png) == null, "a palette stands ahead of the pixels");
+}

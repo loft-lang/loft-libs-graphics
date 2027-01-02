@@ -45,7 +45,7 @@ backend (`graphics/README.md` § Other backends).
 | [`graphics`](graphics/) | 0.16.5 | A 2D canvas, windows, drawing on the GPU and text for loft (meshes and glTF are mesh3d and glb) |
 | [`stage`](stage/) | 0.23.1 | A retained 2-D scene for loft: a node tree you mutate, with transforms, clipping, batching, pointer routing and widget states |
 | **Pixels, images and text** | | |
-| [`imaging`](imaging/) | 0.6.4 | PNG load/save and pixel manipulation for loft: one C source on every target, no Rust crate |
+| [`imaging`](imaging/) | 0.6.5 | PNG load/save and pixel manipulation for loft: one C source on every target, no Rust crate |
 | [`canvas`](canvas/) | 0.1.3 | A 2D pixel canvas for loft: lines, shapes, polygons, resampling, PNG files and TrueType text, with no window or GPU |
 | [`drawing`](drawing/) | 0.6.1 | Render a .draw scene — a sprite authored as lines of text — pixel-identically to the Python renderer it replaces |
 | [`text2d`](text2d/) | 0.5.2 | Text that always draws — a built-in face, a glyph atlas, measured metrics, wrapping and alignment, with no font file and no GL context |

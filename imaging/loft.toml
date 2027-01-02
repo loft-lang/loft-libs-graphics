@@ -1,6 +1,6 @@
 [package]
 name = "imaging"
-version = "0.6.4"
+version = "0.6.5"
 description = "PNG load/save and pixel manipulation for loft: one C source on every target, no Rust crate"
 loft = ">=2026.12.20261207"
 api_compatible_with  = "0.6.0"   # DECLARED BREAK: `Pixel.rgba()` and `Pixel.value()` answer a
@@ -33,12 +33,12 @@ shim = "c/imaging_png.c"
 kind       = "vendored"
 path       = "c/vendor/lodepng"
 upstream   = "https://github.com/lvandeve/lodepng"
-commit     = "8a5a082d227601b58d8216d94bc26cca1632c990"
-digest     = "sha256:c2930e509d2b997b229c12e19e3ca2b2d9b455b6b5ae50f718be53a776f880ae"
+commit     = "62aea78e516f0a0aed6844281f27a405f32cdf46"
+digest     = "sha256:bd494e1142a09b5f3ceda9cc1f01294a51a15a7852b5182b090c02f684be82ea"
 renames    = { "lodepng.c" = "lodepng.cpp" }
 # A failed allocation is reported (error 83).
 modified   = ["lodepng.c"]
-upstream-reviewed = "8a5a082d227601b58d8216d94bc26cca1632c990"
+upstream-reviewed = "62aea78e516f0a0aed6844281f27a405f32cdf46"
 advisories = ["nvd:lodepng", "osv:commit"]
 
 [thirdparty.lodepng.reviewed]

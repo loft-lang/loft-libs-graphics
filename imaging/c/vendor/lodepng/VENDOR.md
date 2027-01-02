@@ -1,6 +1,6 @@
 # lodepng, vendored
 
-- Source: https://github.com/lvandeve/lodepng, commit `8a5a082d227601b58d8216d94bc26cca1632c990`
+- Source: https://github.com/lvandeve/lodepng, commit `62aea78e516f0a0aed6844281f27a405f32cdf46`
   (2026-12-31).
 - License: zlib (`LICENSE`, unchanged).
 - Files: `lodepng.h` unchanged; `lodepng.c` is upstream's `lodepng.cpp` renamed, which lodepng
@@ -8,8 +8,8 @@
 - Changed in `lodepng.c`: a failed allocation is reported, as error 83 (`LodePNGBitWriter.error`,
   `bpmnode_sort`, `addLengthDistance`).
 - SHA-256 of the upstream files: `lodepng.cpp`
-  `3cd64e55d7757527ae482df3cc3d284dff084142a961f34909550aba9c168863`, `lodepng.h`
-  `5f556951498a1b4d4eb7c9ae0c43d5cff3743155369627c6ecaff8f87a607fcd`.
+  `7947e464fb5f1a9d4d0ae3ae56980397edc2bf60026b752c084ba4f328bb3867`, `lodepng.h`
+  `dbf2d06c2a5e10d224fff778dc05ad7d30211eca0c300e59109de8e09fecb1d8`.
 - Built through `../../imaging_png.c`, which sets `LODEPNG_NO_COMPILE_DISK` and
   `LODEPNG_NO_COMPILE_CPP` and includes `lodepng.c`: no file I/O and no C++, so the same source
   builds for the host, the C backend and both wasm targets.
